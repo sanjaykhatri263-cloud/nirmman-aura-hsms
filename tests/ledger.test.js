@@ -6,6 +6,7 @@ import { generateMonthlyBills } from '../src/billing.js';
 import { many, one, run } from '../src/db.js';
 import { recordPayment, reversePayment, statementFor } from '../src/payments.js';
 import { receiptControlSnapshot } from '../src/receipt-control.js';
+import { cashReceiptSnapshot } from '../src/cash-receipt-intelligence.js';
 import { loadRules, makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
 /**
@@ -282,6 +283,51 @@ test('receipt control snapshot separates valid advances from integrity exception
     const exceptions = receiptControlSnapshot(f.db);
     assert.equal(exceptions.receiptMismatches.length,1);
     assert.equal(exceptions.billMismatches.length,1);
+  } finally {
+    await f.close();
+  }
+});
+
+
+test('cash receipt timing separates maintenance from deposits and never mutates the ledger', async () => {
+  const f = await fixture();
+  try {
+    const maintenance = recordPayment(f.db,{flatId:f.flatId,amountPaise:50000,mode:'UPI',receivedOn:'2026-10-15',recordedBy:f.secretaryId});
+    recordPayment(f.db,{flatId:f.flatId,amountPaise:300000,mode:'NEFT',receivedOn:'2026-11-10',purpose:'DEPOSIT',depositKind:'SECURITY_DEPOSIT',recordedBy:f.secretaryId});
+    const beforePayments=one(f.db,'SELECT COUNT(*) AS n FROM payments').n;
+    const beforeDeposits=one(f.db,'SELECT COUNT(*) AS n FROM deposits').n;
+
+    const noBank=cashReceiptSnapshot(f.db);
+    assert.equal(noBank.totals.maintenance_paise,50000);
+    assert.equal(noBank.totals.deposit_paise,300000);
+    assert.equal(noBank.totals.maintenance_count,1);
+    assert.equal(noBank.totals.deposit_count,1);
+    assert.equal(noBank.totals.maintenance_advance_paise,50000);
+    assert.equal(noBank.monthly.find(x=>x.purpose==='MAINTENANCE').period,'2026-10');
+    assert.equal(noBank.monthly.find(x=>x.purpose==='DEPOSIT').period,'2026-11');
+    assert.equal(noBank.bankCoverage,0);
+    assert.equal(noBank.receiptsWithoutBankLink.length,0,'no imported statement coverage means no missing-link inference');
+
+    const batch=run(f.db,`INSERT INTO bank_statement_batches
+      (account_label,filename,sha256,row_count,inserted_count,duplicate_count,imported_by,imported_at)
+      VALUES ('Society account','cash.csv',?,1,1,0,?,?)`,
+      'c'.repeat(64),f.secretaryId,'2026-11-12T10:00:00.000Z');
+    run(f.db,`INSERT INTO bank_statement_lines
+      (batch_id,account_label,transaction_on,description,reference,debit_paise,credit_paise,fingerprint,created_at)
+      VALUES (?,?,?,?,?,0,?,?,?)`,
+      batch.lastId,'Society account','2026-10-15','Sample UPI credit','UTR-CASH-1',50000,
+      'd'.repeat(64),'2026-11-12T10:00:00.000Z');
+    const withUnmatchedLine=cashReceiptSnapshot(f.db);
+    assert.equal(withUnmatchedLine.receiptsWithoutBankLink.length,1);
+    assert.equal(withUnmatchedLine.receiptsWithoutBankLink[0].receipt_no,maintenance.receiptNo);
+
+    run(f.db,`UPDATE bank_statement_lines SET match_type='PAYMENT',match_id=?,matched_by=?,matched_at=?
+      WHERE batch_id=?`,maintenance.paymentId,f.secretaryId,'2026-11-12T10:05:00.000Z',batch.lastId);
+    const linked=cashReceiptSnapshot(f.db);
+    assert.equal(linked.monthly.find(x=>x.purpose==='MAINTENANCE').bank_linked_count,1);
+    assert.equal(linked.receiptsWithoutBankLink.length,0);
+    assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM payments').n,beforePayments);
+    assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM deposits').n,beforeDeposits);
   } finally {
     await f.close();
   }
