@@ -1045,3 +1045,28 @@ body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier=
 .scenario-break-even strong {font-size:1.2rem;font-variant-numeric:tabular-nums}
 @media(max-width:620px){.scenario-intro{display:grid}.scenario-field{padding:12px}}
 @media(prefers-reduced-motion:reduce){.scenario-meter span{transition:none}}
+
+
+/* Resident Action Center: calm prioritisation and large, obvious next-step links. */
+.action-center-panel {margin:18px 0;padding:clamp(16px,3vw,26px)}
+.action-center-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.action-center-heading h2 {margin:2px 0 0}
+.action-center-list {list-style:none;padding:0;margin:18px 0 0;display:grid;gap:12px}
+.action-center-item {display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface-raised)}
+.action-center-number {display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:800;background:var(--surface);border:1px solid var(--line)}
+.action-center-item[data-tone="warn"] {border-inline-start:4px solid var(--warn)}
+.action-center-item[data-tone="info"] {border-inline-start:4px solid var(--accent)}
+.action-center-copy h3 {margin:0 0 5px;font-size:1rem}
+.action-center-copy p {margin:0 0 10px;color:var(--muted);line-height:1.55}
+.button-link {display:inline-flex;align-items:center;min-height:40px;padding:8px 13px;border:1px solid var(--line);border-radius:10px;font-weight:750;text-decoration:none}
+.button-link:hover {border-color:var(--accent);background:var(--surface)}
+.action-center-clear {display:flex;gap:14px;align-items:flex-start;padding:20px;margin-top:16px;border-radius:14px;background:var(--surface-raised);border:1px solid var(--line)}
+.action-center-clear>span {display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:50%;background:var(--surface);color:var(--accent);font-size:1.2rem;font-weight:900}
+.action-center-clear h3 {margin:0 0 5px}
+.action-center-clear p {margin:0;color:var(--muted);line-height:1.55}
+.action-center-shortcuts {margin-top:18px}
+.action-center-shortcuts .card {display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.action-center-shortcuts .card p {color:var(--muted);margin:0;line-height:1.5}
+.action-center-shortcuts .card a {margin-top:auto;font-weight:750}
+.action-center-footnote {font-size:.82rem;line-height:1.55;margin-top:18px}
+@media(max-width:600px){.action-center-item{padding:13px}.action-center-shortcuts{grid-template-columns:1fr}}

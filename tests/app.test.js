@@ -288,6 +288,18 @@ describe('society app', () => {
     assert.match(home.text, /A-304/);
   });
 
+  test('member action center joins only the signed-in member\'s own next steps', async () => {
+    await signIn(member, 'demo.member@example.invalid');
+    const page = await member.get('/me/action-center');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /My Society Action Center/);
+    assert.match(page.text, /Your next steps/);
+    assert.match(page.text, /Outstanding/);
+    assert.match(page.text, /Open requests/);
+    assert.match(page.text, /\/me\/statement/);
+    assert.equal((await chair.get('/me/action-center')).status, 403);
+  });
+
   test('the member uploads the agreement for sale and the office reads it back', async () => {
     const page = await member.get('/me/documents');
     assert.equal(page.status, 200);

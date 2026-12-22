@@ -195,6 +195,48 @@ function dashboard(r) {
   });
 }
 
+function actionCenter(r) {
+  const { db } = r.c;
+  const flat = needFlat(r);
+  const st = statementFor(db, flat.id, istDate());
+  const docs = documentCompleteness(db, flat.id);
+  const requests = many(db, 'SELECT q.id,q.kind,q.status,q.progress_note,q.updated_at,q.resolved_at,f.id AS feedback_id FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id=? ORDER BY COALESCE(q.updated_at,q.created_at) DESC,q.id DESC LIMIT 100', r.user.id);
+  const openRequests = requests.filter((q) => q.status !== 'DONE');
+  const feedbackDue = requests.filter((q) => q.status === 'DONE' && !q.feedback_id);
+  const notices = noticesFor(r, 5);
+  const actions = [];
+  if (st.totals.overduePaise > 0) actions.push({ title: 'Review overdue maintenance', detail: `${inr(st.totals.overduePaise)} is shown as overdue. Check bill periods and receipts before taking action.`, href: '/me/statement', link: 'Review statement', tone: 'warn' });
+  else if (st.totals.outstandingPaise > 0) actions.push({ title: 'Review your outstanding balance', detail: `${inr(st.totals.outstandingPaise)} is currently outstanding. Review bill and payment allocations.`, href: '/me/statement', link: 'View bills and payments', tone: 'info' });
+  if (docs.missing.length) actions.push({ title: 'Complete your flat documents', detail: `${docs.missing.length} required document type(s) are not yet on file.`, href: '/me/documents', link: 'View document checklist', tone: 'warn' });
+  if (docs.uploadedNotVerified.length) actions.push({ title: 'Documents awaiting office verification', detail: `${docs.uploadedNotVerified.length} uploaded document type(s) are waiting for an office check. Do not upload them again unless asked.`, href: '/me/documents', link: 'Check document status', tone: 'info' });
+  if (openRequests.length) actions.push({ title: 'Follow your open requests', detail: `${openRequests.length} request(s) are still open. Review the latest office update and linked maintenance job, if any.`, href: '/me/requests', link: 'Track requests', tone: 'info' });
+  if (feedbackDue.length) actions.push({ title: 'Share feedback on completed service', detail: `${feedbackDue.length} resolved request(s) are waiting for your optional rating.`, href: '/me/requests', link: 'Rate a completed request', tone: 'info' });
+  if (notices.length) actions.push({ title: 'Read society notices', detail: `${notices.length} recent notice(s) are available for your account.`, href: '/me/notices', link: 'Read notices', tone: 'info' });
+  render(r, {
+    title: 'My Society Action Center',
+    body: html`
+      <header class="page-heading"><p class="eyebrow">YOUR SOCIETY · YOUR NEXT STEPS</p><h1>My Society Action Center</h1><p class="muted">A simple personal view of bills, documents, service requests and notices for flat ${flat.wing}-${flat.number}. Only your own records are used here.</p></header>
+      <section class="grid-cards" aria-label="Your status at a glance">
+        ${card('Outstanding', inr(st.totals.outstandingPaise), st.totals.overduePaise > 0 ? `${inr(st.totals.overduePaise)} overdue` : 'As shown on your statement', st.totals.overduePaise > 0 ? 'bad' : st.totals.outstandingPaise > 0 ? 'warn' : 'good')}
+        ${card('Documents verified', `${docs.percent}%`, `${docs.verified.length} of ${REQUIRED_FLAT_DOCS.length} required types verified`)}
+        ${card('Open requests', String(openRequests.length), 'Awaiting office closure', openRequests.length ? 'warn' : 'good')}
+        ${card('Recent notices', String(notices.length), 'Available to your account')}
+      </section>
+      <section class="panel action-center-panel" aria-labelledby="next-steps-title">
+        <div class="action-center-heading"><div><p class="eyebrow">PRIORITISED FOR YOU</p><h2 id="next-steps-title">Your next steps</h2></div>${actions.length ? badge(`${actions.length} item(s)`, 'info') : badge('All clear', 'good')}</div>
+        ${actions.length ? html`<ol class="action-center-list">${actions.map((a, index) => html`
+          <li class="action-center-item" data-tone="${a.tone}"><span class="action-center-number" aria-hidden="true">${index + 1}</span><div class="action-center-copy"><h3>${a.title}</h3><p>${a.detail}</p><a class="button-link" href="${a.href}">${a.link} →</a></div></li>`)}</ol>`
+          : html`<div class="action-center-clear"><span aria-hidden="true">✓</span><div><h3>No urgent action is showing</h3><p>Your recorded data shows no overdue maintenance, missing required documents, open requests or recent notices. This is not a certificate that every society record is complete.</p></div></div>`}
+      </section>
+      <section class="grid-cards action-center-shortcuts" aria-label="Quick actions">
+        <article class="card"><h3>Money & receipts</h3><p>See bills, payment allocations, deposits and printable receipts.</p><a href="/me/statement">Open statement →</a></article>
+        <article class="card"><h3>Flat documents</h3><p>Upload a missing document or check office verification status.</p><a href="/me/documents">Open documents →</a></article>
+        <article class="card"><h3>Ask the office</h3><p>Raise a maintenance issue, correction request or grievance and track progress.</p><a href="/me/requests">Open requests →</a></article>
+      </section>
+      <p class="muted action-center-footnote">This is a navigation aid. Financial balances remain subject to source records. Document verification is an office review, not a legal title determination. Notices follow society audience settings.</p>`,
+  });
+}
+
 function statementPage(r) {
   const { db, rules } = r.c;
   const flat = needFlat(r);
@@ -694,6 +736,7 @@ function exportData(r) {
 export function memberRoutes(router) {
   router
     .get('/me', dashboard)
+    .get('/me/action-center', actionCenter)
     .get('/me/statement', statementPage)
     .get('/me/receipts/:id', receiptRoute)
     .get('/me/documents', documentsPage)

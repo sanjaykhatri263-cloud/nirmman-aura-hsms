@@ -3,6 +3,7 @@ import { flashBox, html, raw } from './html.js';
 
 /** Shared, role-aware AURA shell. Navigation labels carry a lightweight Marathi translation. */
 const MEMBER_NAV = [
+  ['/me/action-center', 'My Action Center', 'माझी कृती केंद्र'],
   ['/me', 'Home', 'मुख्यपृष्ठ'],
   ['/me/statement', 'Statement', 'खाते विवरण'],
   ['/me/documents', 'Documents', 'कागदपत्रे'],
