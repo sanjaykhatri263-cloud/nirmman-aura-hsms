@@ -32,7 +32,7 @@ function intelligencePage(r) {
   const overdueContractObligations = many(db, "SELECT o.id,o.title,o.due_on,c.contract_no,c.title contract_title FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id WHERE o.status IN ('OPEN','IN_PROGRESS') AND o.due_on<? ORDER BY o.due_on LIMIT 100", today);
   const meetingsWithoutQuorum = one(db, 'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
   const openAgendaItems = many(db, "SELECT g.id,g.title,m.title meeting_title,m.meeting_on FROM meeting_agenda_items g JOIN committee_meetings m ON m.id=g.meeting_id WHERE g.status='OPEN' ORDER BY m.meeting_on DESC,g.item_no LIMIT 100");
-  const unreviewedClosePeriods = one(db,\"SELECT COUNT(*) AS n FROM financial_close_periods WHERE status!='REVIEWED'\").n;
+  const unreviewedClosePeriods = one(db,"SELECT COUNT(*) AS n FROM financial_close_periods WHERE status!='REVIEWED'").n;
   const budgetOverruns = many(db, `SELECT b.category, c.label, b.budget_paise, COALESCE(v.actual,0) AS actual
     FROM expense_budgets b LEFT JOIN expense_categories c ON c.code = b.category
     LEFT JOIN (SELECT expense_category, SUM(gross_paise) AS actual FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category) v
