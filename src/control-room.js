@@ -19,7 +19,7 @@ function controlRoomPage(r) {
   const overdueContractObligations = one(db, "SELECT COUNT(*) AS n FROM contract_obligations WHERE status IN ('OPEN','IN_PROGRESS') AND due_on<?", today).n;
   const meetingCount = one(db,'SELECT COUNT(*) AS n FROM committee_meetings').n;
   const meetingsWithoutQuorum = one(db,'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
-  const openAgendaItems = one(db,\"SELECT COUNT(*) AS n FROM meeting_agenda_items WHERE status='OPEN'\").n;
+  const openAgendaItems = one(db,"SELECT COUNT(*) AS n FROM meeting_agenda_items WHERE status='OPEN'").n;
 
   const payments = one(db, `SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise),0) AS gross,
     COALESCE(SUM(unallocated_paise),0) AS unallocated
