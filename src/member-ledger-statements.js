@@ -24,7 +24,10 @@ function buildStatement(db, flatId) {
     FROM bills b WHERE b.flat_id=? AND b.status!='VOID' AND (? IS NULL OR b.issued_on>?) ORDER BY b.issued_on,b.id`,flatId,cutoff,cutoff);
   for(const b of bills) rows.push({date:b.issued_on,order:1,id:b.id,type:'BILL',reference:b.bill_no,description:'Maintenance bill · '+fmtPeriod(b.period)+' · paid '+inr(b.paid_paise)+' of '+inr(b.total_paise),debit:b.total_paise,credit:0,status:b.status,evidence:'Bill record '+b.id,allocated:b.allocated_paise,paid:b.paid_paise});
   const payments=many(db,`SELECT p.*,COALESCE((SELECT SUM(a.amount_paise) FROM allocations a WHERE a.payment_id=p.id),0) allocated_paise,
-    (SELECT COUNT(*) FROM allocations a WHERE a.payment_id=p.id) allocation_count
+    (SELECT COUNT(*) FROM allocations a WHERE a.payment_id=p.id) allocation_count,
+    COALESCE((SELECT GROUP_CONCAT(b.bill_no || ' (' || printf('%.2f',a.amount_paise/100.0) || ')', '; ') FROM allocations a JOIN bills b ON b.id=a.bill_id WHERE a.payment_id=p.id),'') allocation_refs,
+    (SELECT l.reference FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) bank_reference,
+    (SELECT l.transaction_on FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) bank_date
     FROM payments p WHERE p.flat_id=? AND p.purpose='MAINTENANCE' AND (? IS NULL OR p.received_on>?) ORDER BY p.received_on,p.id`,flatId,cutoff,cutoff);
   for(const p of payments) rows.push({date:p.received_on,order:2,id:p.id,type:p.status==='BOUNCED'?'REVERSAL':'RECEIPT',reference:p.receipt_no,description:'Maintenance receipt · '+p.mode+' · UTR '+(p.reference||'not supplied')+' · applied '+(p.allocation_refs||'not allocated')+' · advance '+inr(p.unallocated_paise)+' · bank statement '+(p.bank_reference?('matched '+p.bank_reference+' on '+p.bank_date):'not matched'),debit:0,credit:p.status==='CLEARED'?p.amount_paise:0,status:p.status,evidence:p.notes||'Receipt '+p.receipt_no,allocated:p.allocated_paise,unallocated:p.unallocated_paise,amount:p.amount_paise});
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order||a.id-b.id);
