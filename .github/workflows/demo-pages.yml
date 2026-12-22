@@ -29,8 +29,6 @@ jobs:
         run: node --disable-warning=ExperimentalWarning scripts/build-demo.js demo-site
 
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - uses: actions/upload-pages-artifact@v3
         with:
