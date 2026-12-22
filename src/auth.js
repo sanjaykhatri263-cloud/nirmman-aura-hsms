@@ -35,6 +35,7 @@ export const POLICY = {
   'audit.view': ['CHAIRMAN', 'SECRETARY', 'TREASURER', 'AUDITOR'],
   'export.view': ['CHAIRMAN', 'TREASURER', 'AUDITOR'],
   'voucher.manage': ['CHAIRMAN', 'TREASURER'],
+  'maintenance.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
 };
 
 export function can(user, action) {
