@@ -834,6 +834,7 @@ describe('society app', () => {
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
     assert.equal((await auditor.get('/admin/bank-reconciliation')).status, 200);
     assert.equal((await auditor.post(`/admin/bank-reconciliation/${unknownLine.id}/match`, {})).status, 403);
+    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
