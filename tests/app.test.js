@@ -1192,6 +1192,32 @@ describe('society app', () => {
     assert.equal(inspected.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM purchase_order_deliveries WHERE id=?', delivery.id).status, 'ACCEPTED');
     assert.equal(one(app.c.db, 'SELECT status FROM purchase_orders WHERE id=?', po.id).status, 'COMPLETED');
+    const stockPage = await chair.get('/admin/inventory');
+    const stockItemCreated = await chair.post('/admin/inventory/items', {
+      _csrf: csrfOf(stockPage.text), item_code: 'PO-LIFT-BELT-01', name: 'Lift drive belt',
+      category: 'Lift', unit: 'pcs', minimum_stock: '1', notes: 'Goods accepted through PO inspection.',
+    });
+    assert.equal(stockItemCreated.status, 303);
+    const stockItem = one(app.c.db, 'SELECT * FROM inventory_items WHERE item_code=?', 'PO-LIFT-BELT-01');
+    const receiptPage = await chair.get('/admin/inventory');
+    const postedToStock = await chair.post('/admin/inventory/accepted-delivery-receipts', {
+      _csrf: csrfOf(receiptPage.text), delivery_id: String(delivery.id), item_id: String(stockItem.id),
+      quantity: '4', movement_reference: 'DLV-PO-TEST-LIFT-BELT-01',
+      evidence_reference: 'DOC-DEMO-INSPECTION-01', note: 'Four accepted lift belts received into the society store.',
+    });
+    assert.equal(postedToStock.status, 303);
+    const stockLink = one(app.c.db, 'SELECT * FROM purchase_delivery_inventory_links WHERE purchase_order_delivery_id=? AND item_id=?', delivery.id, stockItem.id);
+    assert.ok(stockLink);
+    assert.equal(one(app.c.db, 'SELECT quantity_delta_milli FROM inventory_movements WHERE id=?', stockLink.movement_id).quantity_delta_milli, 4000);
+    const duplicateReceiptPage = await chair.get('/admin/inventory');
+    const duplicateReceipt = await chair.post('/admin/inventory/accepted-delivery-receipts', {
+      _csrf: csrfOf(duplicateReceiptPage.text), delivery_id: String(delivery.id), item_id: String(stockItem.id),
+      quantity: '4', movement_reference: 'DLV-PO-TEST-LIFT-BELT-02',
+      evidence_reference: 'DOC-DEMO-INSPECTION-01', note: 'Duplicate delivery and item pair must be rejected.',
+    });
+    assert.equal(duplicateReceipt.status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM purchase_delivery_inventory_links WHERE purchase_order_delivery_id=? AND item_id=?', delivery.id, stockItem.id).n, 1);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM inventory_movements WHERE item_id=?', stockItem.id).n, 1);
     const invoicePage = await chair.get('/admin/po-fulfilment');
     const captured = await chair.post('/admin/po-fulfilment/invoices', {
       _csrf: csrfOf(invoicePage.text), purchase_order_id: String(po.id), invoice_ref: 'DEMO-INV-PO-001',
