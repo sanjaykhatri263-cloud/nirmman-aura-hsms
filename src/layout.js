@@ -70,7 +70,13 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
     <button type="button" class="tool-btn" data-theme-toggle aria-label="Switch colour theme">☼ Theme</button>
   </div>` : ''}
   ${user ? navFor(user, path, csrf) : ''}
-  ${user ? html`<div class="nav-search-wrap"><input id="nav-search" type="search" placeholder="Find a page… (press /)" aria-label="Find a page" autocomplete="off"><span class="nav-search-hint">Type to filter navigation · Esc to clear</span></div>` : ''}
+  ${user ? html`<div class="nav-search-wrap"><span class="command-search-icon" aria-hidden="true">⌕</span><input id="nav-search" type="search" placeholder="Find anything… (press /)" aria-label="Find a page" autocomplete="off"><kbd>/</kbd><span class="nav-search-hint">Search pages · Enter to open · Esc to clear</span></div>` : ''}
+  ${user ? html`<nav class="mobile-dock" aria-label="Quick navigation">
+    ${(user.role === 'MEMBER'
+      ? [['/me','⌂','Home'],['/me/statement','▤','Statement'],['/me/requests','＋','Requests'],['/me/notices','◉','Notices']]
+      : [['/admin','⌂','Pulse'],['/admin/requests','◌','Helpdesk'],['/admin/finance','₹','Finance'],['/admin/work-orders','⚙','Works'],['/admin/compliance','✓','Due dates']].filter(([href]) => href === '/admin' || can(user, 'admin.view')))
+      .map(([href, icon, label]) => html`<a href="${href}" ${raw(isActive(path, href) ? 'aria-current="page"' : '')}><span aria-hidden="true">${icon}</span><small>${label}</small></a>`)}
+  </nav>` : ''}
 </header>
 <main id="main">
   ${flashBox(flash)}
