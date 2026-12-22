@@ -23,6 +23,7 @@ const ADMIN_NAV = [
   ['/admin/collections-ageing', 'Collections & ageing', 'वसुली व थकबाकी वयोमान', 'admin.view'],
   ['/admin/collection-performance', 'Collection performance', 'वसुली कामगिरी', 'admin.view'],
   ['/admin/receipt-control', 'Receipt allocation control', 'पावती वाटप व ताळमेळ नियंत्रण', 'admin.view'],
+  ['/admin/cash-receipt-intelligence', 'Cash receipt timing', 'प्रत्यक्ष वसुलीची वेळ', 'admin.view'],
   ['/admin/deposits', 'Deposits', 'ठेवी', 'admin.view'],
   ['/admin/approvals', 'Approvals', 'मंजुरी', 'admin.view'],
   ['/admin/requests', 'Service desk', 'तक्रार निवारण', 'admin.view'],
