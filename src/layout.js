@@ -25,6 +25,7 @@ const ADMIN_NAV = [
   ['/admin/vendors', 'Vendors', 'पुरवठादार', 'admin.view'],
   ['/admin/procurement', 'Procurement intelligence', 'खरेदी व पुरवठा बुद्धिमत्ता', 'admin.view'],
   ['/admin/contracts', 'Contract intelligence', 'करार व्यवस्थापन', 'admin.view'],
+  ['/admin/po-fulfilment', 'Delivery & invoice assurance', 'डिलिव्हरी व बिल तपासणी', 'admin.view'],
   ['/admin/meetings', 'Meetings', 'बैठक नोंदी', 'admin.view'],
   ['/admin/actions', 'Action tracker', 'कार्यवाही ट्रॅकर', 'admin.view'],
   ['/admin/documents', 'Documents', 'कागदपत्रे', 'document.review'],
