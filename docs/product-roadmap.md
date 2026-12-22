@@ -172,3 +172,15 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Connected expiring agreements, active contracts past their recorded end date and overdue obligations to the Society Intelligence Radar and Executive Control Room.
 - Schema version 13 adds service-contract and obligation tables with vendor/asset foreign keys and due-date indexes.
 - This is an internal register and alerting layer. It does not draft, sign, amend or interpret legal contracts, calculate enforceable notice, approve invoices, prove service delivery or initiate payments. Store executed agreements and service evidence in the document vault and have authorised professionals review legal terms.
+
+
+## Purchase order delivery, quality and invoice assurance — phase 1
+
+- Added delivery / service milestone records linked to an issued purchase order, with receipt date, received value, delivery note and document-vault evidence reference.
+- Delivery records remain pending until an independent Chairman/Treasurer inspector (not the receiver) records accepted and rejected values that exactly reconcile to the received value, plus findings and inspection evidence.
+- Accepted value cannot exceed the PO commitment. PO progress moves to IN_PROGRESS on receipt and COMPLETED when independently accepted value reaches the approved commitment.
+- Added vendor invoice capture linked to the PO and its vendor. Invoice total must fit independently accepted value not already reserved by another captured invoice; base and tax are stored separately.
+- Invoice review is maker-checker: a different authorised Chairman/Treasurer must verify or dispute the invoice with a written review note.
+- Every receipt, inspection, invoice capture and invoice decision is recorded in the hash-chained audit log. No payment or accounting voucher is created.
+- Schema version 14 adds delivery and invoice tables with constraints, uniqueness and lookup indexes.
+- This phase does not prove legal title transfer, tax correctness, vendor payment, or statutory procurement compliance. Quantity, scope, GST, contract clauses, supporting originals and bank execution require separate verification.
