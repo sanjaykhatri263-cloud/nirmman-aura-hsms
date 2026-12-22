@@ -281,8 +281,20 @@ function flatPage(r) {
   const today = istDate();
   const st = statementFor(db, id, today);
   const members = many(db, 'SELECT id, name, role, relation, phone, email, active, last_login_at FROM users WHERE flat_id = ? ORDER BY name', id);
+  const ownership = many(db, `SELECT o.*, creator.name AS creator_name, verifier.name AS verifier_name
+    FROM flat_ownership o LEFT JOIN users creator ON creator.id=o.created_by LEFT JOIN users verifier ON verifier.id=o.verified_by
+    WHERE o.flat_id=? ORDER BY o.effective_from DESC,o.id DESC`, id);
+  const flatDocs = many(db, 'SELECT id,doc_type,title,status,current_version,expiry_date,created_at FROM documents WHERE flat_id=? ORDER BY created_at DESC,id DESC LIMIT 30', id);
+  const flatRequests = many(db, "SELECT mr.*,u.name AS requester_name FROM member_requests mr LEFT JOIN users u ON u.id=mr.user_id WHERE mr.flat_id=? ORDER BY CASE mr.status WHEN 'OPEN' THEN 0 ELSE 1 END,mr.created_at DESC LIMIT 20", id);
+  const deposits = many(db, 'SELECT id,kind,amount_paise,received_on,status,refunded_on FROM deposits WHERE flat_id=? ORDER BY received_on DESC,id DESC LIMIT 20', id);
+  const bankMatches = many(db, `SELECT l.transaction_on,l.description,l.reference,l.credit_paise,p.receipt_no
+    FROM bank_statement_lines l JOIN payments p ON l.match_type='PAYMENT' AND l.match_id=p.id
+    WHERE p.flat_id=? ORDER BY l.transaction_on DESC,l.id DESC LIMIT 20`, id);
   const docs = documentCompleteness(db, id);
   const canEdit = can(r.user, 'flat.edit');
+  const openRequests = flatRequests.filter((x) => x.status === 'OPEN').length;
+  const verifiedOwners = ownership.filter((x) => !x.effective_to && x.verification_status === 'VERIFIED').length;
+  const unverifiedOwners = ownership.filter((x) => !x.effective_to && x.verification_status === 'UNVERIFIED').length;
   const bills = st.bills.slice(0, 24);
   const payments = st.payments.slice(0, 24);
 
@@ -300,8 +312,32 @@ function flatPage(r) {
         ${card('Documents', `${docs.percent}% verified`, docs.missing.length ? `Missing: ${docs.missing.map((t) => DOC_LABELS[t]).join(', ')}` : 'All required documents uploaded', docs.percent === 100 ? 'good' : 'warn')}
       </section>
 
-      <h2>Ownership and members</h2>
-      <p><a href="/admin/ownership">Open the ownership history register ↗</a> · Ownership evidence is recorded separately from member login access.</p>
+      <section class="notice">
+        <h2>Flat 360° · One connected record</h2>
+        <p class="muted">This view brings together records already entered in the society system. It does not establish legal title, prove that every document or transaction has been entered, or certify the account.</p>
+        <div class="grid-cards">
+          ${card('Current ownership entries', String(ownership.filter((x) => !x.effective_to).length), `${verifiedOwners} source-checked · ${unverifiedOwners} awaiting check`, unverifiedOwners ? 'warn' : 'good')}
+          ${card('Active member logins', String(members.filter((x) => x.active && x.role === 'MEMBER').length), `${members.length} linked login(s) in total`)}
+          ${card('Open service requests', String(openRequests), `${flatRequests.length} recent request(s) shown`, openRequests ? 'warn' : 'good')}
+          ${card('Required documents', `${docs.percent}% verified`, docs.missing.length ? `${docs.missing.length} required type(s) not yet verified` : 'Required document types verified', docs.percent === 100 ? 'good' : 'warn')}
+        </div>
+        <p><a href="/admin/ownership">Ownership register ↗</a> · <a href="/admin/requests">Society service desk ↗</a> · <a href="/admin/documents">Document vault ↗</a></p>
+      </section>
+
+      <h2>Ownership history & evidence</h2>
+      ${table(
+        [{ label: 'Name / interest' }, { label: 'Period' }, { label: 'Share', align: 'right' }, { label: 'Source reference' }, { label: 'Source check' }],
+        ownership.map((o) => [
+          `${o.owner_name} · ${o.relation.replace('_',' ')}`,
+          `${fmtDate(o.effective_from)} → ${o.effective_to ? fmtDate(o.effective_to) : 'Current'}`,
+          o.ownership_share_percent === null ? '—' : `${o.ownership_share_percent}%`,
+          o.evidence_reference || 'Not supplied',
+          badge(o.verification_status, o.verification_status === 'VERIFIED' ? 'good' : o.verification_status === 'REJECTED' ? 'bad' : 'warn'),
+        ]),
+        { empty: 'No ownership history is recorded for this flat yet. This is a missing record, not evidence that the flat has no owner.' },
+      )}
+      <p class="muted">Ownership evidence remains separate from login access and billing. A source check is an internal record, not a legal title determination.</p>
+
       <h2>Members and logins</h2>
       ${table(
         [{ label: 'Name' }, { label: 'Role' }, { label: 'Relation' }, { label: 'Contact' }, { label: 'Last sign-in' }, { label: 'Active' }],
@@ -335,6 +371,34 @@ function flatPage(r) {
           badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
         ]),
         { empty: 'No payments yet.' },
+      )}
+
+      <h2>Deposits held & history</h2>
+      ${table(
+        [{ label: 'Deposit type' }, { label: 'Received' }, { label: 'Amount', align: 'right' }, { label: 'Status' }],
+        deposits.map((d) => [d.kind.replaceAll('_',' '), fmtDate(d.received_on), inr(d.amount_paise), badge(d.status.replaceAll('_',' '), d.status === 'HELD' ? 'warn' : d.status === 'REFUNDED' ? 'good' : 'muted')]),
+        { empty: 'No deposit entries are recorded for this flat.' },
+      )}
+
+      <h2>Documents linked to this flat</h2>
+      ${table(
+        [{ label: 'Document' }, { label: 'Type' }, { label: 'Version' }, { label: 'Expiry' }, { label: 'Review status' }],
+        flatDocs.map((d) => [d.title, DOC_LABELS[d.doc_type] ?? d.doc_type, String(d.current_version), d.expiry_date ? fmtDate(d.expiry_date) : '—', badge(d.status, d.status === 'VERIFIED' ? 'good' : d.status === 'REJECTED' ? 'bad' : 'warn')]),
+        { empty: 'No flat-specific documents are recorded.' },
+      )}
+
+      <h2>Member service history</h2>
+      ${table(
+        [{ label: 'Request' }, { label: 'Raised by' }, { label: 'Date' }, { label: 'Status' }],
+        flatRequests.map((q) => [`${q.kind}: ${q.body}`, q.requester_name ?? 'Office entry', fmtDate(q.created_at.slice(0,10)), badge(q.status, q.status === 'OPEN' ? 'warn' : 'good')]),
+        { empty: 'No member service requests are recorded for this flat.' },
+      )}
+
+      <h2>Bank statement evidence linked to receipts</h2>
+      ${table(
+        [{ label: 'Statement date' }, { label: 'Bank description' }, { label: 'Reference' }, { label: 'Receipt' }, { label: 'Credit', align: 'right' }],
+        bankMatches.map((m) => [fmtDate(m.transaction_on), m.description, m.reference || '—', m.receipt_no, inr(m.credit_paise)]),
+        { empty: 'No bank statement lines are explicitly matched to receipts for this flat. Cash receipts or not-yet-reconciled receipts may not appear here.' },
       )}
 
       <h2>Register details</h2>
