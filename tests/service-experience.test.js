@@ -15,7 +15,10 @@ test('member service experience joins request ownership, progress and maintenanc
       flatId, memberId, secretaryId).lastId;
     run(db, `INSERT INTO member_requests
       (flat_id,user_id,kind,body,status,created_at)
-      VALUES (?,?,'GRIEVANCE','Noise complaint','OPEN','2026-12-20T09:00:00.000Z')`, flatId, memberId);
+      VALUES (?,?,'GRIEVANCE','Noise complaint','OPEN','2026-12-10T09:00:00.000Z')`, flatId, memberId);
+    run(db, `INSERT INTO member_requests
+      (flat_id,user_id,kind,body,status,created_at)
+      VALUES (?,?,'GRIEVANCE','Water pressure','OPEN','2026-12-20T09:00:00.000Z')`, flatId, memberId);
     run(db, `INSERT INTO member_requests
       (flat_id,user_id,kind,body,status,created_at)
       VALUES (?,?,'CORRECTION','Name correction','DONE','2026-12-10T09:00:00.000Z')`, flatId, memberId);
@@ -24,11 +27,11 @@ test('member service experience joins request ownership, progress and maintenanc
       VALUES (?,'Lift inspection','Inspect lift','MEDIUM',0,'2026-11-03',?,'2026-11-03','2026-11-03')`, aged, secretaryId);
 
     const snapshot = serviceExperienceSnapshot(db, '2026-12-22');
-    assert.equal(snapshot.totals.total, 3);
-    assert.equal(snapshot.totals.open, 2);
+    assert.equal(snapshot.totals.total, 4);
+    assert.equal(snapshot.totals.open, 3);
     assert.equal(snapshot.totals.closed, 1);
-    assert.equal(snapshot.totals.unassigned, 1);
-    assert.equal(snapshot.totals.without_member_update, 1);
+    assert.equal(snapshot.totals.unassigned, 2);
+    assert.equal(snapshot.totals.without_member_update, 2);
     assert.equal(snapshot.totals.aged_without_update, 1);
     assert.equal(snapshot.totals.stale_update, 1);
     assert.equal(snapshot.links.linked_requests, 1);
