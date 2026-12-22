@@ -12,8 +12,8 @@ export function cashReceiptSnapshot(db) {
       COALESCE(SUM(CASE WHEN purpose='MAINTENANCE' THEN amount_paise ELSE 0 END),0) AS maintenance_paise,
       COALESCE(SUM(CASE WHEN purpose='DEPOSIT' THEN amount_paise ELSE 0 END),0) AS deposit_paise,
       COALESCE(SUM(CASE WHEN purpose='OTHER' THEN amount_paise ELSE 0 END),0) AS other_paise,
-      SUM(CASE WHEN purpose='MAINTENANCE' THEN 1 ELSE 0 END) AS maintenance_count,
-      SUM(CASE WHEN purpose='DEPOSIT' THEN 1 ELSE 0 END) AS deposit_count,
+      COALESCE(SUM(CASE WHEN purpose='MAINTENANCE' THEN 1 ELSE 0 END),0) AS maintenance_count,
+      COALESCE(SUM(CASE WHEN purpose='DEPOSIT' THEN 1 ELSE 0 END),0) AS deposit_count,
       COALESCE(SUM(CASE WHEN purpose='MAINTENANCE' THEN unallocated_paise ELSE 0 END),0) AS maintenance_advance_paise
     FROM payments WHERE status='CLEARED'
   `);
@@ -64,11 +64,11 @@ function page(r) {
       ${card('Maintenance receipts recorded',inr(s.totals.maintenance_paise),s.totals.maintenance_count+' cleared receipts')}
       ${card('Deposit receipts (separate)',inr(s.totals.deposit_paise),s.totals.deposit_count+' cleared deposit receipts')}
       ${card('Maintenance advances held',inr(s.totals.maintenance_advance_paise),'Unallocated member credit; not cash outstanding')}
-      ${card('Bank-linked receipts',linkedCount+' / '+receiptCount,s.bankCoverage?'Against imported statement lines':'No statement lines imported')}
+      ${card('Bank-linked receipts',linkedCount+' / '+receiptCount,s.bankCoverage?'Among the latest 18 receipt months':'No statement lines imported')}
     </section>
     <section class="panel">
       <h2>Monthly maintenance cash receipts</h2>
-      <p class="muted">Grouped by the payment record's received_on date. This is not the bank statement value date, settlement date or bill-period collection rate.</p>
+      <p class="muted">Latest 18 months with recorded receipts. Grouped by the payment record's received_on date. This is not the bank statement value date, settlement date or bill-period collection rate.</p>
       ${table([{label:'Receipt month'},{label:'Receipts',align:'right'},{label:'Cash recorded',align:'right'},{label:'Unallocated advance',align:'right'},{label:'Bank-linked receipts',align:'right'},{label:'Bank-linked amount',align:'right'}],
         maintenanceMonths.map(x=>[x.period,String(x.receipt_count),inr(x.received_paise),inr(x.unallocated_paise),String(x.bank_linked_count),inr(x.bank_linked_paise)]),
         {empty:'No cleared maintenance receipts are recorded.'})}
