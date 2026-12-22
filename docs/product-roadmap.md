@@ -62,3 +62,10 @@ This is not implemented across all dropdowns yet. Do not bypass current server-s
 ## Important production boundary
 
 A static demo is a visual sample only: forms do not persist. A free hosting tier may sleep, have ephemeral storage or impose resource limits. Do not store actual member, bank, identity or financial records on a public sample deployment. Before production, verify persistent storage, HTTPS, access controls, backup/restore, notifications, privacy and applicable Maharashtra co-operative housing society requirements with the society's CA and advocate. This software does not certify legal or statutory compliance.
+
+
+## Delivered workspace experience
+
+- The office overview now opens with a role-specific launchpad for Chairman, Secretary, Treasurer and Auditor.
+- Launchpad destinations are filtered using the same server-side permission policy as the underlying routes; this is navigation assistance, not a replacement for route authorization.
+- Auditor launch links are read-only destinations. Operational roles beyond the five currently supported roles remain planned until dedicated permissions, assignment queues and tests are delivered.
