@@ -1257,7 +1257,8 @@ describe('society app', () => {
     const staged = await chair.upload('/admin/migration/stage', form);
     assert.equal(staged.status, 303);
     const batch = one(app.c.db, "SELECT * FROM migration_batches WHERE entity='MEMBERS' ORDER BY id DESC LIMIT 1");
-    assert.ok(batch, staged.text);
+    const stagePage = await chair.get('/admin/migration');
+    assert.ok(batch, stagePage.text);
     assert.equal(JSON.parse(batch.preview_json).newRows, 1);
     const preview = await chair.get('/admin/migration');
     const applied = await chair.post('/admin/migration/' + batch.id + '/apply', { _csrf: csrfOf(preview.text) });
