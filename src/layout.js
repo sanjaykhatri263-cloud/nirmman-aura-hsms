@@ -22,6 +22,7 @@ const ADMIN_NAV = [
   ['/admin/member-ledger', 'Member Financial 360°', 'सभासद आर्थिक खाते 360°', 'admin.view'],
   ['/admin/collections-ageing', 'Collections & ageing', 'वसुली व थकबाकी वयोमान', 'admin.view'],
   ['/admin/collection-performance', 'Collection performance', 'वसुली कामगिरी', 'admin.view'],
+  ['/admin/receipt-control', 'Receipt allocation control', 'पावती वाटप व ताळमेळ नियंत्रण', 'admin.view'],
   ['/admin/deposits', 'Deposits', 'ठेवी', 'admin.view'],
   ['/admin/approvals', 'Approvals', 'मंजुरी', 'admin.view'],
   ['/admin/requests', 'Service desk', 'तक्रार निवारण', 'admin.view'],
