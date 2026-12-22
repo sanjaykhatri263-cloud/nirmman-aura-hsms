@@ -4,7 +4,7 @@ import { addDays, istDate } from './dates.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, card, field, fmtDate, form, html, inr, table, toneFor } from './html.js';
 import { HttpError } from './http.js';
-import { flashRedirect, idParam, optionalDate, parseRupees, render, requireUser, text, UserError } from './pages/common.js';
+import { flashRedirect, idParam, optionalDate, render, requireUser, text, UserError } from './pages/common.js';
 
 function monthsBetween(from, to) {
   if (!from) return null;
