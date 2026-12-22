@@ -679,9 +679,17 @@ function saveVoucher(r) {
   requireUser(r, 'voucher.manage');
   const { db, rules } = r.c;
   const m = rules.fy_start_month ?? 4;
+  const invoiceIdRaw = String(r.fields.vendor_invoice_id ?? '').trim();
+  if (invoiceIdRaw && !/^[0-9]+$/.test(invoiceIdRaw)) throw new UserError('Choose a valid verified supplier invoice.');
+  const vendorInvoiceId = invoiceIdRaw ? Number(invoiceIdRaw) : null;
+  const linkedInvoice = vendorInvoiceId ? one(db, "SELECT i.*,v.name AS vendor_name FROM vendor_invoices i JOIN vendors v ON v.id=i.vendor_id WHERE i.id=? AND i.status='VERIFIED'", vendorInvoiceId) : null;
+  if (vendorInvoiceId && !linkedInvoice) throw new UserError('Only an independently verified supplier invoice can be linked to a payment voucher.');
   const vendorIdRaw = String(r.fields.vendor_id ?? '').trim();
   if (vendorIdRaw && !/^[0-9]+$/.test(vendorIdRaw)) throw new UserError('Choose a valid registered vendor.');
-  const vendorId = vendorIdRaw ? Number(vendorIdRaw) : null;
+  const selectedVendorId = vendorIdRaw ? Number(vendorIdRaw) : null;
+  if (selectedVendorId && !one(db, 'SELECT id FROM vendors WHERE id=? AND active=1', selectedVendorId)) throw new UserError('Choose an active vendor from the register.');
+  if (linkedInvoice && selectedVendorId && selectedVendorId !== linkedInvoice.vendor_id) throw new UserError('The selected vendor does not match the verified invoice vendor.');
+  const vendorId = linkedInvoice?.vendor_id ?? selectedVendorId;
   const registeredVendor = vendorId ? one(db, 'SELECT id,name FROM vendors WHERE id=? AND active=1', vendorId) : null;
   if (vendorId && !registeredVendor) throw new UserError('Choose an active vendor from the register.');
   const enteredVendorName = text(r.fields.vendor_name, 120);
@@ -700,7 +708,7 @@ function saveVoucher(r) {
   if (paidOn > istDate()) throw new UserError('The date paid cannot be in the future.');
   const mode = text(r.fields.mode, 10);
   if (!PAYMENT_MODES.includes(mode)) throw new UserError('Choose how it was paid.');
-  const invoice = text(r.fields.invoice_no, 60) || null;
+  const invoice = linkedInvoice?.invoice_ref ?? text(r.fields.invoice_no, 60) || null;
   const workOrderRaw = String(r.fields.work_order_id ?? '').trim();
   if (workOrderRaw && !/^\d+$/.test(workOrderRaw)) throw new UserError('Choose a valid maintenance work order.');
   const workOrderId = workOrderRaw ? Number(workOrderRaw) : null;
@@ -718,6 +726,12 @@ function saveVoucher(r) {
   let voucherNo;
   transaction(db, () => {
     const expenseCategory = newCategory ? saveExpenseCategory(db, newCategory, r.user.id) : selectedCategory;
+    if (linkedInvoice) {
+      const remaining = one(db,`SELECT i.total_paise-COALESCE(SUM(CASE WHEN v.status IN ('PENDING_APPROVAL','APPROVED') THEN l.allocated_paise ELSE 0 END),0) AS remaining_paise
+        FROM vendor_invoices i LEFT JOIN vendor_invoice_voucher_links l ON l.vendor_invoice_id=i.id
+        LEFT JOIN vouchers v ON v.id=l.voucher_id WHERE i.id=? AND i.status='VERIFIED' GROUP BY i.id`,vendorInvoiceId);
+      if (!remaining || gross > remaining.remaining_paise) throw new UserError('This voucher amount exceeds the remaining balance of the verified invoice. Check pending and approved voucher allocations.');
+    }
     if (!one(db, 'SELECT code FROM expense_categories WHERE code = ? AND active = 1', expenseCategory)) throw new UserError('Choose an active expense category.');
     let tds = { tdsPaise: 0, netPaise: gross, reason: 'No TDS section chosen' };
     if (section) {
@@ -751,13 +765,17 @@ function saveVoucher(r) {
       new Date().toISOString(),
     );
     if (workOrderId) run(db, 'INSERT INTO voucher_work_order_links (voucher_id,work_order_id,linked_by,created_at) VALUES (?,?,?,?)', lastId, workOrderId, r.user.id, new Date().toISOString());
+    if (vendorInvoiceId) {
+      run(db,'INSERT INTO vendor_invoice_voucher_links(vendor_invoice_id,voucher_id,allocated_paise,created_by,created_at) VALUES(?,?,?,?,?)',vendorInvoiceId,lastId,gross,r.user.id,new Date().toISOString());
+      appendAudit(db,{actorId:r.user.id,action:'VERIFIED_INVOICE_LINKED_TO_VOUCHER',entity:'vendor_invoice_voucher_links',entityId:lastId,payload:{vendorInvoiceId,voucherId:lastId,allocatedPaise:gross}});
+    }
     requestApproval(db, { kind: 'VOUCHER_PAYMENT', refId: lastId, amountPaise: gross, reason: `Voucher ${voucherNo}: ${description}`, makerId: r.user.id });
     appendAudit(db, {
       actorId: r.user.id,
       action: 'VOUCHER_SUBMITTED_FOR_APPROVAL',
       entity: 'vouchers',
       entityId: lastId,
-      payload: { voucherNo, vendorId, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise, workOrderId },
+      payload: { voucherNo, vendorId, vendorInvoiceId, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise, workOrderId },
     });
   });
   flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Submitted ${voucherNo} for approval. A different authorised officer must review it.`);
