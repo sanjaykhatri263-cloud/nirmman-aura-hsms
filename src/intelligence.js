@@ -1,6 +1,6 @@
 import { addDays, fyOf, istDate } from './dates.js';
 import { many, one } from './db.js';
-import { badge, card, fmtDate, html, inr, table, toneFor } from './html.js';
+import { badge, card, fmtDate, html, inr, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
 
 /**
@@ -84,7 +84,7 @@ function intelligencePage(r) {
             <h3>${s.title}</h3>
             <p>${s.detail}</p>
             <a class="signal-link" href="${s.href}">Review source records <span aria-hidden="true">↗</span></a>
-          </article>`).join('')}</div>` : html`<p class="empty-state">No active signals were found by the current rule set. This is not a certification that all records are complete.</p>`}
+          </article>`)}</div>` : html`<p class="empty-state">No active signals were found by the current rule set. This is not a certification that all records are complete.</p>`}
       </section>
       <section class="panel">
         <h2>Evidence-linked exception register</h2>
