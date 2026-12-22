@@ -342,7 +342,7 @@ function tasksCommandPage(r) {
   const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(u.name, v.name, 'Unassigned') AS owner, w.assignee_user_id, w.due_on, w.status, 'Work order' AS kind
     FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id WHERE w.status IN ('OPEN','IN_PROGRESS') ORDER BY w.due_on IS NULL, w.due_on LIMIT 300`);
   const obligations = many(r.c.db, `SELECT o.id, o.title, COALESCE(u.name, 'Unassigned') AS owner,
-      o.assignee_user_id, o.due_on, o.status, 'Contract obligation' AS kind
+      o.owner_user_id AS assignee_user_id, o.due_on, o.status, 'Contract obligation' AS kind
     FROM contract_obligations o LEFT JOIN users u ON u.id = o.owner_user_id
     WHERE o.status IN ('OPEN','IN_PROGRESS') ORDER BY o.due_on IS NULL, o.due_on LIMIT 300`);
   const all = [...actions, ...jobs, ...obligations].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
