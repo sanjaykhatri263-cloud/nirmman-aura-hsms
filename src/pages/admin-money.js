@@ -579,7 +579,7 @@ function financePage(r) {
   const to = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
   const budgets = many(db, 'SELECT * FROM expense_budgets WHERE financial_year = ?', fy);
   const budgetByCategory = new Map(budgets.map((b) => [b.category, b]));
-  const actuals = many(db, 'SELECT expense_category AS category, COALESCE(SUM(gross_paise),0) AS actual, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category', from, to);
+  const actuals = many(db, "SELECT expense_category AS category, COALESCE(SUM(gross_paise),0) AS actual, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY expense_category", from, to);
   const actualByCategory = new Map(actuals.map((a) => [a.category, a]));
   const categories = expenseCategoryRows(db);
   const categoryRows = categories.map(({ code: key, label }) => {
@@ -590,8 +590,8 @@ function financePage(r) {
   });
   const budgetTotal = budgets.reduce((sum, b) => sum + b.budget_paise, 0);
   const actualTotal = actuals.reduce((sum, a) => sum + a.actual, 0);
-  const monthly = many(db, 'SELECT substr(paid_on,1,7) AS month, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY substr(paid_on,1,7) ORDER BY month', from, to);
-  const vendors = many(db, 'SELECT vendor_name, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY vendor_name COLLATE NOCASE ORDER BY total DESC LIMIT 20', from, to);
+  const monthly = many(db, "SELECT substr(paid_on,1,7) AS month, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY substr(paid_on,1,7) ORDER BY month", from, to);
+  const vendors = many(db, "SELECT vendor_name, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY vendor_name COLLATE NOCASE ORDER BY total DESC LIMIT 20", from, to);
   render(r, {
     title: 'Financial transparency',
     body: html`
@@ -688,7 +688,7 @@ function saveVoucher(r) {
       // Earlier payments to the same vendor in the same section and year count towards the thresholds.
       const prior = many(
         db,
-        SELECT gross_paise FROM vouchers WHERE tds_section = ? AND vendor_name = ? COLLATE NOCASE AND paid_on >= ? AND paid_on <= ? AND status IN ('APPROVED','PENDING_APPROVAL'),
+        "SELECT gross_paise FROM vouchers WHERE tds_section = ? AND vendor_name = ? COLLATE NOCASE AND paid_on >= ? AND paid_on <= ? AND status IN ('APPROVED','PENDING_APPROVAL')",
         section,
         vendor,
         fyFrom,
