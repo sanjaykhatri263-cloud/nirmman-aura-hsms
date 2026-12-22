@@ -1,5 +1,5 @@
 import { addDays, istDate } from './dates.js';
-import { many, one } from './db.js';
+import { many } from './db.js';
 import { badge, card, fmtDate, html, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
 
@@ -45,7 +45,7 @@ function dailyBriefPage(r) {
     TREASURER: ['Check work that may affect approvals, vendor commitments or budgets.', 'मंजुरी, पुरवठादार बांधिलकी किंवा अंदाजपत्रकावर परिणाम करणाऱ्या कामांची तपासणी करा.'],
     AUDITOR: ['Review overdue items and check that closure evidence is recorded.', 'प्रलंबित बाबी तपासा आणि काम पूर्ण झाल्याचा पुरावा नोंदवला आहे का ते पाहा.'],
   };
-  const guidance = roleGuidance[r.user.role] ?? ['Start with the highest-priority item and ask the responsible office bearer for an update.', 'सर्वाधिक प्राधान्याच्या कामापासून सुरुवात करा आणि जबाबदार पदाधिकाऱ्याकडून माहिती घ्या.']);
+  const guidance = roleGuidance[r.user.role] ?? ['Start with the highest-priority item and ask the responsible office bearer for an update.', 'सर्वाधिक प्राधान्याच्या कामापासून सुरुवात करा आणि जबाबदार पदाधिकाऱ्याकडून माहिती घ्या.'];
 
   const focusRows = all.slice(0, 12).map((x) => [
     html`<a href="${x.href}">${x.title}</a>`,
