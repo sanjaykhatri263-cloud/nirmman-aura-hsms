@@ -1,0 +1,189 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { appendAudit } from './audit.js';
+import { many, one, run, transaction } from './db.js';
+import { html, table, badge } from './html.js';
+import { HttpError, sendDownload } from './http.js';
+import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
+
+const MAX_BYTES = 2 * 1024 * 1024;
+const SPECS = {
+  VENDORS: {
+    title: 'Vendor register',
+    headers: ['name','category','contact_person','phone','email','notes'],
+    required: ['name','category'],
+  },
+  ASSETS: {
+    title: 'Asset register',
+    headers: ['name','category','location','installed_on','warranty_until','service_interval_months','vendor_name','notes'],
+    required: ['name','category'],
+  },
+};
+
+function parseCsv(source) {
+  const rows=[]; let row=[], cell='', quoted=false;
+  for(let i=0;i<source.length;i+=1){
+    const ch=source[i];
+    if(quoted){ if(ch==='"' && source[i+1]==='"'){cell+='"';i+=1;} else if(ch==='"') quoted=false; else cell+=ch; }
+    else if(ch==='"'){ if(cell) throw new UserError('CSV quote is misplaced.'); quoted=true; }
+    else if(ch===','){row.push(cell);cell='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i+=1;row.push(cell);cell='';if(row.some(v=>v.trim()))rows.push(row);row=[];}
+    else cell+=ch;
+  }
+  if(quoted) throw new UserError('CSV has an unclosed quoted field.');
+  row.push(cell); if(row.some(v=>v.trim()))rows.push(row); return rows;
+}
+const csvCell=v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const sha=buffer=>createHash('sha256').update(buffer).digest('hex');
+const validDate=v=>!v || /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v+'T00:00:00Z'));
+
+function template(r) {
+  requireUser(r,'maintenance.manage');
+  const entity=String(r.url.searchParams.get('entity')||'VENDORS').toUpperCase();
+  const spec=SPECS[entity]; if(!spec) throw new UserError('Choose a supported register.');
+  const sample=entity==='VENDORS'
+    ? {name:'Demo Lift Services',category:'Lift AMC',contact_person:'Demo Contact',phone:'9000000001',email:'vendor@example.invalid',notes:'Sample only'}
+    : {name:'Demo Fire Pump',category:'Fire safety',location:'Basement',installed_on:'',warranty_until:'',service_interval_months:'',vendor_name:'',notes:'Sample only'};
+  const lines=[spec.headers,spec.headers.map(h=>sample[h]??'')].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
+  sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'aura-'+entity.toLowerCase()+'-migration-template.csv'});
+}
+
+function migrationPage(r) {
+  requireUser(r,'maintenance.manage');
+  const batches=many(r.c.db,`SELECT b.*,u.name AS operator FROM migration_batches b LEFT JOIN users u ON u.id=b.created_by ORDER BY b.id DESC LIMIT 30`);
+  const stats={
+    vendors:one(r.c.db,'SELECT COUNT(*) n FROM vendors').n,
+    assets:one(r.c.db,'SELECT COUNT(*) n FROM assets').n,
+    flats:one(r.c.db,'SELECT COUNT(*) n FROM flats').n,
+  };
+  render(r,{title:'Historical data migration',body:html`
+    <h1>Historical data migration centre</h1>
+    <p class="muted">A controlled intake pipeline for legacy Excel/CSV registers. Every batch is fingerprinted, previewed and staged before it can change live master data.</p>
+    <section class="grid-cards">
+      <article class="card"><strong>${stats.flats}</strong><span>Homes / सदनिका</span></article>
+      <article class="card"><strong>${stats.vendors}</strong><span>Vendors / पुरवठादार</span></article>
+      <article class="card"><strong>${stats.assets}</strong><span>Assets / मालमत्ता</span></article>
+      <article class="card"><strong>2 MB</strong><span>Maximum CSV batch</span></article>
+    </section>
+    <h2>1 · Prepare a register</h2>
+    <p>Download the matching template. Save Excel files as CSV UTF-8. Do not upload bank credentials, Aadhaar, PAN or personal identity documents.</p>
+    <p><a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a></p>
+    <h2>2 · Stage and validate</h2>
+    <form method="post" action="/admin/migration/stage" enctype="multipart/form-data" class="form">
+      <input type="hidden" name="_csrf" value="${r.csrf}">
+      <label for="migration-entity">Register type</label>
+      <select id="migration-entity" name="entity" required><option value="VENDORS">Vendors</option><option value="ASSETS">Assets</option></select>
+      <label for="migration-file">CSV UTF-8 file</label><input id="migration-file" name="csv" type="file" accept=".csv,text/csv" required>
+      <button type="submit">Run dry-run preview</button>
+    </form>
+    <h2>3 · Batch control ledger</h2>
+    ${table([{label:'Batch'},{label:'Register'},{label:'File'},{label:'Preview'},{label:'Status'},{label:'Operator'},{label:'Action'}],batches.map(b=>{
+      const p=JSON.parse(b.preview_json);
+      return [b.batch_ref,b.entity,b.filename,`${p.newRows} new · ${p.duplicates} duplicates${p.errors?' · '+p.errors+' errors':''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`:b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
+    }),{empty:'No migration batches yet.'})}
+    <p class="notice">This phase migrates vendor and asset master registers only. Member identities, flat ownership, bills, receipts, deposits and vouchers require dedicated reconciliation and approval workflows; they are intentionally not accepted here.</p>
+  `});
+}
+
+function stage(r) {
+  requireUser(r,'maintenance.manage');
+  const entity=String(r.fields.entity||'').toUpperCase(),spec=SPECS[entity],file=r.files.csv;
+  if(!spec) throw new UserError('Choose Vendors or Assets.');
+  if(!file?.data?.length) throw new UserError('Choose a CSV file.');
+  if(file.data.length>MAX_BYTES) throw new HttpError(413,'CSV exceeds 2 MB.');
+  const filename=String(file.filename||'register.csv').replace(/[\\/]/g,'').slice(0,100);
+  if(!/\.csv$/i.test(filename)) throw new UserError('Save the spreadsheet as CSV UTF-8.');
+  const source=file.data.toString('utf8').replace(/^\uFEFF/,'');
+  if(source.includes('\u0000')) throw new UserError('File is not valid UTF-8 CSV.');
+  const rows=parseCsv(source);
+  if(rows.length<2) throw new UserError('Include a header and at least one data row.');
+  const headers=rows[0].map(x=>x.trim().toLowerCase());
+  if(new Set(headers).size!==headers.length || headers.some(h=>!spec.headers.includes(h))) throw new UserError('Headers are duplicated or unknown. Use the supplied template.');
+  for(const required of spec.required) if(!headers.includes(required)) throw new UserError('Required column missing: '+required);
+  const errors=[], candidates=[];
+  for(let i=1;i<rows.length;i+=1){
+    if(rows[i].length!==headers.length){errors.push('Row '+(i+1)+': column count mismatch.');continue;}
+    const item=Object.fromEntries(headers.map((h,j)=>[h,String(rows[i][j]??'').trim()]));
+    item.name=text(item.name,120); item.category=text(item.category,80);
+    if(item.contact_person!==undefined)item.contact_person=text(item.contact_person,100);
+    if(item.phone!==undefined)item.phone=text(item.phone,30);
+    if(item.email!==undefined){item.email=text(item.email,254).toLowerCase();if(item.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email))errors.push('Row '+(i+1)+': invalid email.');}
+    if(item.notes!==undefined)item.notes=text(item.notes,1000);
+    if(item.location!==undefined)item.location=text(item.location,120);
+    if(item.vendor_name!==undefined)item.vendor_name=text(item.vendor_name,120);
+    if(!item.name||!item.category)errors.push('Row '+(i+1)+': name and category required.');
+    if(entity==='ASSETS'){
+      for(const key of ['installed_on','warranty_until']) if(item[key]&&!validDate(item[key]))errors.push('Row '+(i+1)+': '+key+' must be YYYY-MM-DD.');
+      if(item.service_interval_months && (!/^\d{1,3}$/.test(item.service_interval_months)||Number(item.service_interval_months)>120))errors.push('Row '+(i+1)+': service interval must be 1–120 months.');
+    }
+    candidates.push({...item,_row:i+1});
+  }
+  if(errors.length)throw new UserError('Dry run failed; no data staged. '+errors.slice(0,6).join(' '));
+  const seen=new Set(),existing=new Set(many(r.c.db,entity==='VENDORS'?'SELECT name FROM vendors':'SELECT name FROM assets').map(x=>x.name.toLowerCase()));
+  let duplicates=0;const clean=[];
+  for(const item of candidates){const key=item.name.toLowerCase();if(seen.has(key)||existing.has(key)){duplicates++;continue;}seen.add(key);clean.push(item);}
+  if(entity==='ASSETS')for(const item of clean){if(item.vendor_name&&!one(r.c.db,'SELECT id FROM vendors WHERE name=? COLLATE NOCASE AND active=1',item.vendor_name))throw new UserError('Dry run blocked: vendor "'+item.vendor_name+'" is not in the active vendor register. Import vendors first.');}
+  const preview={total:candidates.length,newRows:clean.length,duplicates,errors:0};
+  const fingerprint=sha(file.data),batchRef='MIG-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+randomBytes(3).toString('hex').toUpperCase();
+  transaction(r.c.db,()=>{
+    run(r.c.db,'INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)',
+      batchRef,entity,filename,fingerprint,JSON.stringify(clean),JSON.stringify(preview),r.user.id,new Date().toISOString());
+    appendAudit(r.c.db,{actorId:r.user.id,action:'MIGRATION_BATCH_STAGED',entity:'migration_batches',entityId:batchRef,payload:{register:entity,filename,sha256:fingerprint,...preview}});
+  });
+  flashRedirect(r,'/admin/migration','ok','Dry run complete: '+clean.length+' new rows ready, '+duplicates+' duplicates excluded. Review the batch before applying.');
+}
+
+function applyBatch(r) {
+  requireUser(r,'maintenance.manage');
+  const id=Number(r.params.id),db=r.c.db,b=one(db,'SELECT * FROM migration_batches WHERE id=?',id);
+  if(!b)throw new HttpError(404,'Migration batch not found.');
+  if(b.status!=='PREVIEWED')throw new UserError('Only a staged preview can be applied.');
+  const items=JSON.parse(b.payload_json),ids=[];
+  transaction(db,()=>{
+    for(const x of items){
+      if(b.entity==='VENDORS'){
+        if(one(db,'SELECT id FROM vendors WHERE name=? COLLATE NOCASE',x.name))throw new UserError('Register changed after preview. Create a fresh dry run.');
+        const res=run(db,'INSERT INTO vendors (name,category,contact_person,phone,email,notes,created_at) VALUES (?,?,?,?,?,?,?)',
+          x.name,x.category,x.contact_person||null,x.phone||null,x.email||null,x.notes||null,new Date().toISOString()); ids.push(res.lastId);
+      }else{
+        const vendor=x.vendor_name?one(db,'SELECT id FROM vendors WHERE name=? COLLATE NOCASE AND active=1',x.vendor_name):null;
+        if(x.vendor_name&&!vendor)throw new UserError('Vendor changed after preview. Create a fresh dry run.');
+        if(one(db,'SELECT id FROM assets WHERE name=? COLLATE NOCASE',x.name))throw new UserError('Register changed after preview. Create a fresh dry run.');
+        const res=run(db,'INSERT INTO assets (name,category,location,installed_on,warranty_until,service_interval_months,vendor_id,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+          x.name,x.category,x.location||null,x.installed_on||null,x.warranty_until||null,x.service_interval_months?Number(x.service_interval_months):null,vendor?.id??null,x.notes||null,new Date().toISOString(),new Date().toISOString()); ids.push(res.lastId);
+      }
+    }
+    run(db,"UPDATE migration_batches SET status='APPLIED',created_ids_json=?,applied_at=? WHERE id=?",JSON.stringify(ids),new Date().toISOString(),id);
+    appendAudit(db,{actorId:r.user.id,action:'MIGRATION_BATCH_APPLIED',entity:'migration_batches',entityId:b.batch_ref,payload:{register:b.entity,inserted:ids.length,sha256:b.sha256}});
+  });
+  flashRedirect(r,'/admin/migration','ok',b.batch_ref+' applied: '+ids.length+' records created.');
+}
+
+function rollbackBatch(r) {
+  requireUser(r,'maintenance.manage');
+  const id=Number(r.params.id),db=r.c.db,b=one(db,'SELECT * FROM migration_batches WHERE id=?',id);
+  if(!b)throw new HttpError(404,'Migration batch not found.');
+  if(b.status!=='APPLIED')throw new UserError('Only an applied batch can be rolled back.');
+  const ids=JSON.parse(b.created_ids_json);
+  transaction(db,()=>{
+    for(const recordId of [...ids].reverse()){
+      if(b.entity==='ASSETS'){
+        if(one(db,'SELECT id FROM work_orders WHERE asset_id=?',recordId))throw new UserError('Rollback blocked: an imported asset has linked work-order history. Use a corrective status instead.');
+        run(db,'DELETE FROM assets WHERE id=?',recordId);
+      }else{
+        if(one(db,'SELECT id FROM procurement_quotes WHERE vendor_id=? UNION SELECT id FROM assets WHERE vendor_id=? LIMIT 1',recordId,recordId))throw new UserError('Rollback blocked: an imported vendor has linked procurement or asset history.');
+        run(db,'DELETE FROM vendors WHERE id=?',recordId);
+      }
+    }
+    run(db,"UPDATE migration_batches SET status='ROLLED_BACK',rolled_back_at=? WHERE id=?",new Date().toISOString(),id);
+    appendAudit(db,{actorId:r.user.id,action:'MIGRATION_BATCH_ROLLED_BACK',entity:'migration_batches',entityId:b.batch_ref,payload:{register:b.entity,deleted:ids.length}});
+  });
+  flashRedirect(r,'/admin/migration','ok',b.batch_ref+' safely rolled back.');
+}
+
+export function migrationRoutes(router) {
+  router.get('/admin/migration',migrationPage)
+    .get('/admin/migration/template',template)
+    .post('/admin/migration/stage',stage,{back:'/admin/migration'})
+    .post('/admin/migration/:id/apply',applyBatch,{back:'/admin/migration'})
+    .post('/admin/migration/:id/rollback',rollbackBatch,{back:'/admin/migration'});
+}

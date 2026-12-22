@@ -152,3 +152,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Schema version 11 introduces procurement requests, quotations, declarations and purchase orders with foreign keys, uniqueness constraints and indexes.
 - Permissions separate requirement/quote/declaration management from award authority.
 - Limitations: no payment, contract signing, delivery acceptance, quotation document upload or vendor scorecard yet; retain source quotations and committee minutes in the document vault and record references.
+
+
+## Delivered historical data migration centre — phase 1
+
+- Added a role-protected staging pipeline for vendor and asset master registers.
+- CSV uploads are size-limited, fingerprinted with SHA-256 and validated before staging. Duplicate names are excluded from the proposed insert set; invalid rows stop the batch.
+- Previewed batches are stored separately from live master registers. An authorised operator must explicitly apply a batch; apply rechecks duplicates and commits all rows in one transaction.
+- Applied batches retain their inserted record IDs and can be rolled back only while no downstream work-order, procurement or asset references exist. Unsafe rollback is blocked rather than cascading deletes.
+- Every stage, apply and rollback is recorded in the hash-chained audit log.
+- This is not a generic database restore or ledger importer. Member/flat ownership, bills, receipts, deposits, vouchers and bank statements remain excluded until their own reconciliation, provenance and maker-checker workflows are built.

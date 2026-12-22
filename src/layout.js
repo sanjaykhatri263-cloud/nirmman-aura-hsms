@@ -34,6 +34,7 @@ const ADMIN_NAV = [
   ['/admin/bank-reconciliation', 'Bank reconciliation', 'बँक ताळमेळ', 'admin.view'],
   ['/admin/exports', 'Exports & MIS', 'अहवाल व MIS', 'export.view'],
   ['/admin/data-import', 'Data import', 'डेटा अपलोड', 'maintenance.manage'],
+  ['/admin/migration', 'Historical migration', 'ऐतिहासिक डेटा स्थलांतर', 'maintenance.manage'],
   ['/admin/backup', 'Backup', 'बॅकअप', 'backup.run'],
   ['/admin/assurance', 'Audit assurance', 'ऑडिट निरीक्षणे', 'audit.view'],
   ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
