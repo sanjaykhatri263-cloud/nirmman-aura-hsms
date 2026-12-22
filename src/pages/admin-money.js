@@ -606,7 +606,7 @@ function saveBudget(r) {
   const amount = parseRupees(r.fields.budget);
   if (amount === null || amount < 0) throw new UserError('Enter a valid budget amount in rupees.');
   const fy = text(r.fields.financial_year, 9);
-  if (!/^\\d{4}-\\d{2}$/.test(fy) || !fyChoices(istDate(), rules.fy_start_month ?? 4).includes(fy)) throw new UserError('Choose a valid financial year.');
+  if (!/^\d{4}-\d{2}$/.test(fy) || !fyChoices(istDate(), rules.fy_start_month ?? 4).includes(fy)) throw new UserError('Choose a valid financial year.');
   const note = text(r.fields.note, 300);
   transaction(db, () => {
     run(db, `INSERT INTO expense_budgets (financial_year, category, budget_paise, note, updated_by, updated_at)
