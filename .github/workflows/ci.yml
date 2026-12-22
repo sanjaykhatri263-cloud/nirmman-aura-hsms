@@ -26,3 +26,6 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Build and verify the public sample-data demo
+        run: node --disable-warning=ExperimentalWarning scripts/build-demo.js demo-site && test -s demo-site/index.html
