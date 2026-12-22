@@ -348,20 +348,23 @@ function tasksCommandPage(r) {
   const requests = many(r.c.db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Needs triage') AS owner,
       q.assignee_user_id, NULL AS due_on, q.status, 'Member request' AS kind
     FROM member_requests q LEFT JOIN users u ON u.id = q.assignee_user_id WHERE q.status = 'OPEN'`);
-  const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => {
+    const triageRank = (x) => x.kind === 'Member request' && !x.assignee_user_id ? 0 : 1;
+    return triageRank(a) - triageRank(b) || (a.due_on || '9999').localeCompare(b.due_on || '9999');
+  });
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   const dueSoon = all.filter((x) => x.due_on && x.due_on >= today && x.due_on <= soonOn);
   render(r, { title: 'Task command centre', body: html`
     <h1>Task command centre</h1>
     <p class="muted">One view of committee decisions, building maintenance and vendor-contract obligations. Overdue work is surfaced first; every closure should leave a useful evidence note.</p>
     <section class="grid-cards task-kpis" aria-label="Task health">
-      ${card('Open tasks', String(all.length), 'Committee actions + work orders + contract obligations')}
+      ${card('Open tasks', String(all.length), 'Member requests + committee actions + work orders + contract obligations')}
       ${card('Overdue', String(overdue.length), 'Past the target date', overdue.length ? 'bad' : 'good')}
       ${card('Due in 7 days', String(dueSoon.length), 'Needs near-term attention', dueSoon.length ? 'warn' : 'good')}
-      ${card('Unscheduled', String(all.filter((x) => !x.due_on).length), 'Set a target date')}
+      ${card('Unscheduled', String(all.filter((x) => !x.due_on && x.kind !== 'Member request').length), 'Tasks without a target date (requests have no invented due date)')}
     </section>
     <h2>Priority follow-up queue</h2>
-    ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.due_on ? fmtDate(x.due_on) : 'No date', x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
+    ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.due_on ? fmtDate(x.due_on) : 'No date', x.kind === 'Member request' && !x.assignee_user_id ? badge('Needs triage', 'warn') : x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
     <p><a href="/admin/my-work">My assigned work queue</a> · <a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
     <p class="muted">Assignments are linked to registered active committee officers. Vendors remain separate from internal accountability. Automatic reminders and escalation delivery are a later phase.</p>
   `});
