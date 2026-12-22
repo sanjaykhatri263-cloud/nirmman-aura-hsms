@@ -1644,6 +1644,18 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/vendor-intelligence')).status, 403);
   });
 
+  test('financial control cockpit connects PO, accepted delivery, invoice, voucher and bank evidence without double counting', async () => {
+    const page = await chair.get('/admin/finance-assurance');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Financial control cockpit/);
+    assert.match(page.text, /PO commitments/);
+    assert.match(page.text, /Accepted work/);
+    assert.match(page.text, /Verified invoice settlement bridge/);
+    assert.match(page.text, /Bank-matched voucher debits/);
+    assert.match(page.text, /never add these columns together/);
+    assert.match(page.text, /Committee action queue/);
+    assert.equal((await member.get('/admin/finance-assurance')).status, 403);
+  });
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
