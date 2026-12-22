@@ -708,7 +708,7 @@ function saveVoucher(r) {
   if (paidOn > istDate()) throw new UserError('The date paid cannot be in the future.');
   const mode = text(r.fields.mode, 10);
   if (!PAYMENT_MODES.includes(mode)) throw new UserError('Choose how it was paid.');
-  const invoice = linkedInvoice?.invoice_ref ?? text(r.fields.invoice_no, 60) || null;
+  const invoice = linkedInvoice ? linkedInvoice.invoice_ref : (text(r.fields.invoice_no, 60) || null);
   const workOrderRaw = String(r.fields.work_order_id ?? '').trim();
   if (workOrderRaw && !/^\d+$/.test(workOrderRaw)) throw new UserError('Choose a valid maintenance work order.');
   const workOrderId = workOrderRaw ? Number(workOrderRaw) : null;
