@@ -1197,6 +1197,40 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT outcome FROM meeting_resolutions WHERE meeting_id=?', deferredMeeting.id).outcome, 'DEFERRED');
   });
 
+  test('annual financial close creates evidence checklist and blocks incomplete snapshots', async () => {
+    const page = await chair.get('/admin/financial-close');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Annual Financial Close & Audit Pack/);
+    const created = await chair.post('/admin/financial-close', {
+      _csrf: csrfOf(page.text), financial_year: '2026-27',
+    });
+    assert.equal(created.status, 303);
+    const period = one(app.c.db, 'SELECT * FROM financial_close_periods WHERE financial_year=?', '2026-27');
+    assert.ok(period);
+    assert.equal(period.from_on, '2026-04-01');
+    assert.equal(period.to_on, '2027-03-31');
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM financial_close_tasks WHERE period_id=?', period.id).n, 12);
+    const tasksPage = await chair.get('/admin/financial-close?period=' + period.id);
+    assert.match(tasksPage.text, /Automated reconciliation & readiness controls/);
+    assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
+    const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
+    const taskUpdate = await chair.post('/admin/financial-close/tasks/' + task.id, {
+      _csrf: csrfOf(tasksPage.text), owner_user_id: '', due_on: '', status: 'COMPLETED',
+      evidence_reference: 'DOC-DEMO-CLOSE-BANK-01', completion_note: 'Synthetic evidence index reviewed.',
+    });
+    assert.equal(taskUpdate.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM financial_close_tasks WHERE id=?', task.id).status, 'COMPLETED');
+    const snapshotPage = await chair.get('/admin/financial-close?period=' + period.id);
+    const blocked = await chair.post('/admin/financial-close/' + period.id + '/snapshot', {
+      _csrf: csrfOf(snapshotPage.text),
+    });
+    assert.equal(blocked.status, 303);
+    assert.equal(one(app.c.db, 'SELECT snapshot_hash FROM financial_close_periods WHERE id=?', period.id).snapshot_hash, null);
+    assert.equal((await member.get('/admin/financial-close')).status, 403);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='FINANCIAL_CLOSE_PERIOD_CREATED' AND entity_id=?", String(period.id)));
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
