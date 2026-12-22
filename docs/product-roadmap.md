@@ -162,3 +162,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Applied batches retain their inserted record IDs and can be rolled back only while no downstream work-order, procurement or asset references exist. Unsafe rollback is blocked rather than cascading deletes.
 - Every stage, apply and rollback is recorded in the hash-chained audit log.
 - This is not a generic database restore or ledger importer. Member/flat ownership, bills, receipts, deposits, vouchers and bank statements remain excluded until their own reconciliation, provenance and maker-checker workflows are built.
+
+
+## Delivered contract lifecycle intelligence — phase 1
+
+- Added a vendor-linked contract register with optional building-asset linkage, contract category, term, notice period, total recorded value, payment frequency, renewal policy, service scope, performance-term summary and document-vault reference.
+- Draft and active states are supported; activation is tied to a documentary reference. Status changes to expired or terminated require a decision reference and reason and are audit logged. Closed contracts are not silently reopened; renewals/replacements should be new records.
+- Added an obligation calendar with due date, accountable committee officer, acceptance/evidence reference and controlled status transitions. Fulfilment/waiver requires an evidence or decision reference; closed obligations cannot be edited.
+- Connected expiring agreements, active contracts past their recorded end date and overdue obligations to the Society Intelligence Radar and Executive Control Room.
+- Schema version 13 adds service-contract and obligation tables with vendor/asset foreign keys and due-date indexes.
+- This is an internal register and alerting layer. It does not draft, sign, amend or interpret legal contracts, calculate enforceable notice, approve invoices, prove service delivery or initiate payments. Store executed agreements and service evidence in the document vault and have authorised professionals review legal terms.
