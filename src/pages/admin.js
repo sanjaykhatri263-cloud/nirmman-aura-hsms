@@ -661,7 +661,9 @@ function auditPage(r) {
 function requestsPage(r) {
   requireUser(r, 'admin.view');
   const rows = many(r.c.db,
-    `SELECT q.*, u.name AS member_name, f.wing, f.number, a.name AS assignee_name
+    `SELECT q.*, u.name AS member_name, f.wing, f.number, a.name AS assignee_name,
+            (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS linked_work_order_count,
+            (SELECT GROUP_CONCAT(w.id || ':' || w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS linked_work_orders
        FROM member_requests q
        LEFT JOIN users u ON u.id = q.user_id
        LEFT JOIN users a ON a.id = q.assignee_user_id
@@ -685,7 +687,7 @@ function requestsPage(r) {
         ${card('Open 7+ days', String(agedOpen), 'Ageing indicator, not an invented SLA', agedOpen ? 'warn' : 'good')}
       </section>
       ${table(
-        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Action' }],
+        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Linked maintenance job' }, { label: 'Action' }],
         rows.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           q.status === 'OPEN' && ageDays(q) >= 14 ? badge(`${ageDays(q)} days open`, 'bad') : q.status === 'OPEN' && ageDays(q) >= 7 ? badge(`${ageDays(q)} days open`, 'warn') : `${ageDays(q)} days`,
@@ -699,6 +701,11 @@ function requestsPage(r) {
           q.status === 'OPEN' && canAssign
             ? form({ action: `/admin/requests/${q.id}/update`, csrf: r.csrf, submit: 'Save update', body: field({ label: 'Progress update visible to member', name: 'progress_note', type: 'textarea', rows: 2, value: q.progress_note ?? '', placeholder: 'What has been checked or what happens next?' }) })
             : (q.progress_note || '—'),
+          q.linked_work_order_count > 0
+            ? html`<a href="/admin/work-orders">${q.linked_work_order_count} job(s) · ${q.linked_work_orders}</a>`
+            : q.status === 'OPEN' && q.kind === 'MAINTENANCE' && canAssign
+              ? html`<a class="button small" href="/admin/work-orders?request_id=${q.id}">Create linked work order</a>`
+              : '—',
           q.status === 'OPEN'
             ? html`<form method="post" action="/admin/requests/${q.id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark resolved</button></form>`
             : '—',
@@ -755,6 +762,8 @@ function resolveRequest(r) {
     flashRedirect(r, '/admin/requests', 'info', 'This request is already closed.');
     return;
   }
+  const activeJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
+  if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
   transaction(r.c.db, () => {
     run(r.c.db, "UPDATE member_requests SET status = 'DONE' WHERE id = ? AND status = 'OPEN'", id);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind } });
