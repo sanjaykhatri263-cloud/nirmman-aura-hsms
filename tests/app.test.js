@@ -936,6 +936,45 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/procurement')).status, 403);
   });
 
+  test('contract lifecycle connects vendor, asset, obligations and evidence controls', async () => {
+    const page = await chair.get('/admin/contracts');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Contract Lifecycle Intelligence/);
+    const vendorId = run(app.c.db, "INSERT INTO vendors (name,category,active,created_at) VALUES (?,?,1,?)", 'Contract Demo Vendor', 'Lift AMC', new Date().toISOString()).lastId;
+    const assetId = run(app.c.db, "INSERT INTO assets (name,category,created_at,updated_at) VALUES (?,?,?,?)", 'Demo Lift 1', 'Lift', new Date().toISOString(), new Date().toISOString()).lastId;
+    const created = await chair.post('/admin/contracts', {
+      _csrf: csrfOf(page.text), title: 'Demo Lift Annual Maintenance', vendor_id: String(vendorId), asset_id: String(assetId),
+      contract_type: 'AMC', start_on: '2026-01-01', end_on: '2027-01-31', notice_days: '45', value: '48000',
+      payment_frequency: 'ANNUAL', renewal_mode: 'MANUAL', document_reference: 'DOC-DEMO-CONTRACT-01',
+      service_scope: 'Quarterly preventive visits, breakdown response and service reports.', performance_terms: 'Demo terms only', status: 'ACTIVE',
+    });
+    assert.equal(created.status, 303);
+    const contract = one(app.c.db, 'SELECT * FROM service_contracts WHERE title = ?', 'Demo Lift Annual Maintenance');
+    assert.ok(contract);
+    assert.equal(contract.status, 'ACTIVE');
+    assert.equal(contract.value_paise, 4800000);
+    assert.equal(contract.asset_id, assetId);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='SERVICE_CONTRACT_CREATED' AND entity_id=?", String(contract.id)));
+
+    const obligationsPage = await chair.get('/admin/contracts');
+    const scheduled = await chair.post('/admin/contracts/obligations', {
+      _csrf: csrfOf(obligationsPage.text), contract_id: String(contract.id), title: 'Quarterly lift inspection',
+      description: 'Record inspection report and defects, if any.', due_on: '2026-12-31', owner_user_id: '',
+    });
+    assert.equal(scheduled.status, 303);
+    const obligation = one(app.c.db, 'SELECT * FROM contract_obligations WHERE contract_id=?', contract.id);
+    assert.ok(obligation);
+    const updatedPage = await chair.get('/admin/contracts');
+    const updated = await chair.post('/admin/contracts/obligations/' + obligation.id, {
+      _csrf: csrfOf(updatedPage.text), status: 'FULFILLED', evidence_reference: 'DOC-DEMO-INSPECTION-01',
+    });
+    assert.equal(updated.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM contract_obligations WHERE id=?', obligation.id).status, 'FULFILLED');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='CONTRACT_OBLIGATION_UPDATED' AND entity_id=?", String(obligation.id)));
+    assert.equal((await member.get('/admin/contracts')).status, 403);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('executive control room is read-only and role protected', async () => {
     const page = await chair.get('/admin/control-room');
     assert.equal(page.status, 200);
