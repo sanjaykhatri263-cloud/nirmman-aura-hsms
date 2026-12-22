@@ -32,6 +32,7 @@ function intelligencePage(r) {
   const overdueContractObligations = many(db, "SELECT o.id,o.title,o.due_on,c.contract_no,c.title contract_title FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id WHERE o.status IN ('OPEN','IN_PROGRESS') AND o.due_on<? ORDER BY o.due_on LIMIT 100", today);
   const meetingsWithoutQuorum = one(db, 'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
   const openAgendaItems = many(db, "SELECT g.id,g.title,m.title meeting_title,m.meeting_on FROM meeting_agenda_items g JOIN committee_meetings m ON m.id=g.meeting_id WHERE g.status='OPEN' ORDER BY m.meeting_on DESC,g.item_no LIMIT 100");
+  const unreviewedClosePeriods = one(db,\"SELECT COUNT(*) AS n FROM financial_close_periods WHERE status!='REVIEWED'\").n;
   const budgetOverruns = many(db, `SELECT b.category, c.label, b.budget_paise, COALESCE(v.actual,0) AS actual
     FROM expense_budgets b LEFT JOIN expense_categories c ON c.code = b.category
     LEFT JOIN (SELECT expense_category, SUM(gross_paise) AS actual FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category) v
@@ -58,6 +59,7 @@ function intelligencePage(r) {
   add('ATTENTION', 'Contract renewal', 'Contracts enter their 60-day renewal window', 'Review notice clauses, performance history, budget and procurement lead time before the recorded notice deadline.', expiringContracts.length, '/admin/contracts');
   add('ATTENTION', 'Governance', 'Meetings have no recorded quorum threshold', 'Enter the threshold from the applicable approved rules and record its source reference; the system does not infer statutory quorum.', meetingsWithoutQuorum, '/admin/governance');
   add('ATTENTION', 'Governance', 'Agenda items remain open', 'Record discussion outcomes, defer items transparently or convert decisions into linked follow-up actions.', openAgendaItems.length, '/admin/governance');
+  add('ATTENTION', 'Annual close', 'Financial years await independent close review', 'Complete the evidence checklist, clear automated exceptions, prepare a hash-verified snapshot and obtain an independent reviewer decision.', unreviewedClosePeriods, '/admin/financial-close');
   add('INFO', 'Asset lifecycle', 'Warranties expire within 30 days', 'Review renewal options and schedule vendor inspection before expiry.', warrantySoon.length, '/admin/assets');
 
   const priority = { CRITICAL: 0, HIGH: 1, ATTENTION: 2, INFO: 3 };
