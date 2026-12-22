@@ -32,9 +32,9 @@ function controlRoomPage(r) {
     ORDER BY b.issued_on DESC LIMIT 100`);
 
   const voucherStatus = one(db, `SELECT
-    SUM(CASE WHEN status='PENDING_APPROVAL' THEN 1 ELSE 0 END) AS pending,
-    SUM(CASE WHEN status='APPROVED' THEN 1 ELSE 0 END) AS approved,
-    SUM(CASE WHEN status='REJECTED' THEN 1 ELSE 0 END) AS rejected,
+    COALESCE(SUM(CASE WHEN status='PENDING_APPROVAL' THEN 1 ELSE 0 END),0) AS pending,
+    COALESCE(SUM(CASE WHEN status='APPROVED' THEN 1 ELSE 0 END),0) AS approved,
+    COALESCE(SUM(CASE WHEN status='REJECTED' THEN 1 ELSE 0 END),0) AS rejected,
     COALESCE(SUM(CASE WHEN status='APPROVED' THEN gross_paise ELSE 0 END),0) AS approved_gross
     FROM vouchers`);
   const unmatched = one(db, `SELECT COUNT(*) AS n,
