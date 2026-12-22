@@ -19,7 +19,7 @@ test('schema v21 creates a separate ownership register with evidence and verific
  setup();
  const cols=db.prepare('PRAGMA table_info(flat_ownership)').all().map(x=>x.name);
  for(const c of ['flat_id','owner_name','relation','ownership_share_percent','effective_from','effective_to','evidence_reference','verification_status','verified_by','verified_at'])assert.ok(cols.includes(c),c);
- assert.equal(one(db,'PRAGMA user_version').user_version,20);
+ assert.equal(one(db,'PRAGMA user_version').user_version,21);
 });
 
 test('ownership periods retain history and can be closed without deleting the record',()=>{
