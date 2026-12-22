@@ -1194,6 +1194,52 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('inventory stock ledger supports referenced receipts, work-order issues and no-negative-stock control', async () => {
+    const page = await chair.get('/admin/inventory');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Stores & inventory control/);
+    const created = await chair.post('/admin/inventory/items', {
+      _csrf: csrfOf(page.text), item_code: 'PUMP-SEAL-01', name: 'Pump mechanical seal',
+      category: 'Plumbing', unit: 'pcs', minimum_stock: '2', notes: 'Synthetic test item',
+    });
+    assert.equal(created.status, 303);
+    const item = one(app.c.db, 'SELECT * FROM inventory_items WHERE item_code=?', 'PUMP-SEAL-01');
+    assert.ok(item);
+    let current = await chair.get('/admin/inventory');
+    const received = await chair.post('/admin/inventory/movements', {
+      _csrf: csrfOf(current.text), item_id: String(item.id), movement_type: 'RECEIVE', quantity: '8.5',
+      movement_reference: 'GRN-TEST-001', evidence_reference: 'DOC-TEST-GRN-001',
+      vendor_id: '', work_order_id: '', note: 'Opening stock from a test goods receipt.',
+    });
+    assert.equal(received.status, 303);
+    const now = new Date().toISOString();
+    const chairmanId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const work = run(app.c.db, `INSERT INTO work_orders (title,description,priority,status,opened_on,created_by,created_at,updated_at)
+      VALUES (?,?,?,'OPEN',?,?,?,?)`, 'Test pump seal replacement', 'Synthetic inventory issue linkage', 'MEDIUM', '2026-12-22', chairmanId, now, now);
+    current = await chair.get('/admin/inventory');
+    const issued = await chair.post('/admin/inventory/movements', {
+      _csrf: csrfOf(current.text), item_id: String(item.id), movement_type: 'ISSUE', quantity: '3.25',
+      movement_reference: 'ISSUE-TEST-001', evidence_reference: 'DOC-TEST-ISSUE-001',
+      vendor_id: '', work_order_id: String(work.lastId), note: 'Issued for the linked pump maintenance job.',
+    });
+    assert.equal(issued.status, 303);
+    const balance = one(app.c.db, 'SELECT SUM(quantity_delta_milli) AS n FROM inventory_movements WHERE item_id=?', item.id).n;
+    assert.equal(balance, 5250);
+    assert.equal(one(app.c.db, 'SELECT work_order_id FROM inventory_movements WHERE movement_reference=?', 'ISSUE-TEST-001').work_order_id, work.lastId);
+    current = await chair.get('/admin/inventory');
+    const overspend = await chair.post('/admin/inventory/movements', {
+      _csrf: csrfOf(current.text), item_id: String(item.id), movement_type: 'ISSUE', quantity: '6',
+      movement_reference: 'ISSUE-TEST-002', evidence_reference: 'DOC-TEST-ISSUE-002',
+      vendor_id: '', work_order_id: String(work.lastId), note: 'This issue must be rejected because stock is insufficient.',
+    });
+    assert.equal(overspend.status, 303);
+    assert.equal(one(app.c.db, 'SELECT SUM(quantity_delta_milli) AS n FROM inventory_movements WHERE item_id=?', item.id).n, 5250);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM inventory_movements WHERE item_id=?', item.id).n, 2);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='INVENTORY_STOCK_MOVEMENT_RECORDED' AND entity_id=?", String(item.id)));
+    assert.equal((await member.get('/admin/inventory')).status, 403);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('executive control room is read-only and role protected', async () => {
     const page = await chair.get('/admin/control-room');
     assert.equal(page.status, 200);

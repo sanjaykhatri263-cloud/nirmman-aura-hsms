@@ -24,6 +24,7 @@ import { poFulfilmentRoutes } from './po-fulfilment.js';
 import { governanceRoutes } from './governance.js';
 import { financialCloseRoutes } from './financial-close.js';
 import { assetLifecycleRoutes } from './asset-lifecycle.js';
+import { inventoryRoutes } from './inventory.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
@@ -116,6 +117,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   governanceRoutes(router);
   financialCloseRoutes(router);
   assetLifecycleRoutes(router);
+  inventoryRoutes(router);
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
