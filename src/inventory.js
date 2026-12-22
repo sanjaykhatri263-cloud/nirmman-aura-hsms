@@ -7,7 +7,7 @@ import { flashRedirect, idParam, render, requireUser, text, UserError } from './
 
 function milli(value, { signed = false } = {}) {
   const raw = String(value ?? '').trim();
-  const pattern = signed ? /^-?\\d{1,7}(\\.\\d{1,3})?$/ : /^\\d{1,7}(\\.\\d{1,3})?$/;
+  const pattern = signed ? /^-?\d{1,7}(\.\d{1,3})?$/ : /^\d{1,7}(\.\d{1,3})?$/;
   if (!pattern.test(raw) || raw === '' || raw === '-0' || raw === '-0.000') return null;
   const result = Math.round(Number(raw) * 1000);
   return Number.isSafeInteger(result) ? result : null;
@@ -15,7 +15,7 @@ function milli(value, { signed = false } = {}) {
 
 function qty(value) {
   const n = Number(value || 0) / 1000;
-  return n.toFixed(3).replace(/\\.?0+$/, '');
+  return n.toFixed(3).replace(/\.?0+$/, '');
 }
 
 function inventoryPage(r) {
