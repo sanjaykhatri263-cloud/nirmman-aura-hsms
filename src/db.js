@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -800,6 +800,8 @@ export function migrate(db) {
   if (!meetingColumns.includes('notice_reference')) db.exec('ALTER TABLE committee_meetings ADD COLUMN notice_reference TEXT');
   const requestColumns = db.prepare('PRAGMA table_info(member_requests)').all().map((column) => column.name);
   if (!requestColumns.includes('assignee_user_id')) db.exec('ALTER TABLE member_requests ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
+  if (!requestColumns.includes('progress_note')) db.exec('ALTER TABLE member_requests ADD COLUMN progress_note TEXT');
+  if (!requestColumns.includes('updated_at')) db.exec('ALTER TABLE member_requests ADD COLUMN updated_at TEXT');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
   if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');
