@@ -1054,7 +1054,7 @@ body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier=
 .action-center-list {list-style:none;padding:0;margin:18px 0 0;display:grid;gap:12px}
 .action-center-item {display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface-raised)}
 .action-center-number {display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:800;background:var(--surface);border:1px solid var(--line)}
-.action-center-item[data-tone="warn"] {border-inline-start:4px solid var(--warning)}
+.action-center-item[data-tone="warn"] {border-inline-start:4px solid var(--warn)}
 .action-center-item[data-tone="info"] {border-inline-start:4px solid var(--accent)}
 .action-center-copy h3 {margin:0 0 5px;font-size:1rem}
 .action-center-copy p {margin:0 0 10px;color:var(--muted);line-height:1.55}
