@@ -1016,3 +1016,7 @@ tbody tr:hover {background:color-mix(in srgb,var(--accent) 5%,transparent)}
 .twin-links{display:flex;flex-wrap:wrap;gap:.5rem .85rem;margin-top:.8rem}
 .twin-links a{font-size:.88rem;font-weight:600}
 @media(max-width:520px){.twin-stat-grid{gap:.45rem}.twin-stat{padding:.6rem}.twin-stat strong{font-size:1.1rem}}
+
+
+/* Simple mode keeps everyday tasks visible; search temporarily reveals the full toolset. */
+body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier="advanced"] { display: none; }
