@@ -1,7 +1,7 @@
 import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
-import { badge, card, field, fmtDate, form, html, table } from './html.js';
+import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
 import { HttpError } from './http.js';
 import { flashRedirect, idParam, render, requireUser, text, UserError } from './pages/common.js';
 
