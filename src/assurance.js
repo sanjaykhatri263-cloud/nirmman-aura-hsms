@@ -39,6 +39,14 @@ function observationsPage(r) {
   const canCreate = can(r.user, 'audit.observe');
   const canRespond = can(r.user, 'audit.manage');
   const canVerify = can(r.user, 'audit.verify');
+  const draftTitle = text(r.url.searchParams.get('title'),160);
+  const draftFinding = text(r.url.searchParams.get('finding'),3000);
+  const draftSeverityRaw = text(r.url.searchParams.get('severity'),10);
+  const draftSeverity = SEVERITIES.includes(draftSeverityRaw) ? draftSeverityRaw : 'MEDIUM';
+  const draftAreaRaw = text(r.url.searchParams.get('area'),30);
+  const draftArea = AREAS.includes(draftAreaRaw) ? draftAreaRaw : 'OTHER';
+  const draftSource = text(r.url.searchParams.get('source_reference'),160);
+  const hasDraft = Boolean(draftTitle || draftFinding || draftSource);
   render(r, {
     title: 'Audit observations & assurance',
     body: html`
@@ -54,13 +62,14 @@ function observationsPage(r) {
         <h2>Record a new observation</h2>
         <form method="post" action="/admin/assurance" class="form">
           <input type="hidden" name="_csrf" value="${r.csrf}">
-          <label>Finding title<input name="title" maxlength="160" required></label>
-          <label>What was observed?<textarea name="finding" rows="4" maxlength="3000" required></textarea></label>
+          ${hasDraft ? html`<p class="notice">Prefilled from Society Data Trust. Review the wording and source records; this will create an accountable observation only after you submit.</p>` : ''}
+          <label>Finding title<input name="title" maxlength="160" required value="${draftTitle}"></label>
+          <label>What was observed?<textarea name="finding" rows="4" maxlength="3000" required>${draftFinding}</textarea></label>
           <div class="form-grid">
-            <label>Risk severity<select name="severity" required>${SEVERITIES.map(x => html`<option value="${x}">${x}</option>`)}</select></label>
-            <label>Control area<select name="area" required>${AREAS.map(x => html`<option value="${x}">${x.replaceAll('_',' ')}</option>`)}</select></label>
+            <label>Risk severity<select name="severity" required>${SEVERITIES.map(x => html`<option value="${x}" ${x===draftSeverity?'selected':''}>${x}</option>`)}</select></label>
+            <label>Control area<select name="area" required>${AREAS.map(x => html`<option value="${x}" ${x===draftArea?'selected':''}>${x.replaceAll('_',' ')}</option>`)}</select></label>
           </div>
-          <label>Source / record reference<input name="source_reference" maxlength="160" placeholder="Voucher number, meeting, document or register reference"></label>
+          <label>Source / record reference<input name="source_reference" maxlength="160" placeholder="Voucher number, meeting, document or register reference" value="${draftSource}"></label>
           <div class="form-grid">
             <label>Accountable owner<select name="owner_user_id"><option value="">Unassigned</option>${officers.map(u => html`<option value="${u.id}">${u.name} · ${u.role}</option>`)}</select></label>
             <label>Target resolution date<input type="date" name="due_on"></label>
