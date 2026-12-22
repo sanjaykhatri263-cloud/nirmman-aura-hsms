@@ -391,6 +391,9 @@ describe('society app', () => {
     assert.match(page.text, /The carpet area on my flat record looks wrong/);
     assert.match(page.text, /Needs triage/);
     const chairId = one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id;
+    const memberPage = await member.get('/me/requests');
+    const forbidden = await member.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(memberPage.text), assignee_user_id: String(chairId) });
+    assert.equal(forbidden.status, 403, 'members cannot assign internal owners');
     const assigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(page.text), assignee_user_id: String(chairId) });
     assert.equal(assigned.status, 303);
     assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
