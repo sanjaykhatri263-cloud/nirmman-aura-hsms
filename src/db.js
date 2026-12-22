@@ -345,7 +345,7 @@ CREATE TABLE IF NOT EXISTS asset_service_events (
   cost_paise INTEGER NOT NULL DEFAULT 0 CHECK (cost_paise >= 0),
   downtime_hours REAL NOT NULL DEFAULT 0 CHECK (downtime_hours >= 0),
   next_service_on TEXT,
-  evidence_reference TEXT NOT NULL,
+  evidence_reference TEXT NOT NULL CHECK (length(trim(evidence_reference)) > 0),
   notes TEXT,
   recorded_by INTEGER NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL
