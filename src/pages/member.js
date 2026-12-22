@@ -1,0 +1,632 @@
+import { appendAudit } from '../audit.js';
+import { istDate } from '../dates.js';
+import { many, one, run, transaction } from '../db.js';
+import { addDocumentVersion, confirmFields, documentCompleteness, readDocument, REQUIRED_FLAT_DOCS, storeNewDocument } from '../documents.js';
+import { fieldSpecs } from '../fields.js';
+import { badge, card, field, fmtDate, fmtDateTime, fmtPeriod, form, html, inr, table, toneFor } from '../html.js';
+import { HttpError, sendDownload } from '../http.js';
+import { receiptToken } from '../ops.js';
+import { statementFor } from '../payments.js';
+import {
+  amountInWords,
+  attempt,
+  attemptAsync,
+  BILL_STATUS,
+  checkUpload,
+  DOC_LABELS,
+  DOC_STATUS,
+  depositKindLabel,
+  depositStatusLabel,
+  financialYearStart,
+  flashRedirect,
+  idParam,
+  requireUser,
+  labelOf,
+  MEMBER_DOC_TYPES,
+  occupancyLabel,
+  PAYMENT_STATUS,
+  purposeLabel,
+  REQUEST_KINDS,
+  render,
+  text,
+  UserError,
+} from './common.js';
+
+/** Member pages: account home, statement, receipts, documents, notices, requests and data export. */
+
+const REQUEST_LABEL = Object.fromEntries(REQUEST_KINDS);
+
+/** The member's flat. Users not linked to a flat get a clear message instead of an empty account. */
+function needFlat(r) {
+  const flat = r.user.flat_id ? one(r.c.db, 'SELECT * FROM flats WHERE id = ?', r.user.flat_id) : null;
+  if (!flat) throw new HttpError(403, 'Your login is not linked to a flat yet, so there is no account to show. Ask the society office to link it.');
+  return flat;
+}
+
+/** Documents the member may change: only those of their own flat. Other flats get a plain 404. */
+function ownDocument(r, id) {
+  const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ? AND flat_id = ?', id, r.user.flat_id ?? -1);
+  if (!doc) throw new HttpError(404, 'Document not found');
+  return doc;
+}
+
+/** Documents the member may read: their own flat's, plus society documents that the office has verified. */
+function readableDocument(r, id) {
+  const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ?', id);
+  const own = doc !== null && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
+  const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
+  if (!doc || (!own && !shared)) throw new HttpError(404, 'Document not found');
+  return doc;
+}
+
+function currentRelation(r) {
+  return one(r.c.db, 'SELECT relation FROM users WHERE id = ?', r.user.id)?.relation ?? null;
+}
+
+/** Notices this member may read. Owner-only notices go to owners and co-owners. Committee notices never reach members. */
+function noticesFor(r, limit) {
+  const relation = currentRelation(r);
+  const audiences = relation === 'OWNER' || relation === 'CO_OWNER' ? ['ALL', 'OWNERS'] : ['ALL'];
+  const marks = audiences.map(() => '?').join(', ');
+  return many(r.c.db, `SELECT * FROM notices WHERE audience IN (${marks}) ORDER BY published_at DESC, id DESC LIMIT ?`, ...audiences, limit);
+}
+
+/** A receipt as a printable page. Used by members for their own flat and by the office for any flat. */
+export function receiptView(r, p) {
+  const { db, society } = r.c;
+  const flat = one(db, 'SELECT wing, number FROM flats WHERE id = ?', p.flat_id);
+  const allocations = many(
+    db,
+    'SELECT a.amount_paise, b.bill_no, b.period FROM allocations a JOIN bills b ON b.id = a.bill_id WHERE a.payment_id = ? ORDER BY b.due_on, b.id',
+    p.id,
+  );
+  const deposit = p.purpose === 'DEPOSIT' ? one(db, 'SELECT kind FROM deposits WHERE payment_id = ?', p.id) : null;
+  const reversed = p.status === 'BOUNCED';
+  const token = receiptToken(r.c.keys, p.receipt_no);
+  const verifyUrl = `${r.c.config.publicUrl}/verify/receipt/${encodeURIComponent(p.receipt_no)}?t=${token}`;
+  return html`<article class="receipt">
+    <header class="receipt-head">
+      <h1>Payment receipt</h1>
+      <p><strong>${society.name}</strong><br><span class="muted">${society.address}</span></p>
+    </header>
+    <dl class="kv">
+      <dt>Receipt number</dt><dd>${p.receipt_no}</dd>
+      <dt>Date received</dt><dd>${fmtDate(p.received_on)}</dd>
+      <dt>Flat</dt><dd>${flat ? `${flat.wing}-${flat.number}` : '—'}</dd>
+      <dt>Amount</dt><dd><strong>${inr(p.amount_paise)}</strong><br><small>${amountInWords(p.amount_paise)}</small></dd>
+      <dt>Mode</dt><dd>${p.mode}${p.reference ? ` · ref ${p.reference}` : ''}</dd>
+      <dt>Towards</dt><dd>${purposeLabel(p.purpose)}${deposit ? ` (${depositKindLabel(deposit.kind)})` : ''}</dd>
+      <dt>Status</dt><dd>${reversed ? badge('Reversed', 'bad') : badge('Recorded', 'good')}</dd>
+    </dl>
+    ${reversed ? html`<p class="flash flash-error">This payment bounced and was reversed. It is not treated as paid.</p>` : ''}
+    ${allocations.length
+      ? table(
+          [{ label: 'Bill' }, { label: 'Period' }, { label: 'Applied', align: 'right' }],
+          allocations.map((a) => [a.bill_no, fmtPeriod(a.period), inr(a.amount_paise)]),
+        )
+      : ''}
+    ${p.purpose === 'MAINTENANCE' && !reversed && p.unallocated_paise > 0
+      ? html`<p>Advance kept with the society: <strong>${inr(p.unallocated_paise)}</strong>. It will be applied to the next bill.</p>`
+      : ''}
+    <p class="verify-line">Verify this receipt at <span class="mono">${verifyUrl}</span></p>
+    <p class="no-print"><button type="button" class="link" data-print>Print receipt</button></p>
+  </article>`;
+}
+
+function dashboard(r) {
+  const { db, society, rules } = r.c;
+  const flat = needFlat(r);
+  const today = istDate();
+  const st = statementFor(db, flat.id, today);
+  const t = st.totals;
+  const fyStart = financialYearStart(today, rules.fy_start_month);
+  const paidThisYear = one(
+    db,
+    "SELECT COALESCE(SUM(amount_paise), 0) AS paise FROM payments WHERE flat_id = ? AND status = 'CLEARED' AND purpose = 'MAINTENANCE' AND received_on >= ?",
+    flat.id,
+    fyStart,
+  ).paise;
+  const docs = documentCompleteness(db, flat.id);
+  const notices = noticesFor(r, 3);
+
+  const checklist = REQUIRED_FLAT_DOCS.map((type) => {
+    const [label, tone] = docs.verified.includes(type)
+      ? ['Verified', 'good']
+      : docs.uploadedNotVerified.includes(type)
+        ? ['Waiting for check', 'warn']
+        : ['Missing', 'bad'];
+    return html`<li><span>${DOC_LABELS[type]}</span> ${badge(label, tone)}${docs.missing.includes(type) ? html` · <a href="/me/documents">Upload</a>` : ''}</li>`;
+  });
+
+  render(r, {
+    title: 'Your account',
+    body: html`
+      <h1>Hello, ${r.user.name}</h1>
+      <p class="muted">Wing ${flat.wing}, flat ${flat.number} · ${occupancyLabel(flat.occupancy)}</p>
+
+      <section class="grid-cards" aria-label="Summary">
+        ${card('Outstanding', inr(t.outstandingPaise), st.nextDue ? `Next due ${fmtDate(st.nextDue.due_on)}` : 'Nothing due', t.outstandingPaise > 0 ? 'warn' : 'good')}
+        ${card('Overdue', inr(t.overduePaise), t.overduePaise > 0 ? 'Interest is charged on overdue amounts' : 'Nothing overdue', t.overduePaise > 0 ? 'bad' : 'good')}
+        ${card('Paid this year', inr(paidThisYear), `Since ${fmtDate(fyStart)}`)}
+        ${card('Advance with the society', inr(t.advancePaise), 'Applied to your next bill')}
+        ${card('Deposits held', inr(t.depositsHeldPaise), 'Held by the society')}
+      </section>
+
+      <section class="notice" aria-labelledby="pay-h">
+        <h2 id="pay-h">How to pay</h2>
+        ${society.upi_id
+          ? html`<p>Pay by UPI to <strong>${society.upi_id}</strong>. Put <strong>${flat.wing}-${flat.number}</strong> in the remarks so the payment is matched to your flat.</p>`
+          : html`<p>UPI details are not set up yet. Ask the office how to pay.</p>`}
+        <p class="muted">Every payment gets a receipt number. You can print receipts from the Statement page.</p>
+      </section>
+
+      <h2>Recent bills</h2>
+      ${table(
+        [{ label: 'Period' }, { label: 'Due' }, { label: 'Total', align: 'right' }, { label: 'Paid', align: 'right' }, { label: 'Outstanding', align: 'right' }, { label: 'Status' }],
+        st.bills.slice(0, 12).map((b) => [fmtPeriod(b.period), fmtDate(b.due_on), inr(b.total_paise), inr(b.paid_paise), inr(b.outstanding_paise), badge(labelOf(BILL_STATUS, b.status), toneFor(b.status))]),
+        { empty: 'No bills yet. The first bill appears after the office runs billing.' },
+      )}
+      <p><a href="/me/statement">Full statement</a></p>
+
+      <h2>Recent payments</h2>
+      ${table(
+        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Towards' }, { label: 'Status' }],
+        st.payments.slice(0, 10).map((p) => [
+          html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
+          fmtDate(p.received_on),
+          inr(p.amount_paise),
+          p.mode,
+          purposeLabel(p.purpose),
+          badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
+        ]),
+        { empty: 'No payments recorded yet.' },
+      )}
+
+      <h2>Your documents <small class="muted">${docs.percent}% verified</small></h2>
+      <ul class="checklist">${checklist}</ul>
+      <p><a href="/me/documents">Upload or view documents</a></p>
+
+      <h2>Notices</h2>
+      ${notices.length
+        ? notices.map((n) => html`<article class="notice"><h3>${n.title}</h3><p class="muted">${fmtDateTime(n.published_at)}</p><p class="prewrap">${n.body}</p></article>`)
+        : html`<p class="muted">No notices.</p>`}
+      <p><a href="/me/notices">All notices</a></p>
+    `,
+  });
+}
+
+function statementPage(r) {
+  const { db, rules } = r.c;
+  const flat = needFlat(r);
+  const today = istDate();
+  const st = statementFor(db, flat.id, today);
+  const t = st.totals;
+  const deposits = st.deposits;
+  render(r, {
+    title: 'Statement',
+    body: html`
+      <h1>Statement</h1>
+      <p class="muted">Flat ${flat.wing}-${flat.number} · as on ${fmtDate(today)} · financial year starts ${fmtDate(financialYearStart(today, rules.fy_start_month))}</p>
+      <p class="no-print"><button type="button" class="link" data-print>Print or save as PDF</button></p>
+
+      <section class="grid-cards">
+        ${card('Total billed', inr(t.billedPaise))}
+        ${card('Total paid', inr(t.paidPaise))}
+        ${card('Outstanding', inr(t.outstandingPaise), '', t.outstandingPaise > 0 ? 'warn' : 'good')}
+        ${card('Advance', inr(t.advancePaise), 'Applied to the next bill')}
+      </section>
+
+      <h2>Ageing of unpaid bills</h2>
+      ${table(
+        [{ label: 'Ageing' }, { label: 'Amount', align: 'right' }],
+        [
+          ['Not yet due', inr(st.aging.current)],
+          ['1 to 30 days overdue', inr(st.aging.d1_30)],
+          ['31 to 90 days overdue', inr(st.aging.d31_90)],
+          ['More than 90 days overdue', inr(st.aging.d90_plus)],
+        ],
+      )}
+
+      <h2>Bills</h2>
+      ${table(
+        [{ label: 'Bill' }, { label: 'Period' }, { label: 'Due' }, { label: 'Days overdue', align: 'right' }, { label: 'Total', align: 'right' }, { label: 'Paid', align: 'right' }, { label: 'Outstanding', align: 'right' }, { label: 'Status' }],
+        st.bills.map((b) => [
+          b.bill_no,
+          fmtPeriod(b.period),
+          fmtDate(b.due_on),
+          b.overdue_days > 0 ? String(b.overdue_days) : '—',
+          inr(b.total_paise),
+          inr(b.paid_paise),
+          inr(b.outstanding_paise),
+          badge(labelOf(BILL_STATUS, b.status), toneFor(b.status)),
+        ]),
+        { empty: 'No bills yet.' },
+      )}
+
+      <h2>Payments</h2>
+      ${table(
+        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Towards' }, { label: 'Status' }],
+        st.payments.map((p) => [
+          html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
+          fmtDate(p.received_on),
+          inr(p.amount_paise),
+          p.mode,
+          p.reference || '—',
+          purposeLabel(p.purpose),
+          badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
+        ]),
+        { empty: 'No payments recorded yet.' },
+      )}
+
+      <h2>Deposits</h2>
+      ${table(
+        [{ label: 'Kind' }, { label: 'Received' }, { label: 'Amount', align: 'right' }, { label: 'Status' }, { label: 'Refunded on' }],
+        deposits.map((d) => [depositKindLabel(d.kind), fmtDate(d.received_on), inr(d.amount_paise), depositStatusLabel(d.status), d.refunded_on ? fmtDate(d.refunded_on) : '—']),
+        { empty: 'No deposits held.' },
+      )}
+    `,
+  });
+}
+
+function receiptRoute(r) {
+  const flat = needFlat(r);
+  const p = one(r.c.db, 'SELECT * FROM payments WHERE id = ? AND flat_id = ?', idParam(r.params.id), flat.id);
+  if (!p) throw new HttpError(404, 'Receipt not found');
+  render(r, { title: `Receipt ${p.receipt_no}`, body: receiptView(r, p) });
+}
+
+function uploadFields() {
+  return html`
+    ${field({
+      label: 'What is this document?',
+      name: 'doc_type',
+      type: 'select',
+      required: true,
+      options: [{ value: '', label: 'Choose…' }, ...MEMBER_DOC_TYPES.map((t) => ({ value: t, label: DOC_LABELS[t] }))],
+    })}
+    ${field({ label: 'Title (optional)', name: 'title', placeholder: 'For example: Agreement 2019', autocomplete: 'off' })}
+    ${field({
+      label: 'File (PDF, JPG or PNG, up to 15 MB)',
+      name: 'file',
+      type: 'file',
+      accept: '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png',
+      required: true,
+    })}`;
+}
+
+function documentsPage(r) {
+  const { db } = r.c;
+  const flat = needFlat(r);
+  const mine = many(db, 'SELECT * FROM documents WHERE flat_id = ? ORDER BY created_at DESC, id DESC', flat.id);
+  const shared = many(db, "SELECT * FROM documents WHERE scope = 'SOCIETY' AND status = 'VERIFIED' ORDER BY doc_type, title");
+  render(r, {
+    title: 'Documents',
+    body: html`
+      <h1>Documents</h1>
+      <p class="muted">Upload scans of your flat's papers. Each file is encrypted before it is stored, and the office checks it. Aadhaar and PAN numbers are masked, and a full Aadhaar number is never kept.</p>
+
+      <h2>Your documents</h2>
+      ${table(
+        [{ label: 'Document' }, { label: 'Type' }, { label: 'Status' }, { label: 'Uploaded' }],
+        mine.map((d) => [
+          html`<a href="/me/documents/${d.id}">${d.title}</a>`,
+          DOC_LABELS[d.doc_type] ?? d.doc_type,
+          badge(labelOf(DOC_STATUS, d.status), toneFor(d.status)),
+          fmtDate(d.created_at.slice(0, 10)),
+        ]),
+        { empty: 'No documents yet. Start with the agreement for sale, possession letter, share certificate and nomination form.' },
+      )}
+
+      <h2>Upload a document</h2>
+      ${form({ action: '/me/documents', csrf: r.csrf, enctype: 'multipart/form-data', submit: 'Upload', body: uploadFields() })}
+
+      ${shared.length
+        ? html`<h2>Society documents</h2>
+          ${table(
+            [{ label: 'Document' }, { label: 'Type' }, { label: 'Expires' }],
+            shared.map((d) => [html`<a href="/me/documents/${d.id}">${d.title}</a>`, DOC_LABELS[d.doc_type] ?? d.doc_type, d.expiry_date ? fmtDate(d.expiry_date) : '—']),
+          )}`
+        : ''}
+    `,
+  });
+}
+
+async function uploadDocument(r) {
+  const flat = needFlat(r);
+  const docType = text(r.fields.doc_type, 40);
+  if (!MEMBER_DOC_TYPES.includes(docType)) throw new UserError('Choose what kind of document this is.');
+  const file = r.files.file;
+  checkUpload(file);
+  const title = text(r.fields.title, 120) || DOC_LABELS[docType];
+  const { documentId } = await attemptAsync(() =>
+    storeNewDocument({
+      db: r.c.db,
+      vault: r.c.vault,
+      uploaderId: r.user.id,
+      flat,
+      scope: 'FLAT',
+      docType,
+      title,
+      filename: file.filename,
+      buffer: file.data,
+      today: istDate(),
+    }),
+  );
+  flashRedirect(r, `/me/documents/${documentId}/review`, 'ok', 'Uploaded. Check the details we read from it, then confirm them.');
+}
+
+function documentDetail(r) {
+  const { db } = r.c;
+  const doc = readableDocument(r, idParam(r.params.id));
+  const own = doc.flat_id !== null && doc.flat_id === r.user.flat_id;
+  const versions = many(db, 'SELECT * FROM document_versions WHERE document_id = ? ORDER BY version DESC', doc.id);
+  const notes = {
+    UPLOADED: 'The office has not checked this document yet.',
+    VERIFIED: 'The office has checked and verified this document.',
+    REJECTED: 'The office asked for changes. Read the note below, then correct the details or upload a new version.',
+  };
+  render(r, {
+    title: doc.title,
+    body: html`
+      <h1>${doc.title}</h1>
+      <p class="muted">${DOC_LABELS[doc.doc_type] ?? doc.doc_type} · ${own ? 'Your flat' : 'Society document'} · ${badge(labelOf(DOC_STATUS, doc.status), toneFor(doc.status))}</p>
+      <p>${notes[doc.status]}</p>
+      ${doc.reviewer_note ? html`<p class="notice"><strong>Note from the office:</strong> ${doc.reviewer_note}</p>` : ''}
+      <p>Expires: ${doc.expiry_date ? fmtDate(doc.expiry_date) : 'not stated'}</p>
+      <p class="actions-row">
+        ${own ? html`<a class="button" href="/me/documents/${doc.id}/review">Check the details</a>` : ''}
+        <a class="button secondary" href="/me/documents/${doc.id}/file/${doc.current_version}">Download current version</a>
+      </p>
+
+      <h2>Versions</h2>
+      ${table(
+        [{ label: 'Version' }, { label: 'File' }, { label: 'Size', align: 'right' }, { label: 'Uploaded' }, { label: 'Read' }, { label: 'Details' }, { label: '' }],
+        versions.map((v) => [
+          String(v.version),
+          v.filename,
+          `${Math.round(v.bytes / 1024)} KB`,
+          fmtDateTime(v.created_at),
+          v.extraction_status === 'DONE' ? 'Read' : 'Could not read text',
+          v.confirmed_json ? 'Confirmed' : 'Not yet',
+          html`<a href="/me/documents/${doc.id}/file/${v.version}">Download</a>`,
+        ]),
+      )}
+
+      ${own
+        ? html`<h2>Add a new version</h2>
+          <p class="muted">Use this when the document is replaced or a corrected scan is available. The office checks the new version again.</p>
+          ${form({ action: `/me/documents/${doc.id}/version`, csrf: r.csrf, enctype: 'multipart/form-data', submit: 'Upload new version', body: html`${field({ label: 'File (PDF, JPG or PNG, up to 15 MB)', name: 'file', type: 'file', accept: '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png', required: true })}` })}`
+        : ''}
+    `,
+  });
+}
+
+async function addVersion(r) {
+  const doc = ownDocument(r, idParam(r.params.id));
+  const file = r.files.file;
+  checkUpload(file);
+  await attemptAsync(() =>
+    addDocumentVersion({
+      db: r.c.db,
+      vault: r.c.vault,
+      documentId: doc.id,
+      uploaderId: r.user.id,
+      filename: file.filename,
+      buffer: file.data,
+      flat: needFlat(r),
+      today: istDate(),
+    }),
+  );
+  flashRedirect(r, `/me/documents/${doc.id}/review`, 'ok', 'New version uploaded. Check the details we read from it.');
+}
+
+function reviewPage(r) {
+  const { db } = r.c;
+  const doc = ownDocument(r, idParam(r.params.id));
+  const v = one(db, 'SELECT * FROM document_versions WHERE document_id = ? AND version = ?', doc.id, doc.current_version);
+  const extraction = v?.extraction_json
+    ? JSON.parse(v.extraction_json)
+    : { status: 'NO_TEXT', fields: {}, crossChecks: [], warnings: [], redactions: [] };
+  const confirmed = v?.confirmed_json ? JSON.parse(v.confirmed_json).values : {};
+  const specs = fieldSpecs(doc.doc_type);
+  const masked = (extraction.redactions ?? []).reduce((sum, x) => sum + x.count, 0);
+
+  const inputs = specs.map((spec) => {
+    const found = extraction.fields?.[spec.key];
+    const current = confirmed[spec.key] ?? found?.value ?? '';
+    return field({
+      label: spec.label,
+      name: spec.key,
+      type: spec.type === 'date' ? 'date' : spec.type === 'number' ? 'number' : 'text',
+      value: current,
+      step: spec.type === 'number' ? 'any' : undefined,
+      placeholder: spec.type === 'money' ? 'For example 6250000' : '',
+      help: found ? `Read from the file (${found.confidence} confidence): "${found.evidence}"` : 'Not found in the file. Type it in if the document has it.',
+    });
+  });
+
+  const severityTone = { critical: 'bad', warning: 'warn', info: 'info' };
+  const severityLabel = { critical: 'Mismatch', warning: 'Check', info: 'Note' };
+
+  render(r, {
+    title: 'Check the details',
+    body: html`
+      <h1>Check the details</h1>
+      <p class="muted">${DOC_LABELS[doc.doc_type] ?? doc.doc_type} · ${doc.title} · version ${doc.current_version} · <a href="/me/documents/${doc.id}/file/${doc.current_version}">Download the file</a></p>
+
+      ${extraction.status === 'NO_TEXT'
+        ? html`<p class="notice">We could not read text from this file. It may be a scan. Type the details from the document below. Scans at 300 dpi or better work best.</p>`
+        : html`<p class="muted">We read the text in this file automatically. These values are suggestions. Check each one against the document, correct anything wrong, then confirm.</p>`}
+      ${masked ? html`<p class="muted">${masked} Aadhaar or PAN number(s) were masked before anything was stored.</p>` : ''}
+
+      ${extraction.crossChecks?.length
+        ? html`<h2>Things to check</h2><ul class="checklist">${extraction.crossChecks.map((c) => html`<li>${badge(severityLabel[c.severity] ?? c.severity, severityTone[c.severity] ?? 'muted')} ${c.message}</li>`)}</ul>`
+        : ''}
+      ${extraction.warnings?.length ? html`<ul class="muted">${extraction.warnings.map((w) => html`<li>${w}</li>`)}</ul>` : ''}
+
+      ${specs.length
+        ? form({
+            action: `/me/documents/${doc.id}/confirm`,
+            csrf: r.csrf,
+            submit: 'Confirm these details',
+            confirm: 'Confirm these details match the document?',
+            body: html`${inputs}`,
+          })
+        : form({
+            action: `/me/documents/${doc.id}/confirm`,
+            csrf: r.csrf,
+            submit: 'Confirm this document',
+            body: html`<p class="muted">This type has no fields to check. Confirm to show the office that you have reviewed the upload.</p>`,
+          })}
+    `,
+  });
+}
+
+function confirmDetails(r) {
+  const { db } = r.c;
+  const doc = ownDocument(r, idParam(r.params.id));
+  const before = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', doc.id, doc.current_version)?.confirmed_json;
+  const previous = before ? JSON.parse(before).values : null;
+  const result = attempt(() =>
+    confirmFields({ db, documentId: doc.id, version: doc.current_version, actorId: r.user.id, submitted: r.fields, docType: doc.doc_type }),
+  );
+  if (result.errors.length) throw new UserError(result.errors.join('. '));
+  const changed = JSON.stringify(previous) !== JSON.stringify(result.values);
+  // Changing a verified document, or confirming a rejected one, sends it back for another check.
+  if (doc.status === 'REJECTED' || (doc.status === 'VERIFIED' && changed)) {
+    transaction(db, () => {
+      run(db, "UPDATE documents SET status = 'UPLOADED', reviewed_by = NULL, reviewed_at = NULL, reviewer_note = NULL WHERE id = ?", doc.id);
+      appendAudit(db, { actorId: r.user.id, action: 'DOCUMENT_REOPENED', entity: 'documents', entityId: doc.id, payload: { previousStatus: doc.status } });
+    });
+  }
+  flashRedirect(r, `/me/documents/${doc.id}`, 'ok', 'Details confirmed. The office will check them.');
+}
+
+function downloadFile(r) {
+  const id = idParam(r.params.id);
+  const version = idParam(r.params.version);
+  const doc = readableDocument(r, id);
+  return fetchAndSend(r, doc, version);
+}
+
+async function fetchAndSend(r, doc, version) {
+  let file;
+  try {
+    file = await readDocument({ db: r.c.db, vault: r.c.vault, documentId: doc.id, version });
+  } catch (err) {
+    if (/not found/i.test(err.message)) throw new HttpError(404, 'Version not found');
+    throw err;
+  }
+  appendAudit(r.c.db, { actorId: r.user.id, action: 'DOCUMENT_DOWNLOADED', entity: 'documents', entityId: doc.id, payload: { version } });
+  sendDownload(r.res, { buffer: file.buffer, contentType: file.mime, filename: file.filename });
+}
+
+function noticesPage(r) {
+  requireUser(r);
+  const list = noticesFor(r, 100);
+  render(r, {
+    title: 'Notices',
+    body: html`<h1>Notices</h1>
+      ${list.length
+        ? list.map((n) => html`<article class="notice"><h2>${n.title}</h2><p class="muted">${fmtDateTime(n.published_at)}</p><p class="prewrap">${n.body}</p></article>`)
+        : html`<p class="muted">No notices yet.</p>`}`,
+  });
+}
+
+function requestsPage(r) {
+  needFlat(r);
+  const mine = many(r.c.db, 'SELECT * FROM member_requests WHERE user_id = ? ORDER BY id DESC LIMIT 50', r.user.id);
+  render(r, {
+    title: 'Requests',
+    body: html`
+      <h1>Requests to the office</h1>
+      <p class="muted">Ask for a correction, report a maintenance problem, raise a grievance, or ask for your personal data to be erased. Some records must be kept by law, such as accounts and receipts. The office will say what can be removed.</p>
+      ${form({
+        action: '/me/requests',
+        csrf: r.csrf,
+        submit: 'Send to the office',
+        body: html`
+          ${field({ label: 'Type of request', name: 'kind', type: 'select', required: true, options: [{ value: '', label: 'Choose…' }, ...REQUEST_KINDS.map(([v, l]) => ({ value: v, label: l }))] })}
+          ${field({ label: 'Describe it', name: 'body', type: 'textarea', rows: 5, required: true, help: '10 to 2,000 characters. Do not include Aadhaar, PAN or bank numbers.' })}`,
+      })}
+      <h2>Your requests</h2>
+      ${table(
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }],
+        mine.map((q) => [fmtDate(q.created_at.slice(0, 10)), labelOf(REQUEST_LABEL, q.kind), badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')]),
+        { empty: 'No requests yet.' },
+      )}`,
+  });
+}
+
+function postRequest(r) {
+  const flat = needFlat(r);
+  const kind = text(r.fields.kind, 20);
+  if (!REQUEST_KINDS.some(([k]) => k === kind)) throw new UserError('Choose the kind of request.');
+  const body = text(r.fields.body, 2001);
+  if (body.length < 10) throw new UserError('Describe the request in at least 10 characters.');
+  if (body.length > 2000) throw new UserError('Keep the request under 2,000 characters.');
+  transaction(r.c.db, () => {
+    const { lastId } = run(
+      r.c.db,
+      'INSERT INTO member_requests (flat_id, user_id, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      flat.id,
+      r.user.id,
+      kind,
+      body,
+      'OPEN',
+      new Date().toISOString(),
+    );
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST', entity: 'member_requests', entityId: lastId, payload: { kind } });
+  });
+  flashRedirect(r, '/me/requests', 'ok', 'Sent to the office. You can see its status here.');
+}
+
+/** Everything the society holds about this flat and this login, as one JSON file. Confirmed values only. */
+function exportData(r) {
+  const { db, society } = r.c;
+  const flat = needFlat(r);
+  const st = statementFor(db, flat.id, istDate());
+  const documents = many(
+    db,
+    'SELECT id, doc_type, title, scope, status, current_version, expiry_date, created_at FROM documents WHERE flat_id = ? ORDER BY id',
+    flat.id,
+  ).map((d) => {
+    const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
+    return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
+  });
+  const requests = many(db, 'SELECT kind, body, status, created_at FROM member_requests WHERE user_id = ? ORDER BY id', r.user.id);
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    society: society.name,
+    member: { name: r.user.name, flat: `${flat.wing}-${flat.number}` },
+    bills: st.bills.map((b) => ({ bill_no: b.bill_no, period: b.period, due_on: b.due_on, total_paise: b.total_paise, paid_paise: b.paid_paise, outstanding_paise: b.outstanding_paise, status: b.status })),
+    payments: st.payments.map((p) => ({ receipt_no: p.receipt_no, received_on: p.received_on, amount_paise: p.amount_paise, mode: p.mode, purpose: p.purpose, status: p.status })),
+    deposits: st.deposits.map((d) => ({ kind: d.kind, received_on: d.received_on, amount_paise: d.amount_paise, status: d.status, refunded_on: d.refunded_on })),
+    documents,
+    requests,
+  };
+  appendAudit(db, { actorId: r.user.id, action: 'MEMBER_EXPORT', entity: 'users', entityId: r.user.id, payload: { bills: payload.bills.length } });
+  sendDownload(r.res, {
+    buffer: Buffer.from(JSON.stringify(payload, null, 2), 'utf8'),
+    contentType: 'application/json; charset=utf-8',
+    filename: `my-data-${flat.wing}-${flat.number}.json`,
+  });
+}
+
+export function memberRoutes(router) {
+  router
+    .get('/me', dashboard)
+    .get('/me/statement', statementPage)
+    .get('/me/receipts/:id', receiptRoute)
+    .get('/me/documents', documentsPage)
+    .post('/me/documents', uploadDocument, { back: '/me/documents' })
+    .get('/me/documents/:id', documentDetail)
+    .post('/me/documents/:id/version', addVersion, { back: (p) => `/me/documents/${p.id}` })
+    .get('/me/documents/:id/review', reviewPage)
+    .post('/me/documents/:id/confirm', confirmDetails, { back: (p) => `/me/documents/${p.id}/review` })
+    .get('/me/documents/:id/file/:version', downloadFile)
+    .get('/me/notices', noticesPage)
+    .get('/me/requests', requestsPage)
+    .post('/me/requests', postRequest, { back: '/me/requests' })
+    .get('/me/export.json', exportData);
+}

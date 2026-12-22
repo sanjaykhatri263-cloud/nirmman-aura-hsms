@@ -1,0 +1,389 @@
+import { DatabaseSync } from 'node:sqlite';
+
+/**
+ * SQLite access layer. node:sqlite is synchronous, which keeps money and ledger code simple
+ * and free of interleaving. Every multi-row change runs inside transaction().
+ */
+
+export const SCHEMA_VERSION = 1;
+
+/** Transaction nesting depth per open database. */
+const txDepth = new WeakMap();
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS flats (
+  id INTEGER PRIMARY KEY,
+  wing TEXT NOT NULL,
+  number TEXT NOT NULL,
+  floor INTEGER,
+  carpet_sqft REAL NOT NULL DEFAULT 0,
+  occupancy TEXT NOT NULL DEFAULT 'OWNER_OCCUPIED' CHECK (occupancy IN ('OWNER_OCCUPIED','RENTED','VACANT')),
+  share_from INTEGER,
+  share_to INTEGER,
+  share_cert_no TEXT,
+  nominee_name TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (wing, number)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT UNIQUE,
+  email TEXT UNIQUE,
+  role TEXT NOT NULL CHECK (role IN ('CHAIRMAN','SECRETARY','TREASURER','AUDITOR','MEMBER')),
+  relation TEXT CHECK (relation IN ('OWNER','CO_OWNER','TENANT','FAMILY')),
+  flat_id INTEGER REFERENCES flats(id),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  last_login_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS otp_challenges (
+  id TEXT PRIMARY KEY,
+  identifier TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS otp_identifier_idx ON otp_challenges (identifier, created_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  csrf TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS charge_rates (
+  code TEXT NOT NULL,
+  effective_from TEXT NOT NULL,
+  label TEXT NOT NULL,
+  basis TEXT NOT NULL CHECK (basis IN ('FLAT','SQFT')),
+  rate_paise INTEGER NOT NULL,
+  gst_applicable INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (code, effective_from)
+);
+
+CREATE TABLE IF NOT EXISTS bills (
+  id INTEGER PRIMARY KEY,
+  bill_no TEXT UNIQUE NOT NULL,
+  flat_id INTEGER NOT NULL REFERENCES flats(id),
+  period TEXT NOT NULL,
+  issued_on TEXT NOT NULL,
+  due_on TEXT NOT NULL,
+  charges_paise INTEGER NOT NULL,
+  gst_paise INTEGER NOT NULL DEFAULT 0,
+  interest_paise INTEGER NOT NULL DEFAULT 0,
+  total_paise INTEGER NOT NULL,
+  paid_paise INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','PARTIAL','PAID','VOID')),
+  created_at TEXT NOT NULL,
+  UNIQUE (flat_id, period)
+);
+
+CREATE TABLE IF NOT EXISTS bill_lines (
+  id INTEGER PRIMARY KEY,
+  bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  label TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('CHARGE','GST_CGST','GST_SGST','INTEREST','ADJUSTMENT'))
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY,
+  receipt_no TEXT UNIQUE NOT NULL,
+  flat_id INTEGER NOT NULL REFERENCES flats(id),
+  amount_paise INTEGER NOT NULL,
+  unallocated_paise INTEGER NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('UPI','NEFT','RTGS','IMPS','CHEQUE','CASH','DD','OTHER')),
+  reference TEXT,
+  received_on TEXT NOT NULL,
+  purpose TEXT NOT NULL DEFAULT 'MAINTENANCE' CHECK (purpose IN ('MAINTENANCE','DEPOSIT','OTHER')),
+  status TEXT NOT NULL DEFAULT 'CLEARED' CHECK (status IN ('CLEARED','BOUNCED')),
+  recorded_by INTEGER REFERENCES users(id),
+  notes TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS allocations (
+  id INTEGER PRIMARY KEY,
+  payment_id INTEGER NOT NULL REFERENCES payments(id),
+  bill_id INTEGER NOT NULL REFERENCES bills(id),
+  amount_paise INTEGER NOT NULL,
+  allocated_on TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS interest_postings (
+  id INTEGER PRIMARY KEY,
+  source_bill_id INTEGER NOT NULL REFERENCES bills(id),
+  target_bill_id INTEGER NOT NULL REFERENCES bills(id),
+  from_on TEXT NOT NULL,
+  through_on TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deposits (
+  id INTEGER PRIMARY KEY,
+  flat_id INTEGER NOT NULL REFERENCES flats(id),
+  kind TEXT NOT NULL CHECK (kind IN ('MAINTENANCE_DEPOSIT','CORPUS_FUND','ENTRANCE_FEE','SECURITY_DEPOSIT','OTHER')),
+  amount_paise INTEGER NOT NULL,
+  received_on TEXT NOT NULL,
+  payment_id INTEGER REFERENCES payments(id),
+  status TEXT NOT NULL DEFAULT 'HELD' CHECK (status IN ('HELD','REFUND_PENDING','REFUNDED','ADJUSTED')),
+  refunded_on TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('INTEREST_WAIVER','DEPOSIT_REFUND','BILL_VOID','PAYMENT_REVERSAL')),
+  ref_id INTEGER NOT NULL,
+  amount_paise INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL,
+  maker_id INTEGER NOT NULL REFERENCES users(id),
+  checker_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY,
+  flat_id INTEGER REFERENCES flats(id),
+  scope TEXT NOT NULL DEFAULT 'FLAT' CHECK (scope IN ('FLAT','SOCIETY')),
+  doc_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  uploaded_by INTEGER NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'UPLOADED' CHECK (status IN ('UPLOADED','VERIFIED','REJECTED')),
+  current_version INTEGER NOT NULL DEFAULT 1,
+  expiry_date TEXT,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  reviewer_note TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS document_versions (
+  id INTEGER PRIMARY KEY,
+  document_id INTEGER NOT NULL REFERENCES documents(id),
+  version INTEGER NOT NULL,
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  vault_name TEXT NOT NULL,
+  extraction_status TEXT NOT NULL,
+  extraction_json TEXT,
+  confirmed_json TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (document_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS notices (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  audience TEXT NOT NULL DEFAULT 'ALL' CHECK (audience IN ('ALL','OWNERS','COMMITTEE')),
+  published_by INTEGER REFERENCES users(id),
+  published_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS compliance_items (
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL,
+  fy TEXT NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  due_on TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE','NOT_APPLICABLE')),
+  done_on TEXT,
+  evidence TEXT,
+  source TEXT,
+  UNIQUE (code, fy)
+);
+
+CREATE TABLE IF NOT EXISTS member_requests (
+  id INTEGER PRIMARY KEY,
+  flat_id INTEGER REFERENCES flats(id),
+  user_id INTEGER REFERENCES users(id),
+  kind TEXT NOT NULL CHECK (kind IN ('CORRECTION','ERASURE','GRIEVANCE','MAINTENANCE')),
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE')),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vouchers (
+  id INTEGER PRIMARY KEY,
+  voucher_no TEXT UNIQUE NOT NULL,
+  vendor_name TEXT NOT NULL,
+  payee_type TEXT NOT NULL CHECK (payee_type IN ('INDIVIDUAL_HUF','OTHER')),
+  tds_section TEXT,
+  gross_paise INTEGER NOT NULL,
+  tds_paise INTEGER NOT NULL DEFAULT 0,
+  net_paise INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  invoice_no TEXT,
+  paid_on TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY,
+  idempotency_key TEXT UNIQUE NOT NULL,
+  channel TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  template TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('DRY_RUN','SENT','FAILED')),
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  seq INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  actor_id INTEGER,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id TEXT,
+  payload TEXT NOT NULL,
+  prev_hash TEXT NOT NULL,
+  hash TEXT NOT NULL
+);
+`;
+
+/**
+ * Opens (or creates) the database file with safe pragmas.
+ * @param {string} path
+ * @returns {DatabaseSync}
+ */
+export function openDatabase(path) {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  return db;
+}
+
+/**
+ * Creates tables if missing and records the schema version in PRAGMA user_version.
+ * @param {DatabaseSync} db
+ */
+export function migrate(db) {
+  db.exec(SCHEMA);
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+}
+
+/**
+ * Runs fn inside BEGIN IMMEDIATE ... COMMIT, rolling back on any error.
+ * @template T
+ * @param {DatabaseSync} db
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function transaction(db, fn) {
+  const depth = txDepth.get(db) ?? 0;
+  if (depth > 0) {
+    // Nested call (for example an approval that reverses a payment): use a savepoint instead.
+    const name = `hsms_sp_${depth}`;
+    db.exec(`SAVEPOINT ${name}`);
+    txDepth.set(db, depth + 1);
+    try {
+      const result = fn();
+      db.exec(`RELEASE ${name}`);
+      return result;
+    } catch (err) {
+      db.exec(`ROLLBACK TO ${name}`);
+      db.exec(`RELEASE ${name}`);
+      throw err;
+    } finally {
+      txDepth.set(db, depth);
+    }
+  }
+  txDepth.set(db, 1);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  } finally {
+    txDepth.set(db, 0);
+  }
+}
+
+/**
+ * Single-row query. Returns null when nothing matches.
+ * @param {DatabaseSync} db
+ * @param {string} sql
+ * @param {...any} params
+ * @returns {Record<string, any>|null}
+ */
+export function one(db, sql, ...params) {
+  return db.prepare(sql).get(...params) ?? null;
+}
+
+/**
+ * Multi-row query.
+ * @param {DatabaseSync} db
+ * @param {string} sql
+ * @param {...any} params
+ * @returns {Record<string, any>[]}
+ */
+export function many(db, sql, ...params) {
+  return db.prepare(sql).all(...params);
+}
+
+/**
+ * Executes a write statement.
+ * @param {DatabaseSync} db
+ * @param {string} sql
+ * @param {...any} params
+ * @returns {{ changes: number, lastId: number }}
+ */
+export function run(db, sql, ...params) {
+  const result = db.prepare(sql).run(...params);
+  return { changes: Number(result.changes), lastId: Number(result.lastInsertRowid) };
+}
+
+/**
+ * Gapless sequence per name (for receipt numbers). Call inside transaction().
+ * @param {DatabaseSync} db
+ * @param {string} name
+ * @returns {number} next value, starting at 1
+ */
+export function nextCounter(db, name) {
+  run(db, 'INSERT INTO counters (name, value) VALUES (?, 1) ON CONFLICT(name) DO UPDATE SET value = value + 1', name);
+  return one(db, 'SELECT value FROM counters WHERE name = ?', name).value;
+}
+
+/**
+ * @param {DatabaseSync} db
+ * @param {string} key
+ * @returns {string|null}
+ */
+export function getMeta(db, key) {
+  return one(db, 'SELECT value FROM meta WHERE key = ?', key)?.value ?? null;
+}
+
+/**
+ * @param {DatabaseSync} db
+ * @param {string} key
+ * @param {string} value
+ */
+export function setMeta(db, key, value) {
+  run(db, 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
+}

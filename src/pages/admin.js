@@ -1,0 +1,494 @@
+import { appendAudit, verifyAuditChain } from '../audit.js';
+import { can, isValidIdentifier, normalizeIdentifier } from '../auth.js';
+import { complianceAlerts, expiryRadar } from '../compliance.js';
+import { addDays, fyOf, istDate } from '../dates.js';
+import { many, one, run, transaction } from '../db.js';
+import { documentCompleteness } from '../documents.js';
+import { badge, card, field, fmtDate, fmtDateTime, fmtPeriod, form, html, inr, table, toneFor } from '../html.js';
+import { HttpError } from '../http.js';
+import { maskRecipient } from '../notify.js';
+import { systemStatus } from '../ops.js';
+import { statementFor } from '../payments.js';
+import {
+  BILL_STATUS,
+  DOC_LABELS,
+  financialYearStart,
+  flashRedirect,
+  idParam,
+  labelOf,
+  maskPhone,
+  occupancyLabel,
+  PAYMENT_STATUS,
+  parseCount,
+  purposeLabel,
+  relationLabel,
+  render,
+  requireUser,
+  roleLabel,
+  SEVERITY,
+  text,
+  UserError,
+} from './common.js';
+
+/** Office pages: overview, flats, users and the audit log. Money and documents live in their own modules. */
+
+const ROLES = ['CHAIRMAN', 'SECRETARY', 'TREASURER', 'AUDITOR', 'MEMBER'];
+const RELATIONS = ['OWNER', 'CO_OWNER', 'TENANT', 'FAMILY'];
+const OCCUPANCY = ['OWNER_OCCUPIED', 'RENTED', 'VACANT'];
+
+function optionalCount(value, label) {
+  const s = String(value ?? '').trim();
+  if (!s) return null;
+  const n = parseCount(s);
+  if (n === null) throw new UserError(`${label} must be a whole number.`);
+  return n;
+}
+
+function carpetValue(value) {
+  const s = String(value ?? '').trim();
+  if (!s) return 0;
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(s)) throw new UserError('Carpet area must be a number of square feet, for example 512.');
+  return Number(s);
+}
+
+function severityBadge(severity) {
+  const [label, tone] = SEVERITY[severity] ?? [severity, 'muted'];
+  return badge(label, tone);
+}
+
+/** Problems the office must see on the overview. Each one is a sentence with a tone. */
+function alertsFor(status) {
+  const items = [];
+  if (!status.passphraseSet) items.push(['bad', 'Backups are off. BACKUP_PASSPHRASE is not set on the server.']);
+  if (status.backupError) items.push(['bad', `The last backup failed: ${status.backupError.message ?? 'see the backup page'}`]);
+  else if (!status.backupLast) items.push(['warn', 'No backup has been made yet.']);
+  if (!status.chain.ok) {
+    items.push(['bad', `The audit log check failed at entry ${status.chain.brokenAt}: ${status.chain.reason}. Tell the auditor before anything else.`]);
+  }
+  if (status.notify.provider === 'console') items.push(['warn', 'Messages are only written to the server log. Set NOTIFY_PROVIDER before go-live.']);
+  if (status.notify.dryRun) items.push(['warn', 'Reminders and notices are recorded but not sent, because NOTIFY_DRY_RUN is on.']);
+  return items;
+}
+
+function overview(r) {
+  requireUser(r, 'admin.view');
+  const { db, rules, society } = r.c;
+  const today = istDate();
+  const m = rules.fy_start_month ?? 4;
+  const fy = fyOf(today, m);
+  const fyStart = financialYearStart(today, m);
+  const nextStart = `${Number(fy.slice(0, 4)) + 1}-${String(m).padStart(2, '0')}-01`;
+  const fyEnd = addDays(nextStart, -1);
+
+  const billed = one(db, "SELECT COALESCE(SUM(total_paise), 0) AS v FROM bills WHERE status != 'VOID' AND issued_on >= ? AND issued_on <= ?", fyStart, fyEnd).v;
+  const collected = one(
+    db,
+    "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM payments WHERE status = 'CLEARED' AND purpose = 'MAINTENANCE' AND received_on >= ? AND received_on <= ?",
+    fyStart,
+    fyEnd,
+  ).v;
+  const outstanding = one(db, "SELECT COALESCE(SUM(total_paise - paid_paise), 0) AS v FROM bills WHERE status IN ('OPEN', 'PARTIAL')").v;
+  const overdue = one(db, "SELECT COALESCE(SUM(total_paise - paid_paise), 0) AS v FROM bills WHERE status IN ('OPEN', 'PARTIAL') AND due_on < ?", today).v;
+  const depositsHeld = one(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM deposits WHERE status = 'HELD'").v;
+  const pendingApprovals = one(db, "SELECT COUNT(*) AS n FROM approvals WHERE status = 'PENDING'").n;
+  const docsWaiting = one(db, "SELECT COUNT(*) AS n FROM documents WHERE status = 'UPLOADED'").n;
+  const members = one(db, "SELECT COUNT(*) AS n FROM users WHERE active = 1 AND role = 'MEMBER'").n;
+  const flats = one(db, 'SELECT COUNT(*) AS n FROM flats WHERE active = 1').n;
+  const alerts = complianceAlerts(db, today, 30).slice(0, 12);
+  const expiries = expiryRadar(db, today).slice(0, 12);
+  const status = systemStatus(r.c);
+  const problems = alertsFor(status);
+
+  const jobRows = Object.entries(status.jobs).map(([name, j]) => [
+    name,
+    j ? fmtDateTime(j.at) : 'Never',
+    j ? html`${badge(j.status === 'ok' ? 'OK' : 'Failed', j.status === 'ok' ? 'good' : 'bad')} ${j.detail}` : '—',
+  ]);
+
+  render(r, {
+    title: 'Overview',
+    body: html`
+      <h1>Overview</h1>
+      <p class="muted">${society.name} · financial year ${fy} · as on ${fmtDate(today)}</p>
+
+      ${problems.length
+        ? html`<section class="notice" aria-label="Problems to fix"><h2>Fix these first</h2>
+            <ul class="checklist">${problems.map(([tone, msg]) => html`<li>${badge(tone === 'bad' ? 'Action' : 'Check', tone)} ${msg}</li>`)}</ul></section>`
+        : ''}
+
+      <section class="grid-cards" aria-label="Key figures">
+        ${card('Billed this year', inr(billed))}
+        ${card('Collected this year', inr(collected), 'Maintenance receipts', 'good')}
+        ${card('Outstanding', inr(outstanding), 'Open and part-paid bills', outstanding > 0 ? 'warn' : 'good')}
+        ${card('Overdue', inr(overdue), 'Past due date', overdue > 0 ? 'bad' : 'good')}
+        ${card('Deposits held', inr(depositsHeld))}
+        ${card('Waiting for approval', String(pendingApprovals), 'Maker and checker', pendingApprovals > 0 ? 'warn' : '')}
+        ${card('Documents to check', String(docsWaiting), 'Uploaded by members or the office', docsWaiting > 0 ? 'warn' : '')}
+        ${card('Flats and members', `${flats} · ${members}`, 'Active flats · active member logins')}
+      </section>
+
+      <h2>Compliance: due or overdue within 30 days</h2>
+      ${table(
+        [{ label: 'Due' }, { label: 'Item' }, { label: 'Status' }, { label: 'Days', align: 'right' }],
+        alerts.map((a) => [fmtDate(a.due_on), a.title, severityBadge(a.severity), String(a.daysLeft)]),
+        { empty: 'Nothing due or overdue in the next 30 days.' },
+      )}
+      <p><a href="/admin/compliance">Full compliance calendar</a></p>
+
+      <h2>Expiry radar: certificates and contracts</h2>
+      ${table(
+        [{ label: 'Document' }, { label: 'Scope' }, { label: 'Expires' }, { label: 'Status' }],
+        expiries.map((d) => [d.title, d.scope === 'SOCIETY' ? 'Society' : 'Flat', fmtDate(d.expiry_date), severityBadge(d.severity)]),
+        { empty: 'No certificate or contract expires in the next 90 days.' },
+      )}
+
+      <h2>System</h2>
+      ${table([{ label: 'Scheduled job' }, { label: 'Last run' }, { label: 'Result' }], jobRows)}
+      <p>Audit log: ${status.chain.ok ? badge(`Intact · ${status.chain.rows} entries`, 'good') : badge('Broken', 'bad')}
+        · Last backup: ${status.backupLast ? `${status.backupLast.name} (${fmtDateTime(status.backupLast.at)})` : 'none yet'}
+        · <a href="/admin/backup">Backups</a></p>
+    `,
+  });
+}
+
+function flatsPage(r) {
+  requireUser(r, 'admin.view');
+  const rows = many(
+    r.c.db,
+    `SELECT f.*,
+        (SELECT COUNT(*) FROM users u WHERE u.flat_id = f.id AND u.active = 1) AS members,
+        (SELECT COALESCE(SUM(b.total_paise - b.paid_paise), 0) FROM bills b WHERE b.flat_id = f.id AND b.status IN ('OPEN', 'PARTIAL')) AS outstanding
+       FROM flats f ORDER BY f.wing, length(f.number), f.number`,
+  );
+  render(r, {
+    title: 'Flats',
+    body: html`
+      <h1>Flats</h1>
+      ${table(
+        [{ label: 'Flat' }, { label: 'Floor', align: 'right' }, { label: 'Carpet sq ft', align: 'right' }, { label: 'Occupancy' }, { label: 'Members', align: 'right' }, { label: 'Outstanding', align: 'right' }, { label: 'Status' }],
+        rows.map((f) => [
+          html`<a href="/admin/flats/${f.id}">${f.wing}-${f.number}</a>`,
+          f.floor === null ? '—' : String(f.floor),
+          String(f.carpet_sqft),
+          occupancyLabel(f.occupancy),
+          String(f.members),
+          inr(f.outstanding),
+          badge(f.active ? 'Active' : 'Inactive', f.active ? 'good' : 'muted'),
+        ]),
+        { empty: 'No flats yet. Run the seed script or add them below.' },
+      )}
+      ${r.user.role && can(r.user, 'flat.edit')
+        ? html`<h2>Add a flat</h2>
+          ${form({
+            action: '/admin/flats',
+            csrf: r.csrf,
+            submit: 'Add flat',
+            body: html`
+              ${field({ label: 'Wing', name: 'wing', required: true, placeholder: 'A', autocomplete: 'off' })}
+              ${field({ label: 'Flat number', name: 'number', required: true, placeholder: '304', autocomplete: 'off' })}
+              ${field({ label: 'Floor', name: 'floor', type: 'number', min: 0, max: 60, placeholder: '3' })}
+              ${field({ label: 'Carpet area (sq ft)', name: 'carpet_sqft', type: 'number', step: '0.01', min: 0, required: true, help: 'From the agreement for sale. Maintenance is charged on this figure.' })}
+              ${field({ label: 'Occupancy', name: 'occupancy', type: 'select', options: OCCUPANCY.map((o) => ({ value: o, label: occupancyLabel(o) })), value: 'OWNER_OCCUPIED' })}`,
+          })}`
+        : ''}
+    `,
+  });
+}
+
+function createFlat(r) {
+  requireUser(r, 'flat.edit');
+  const { db } = r.c;
+  const wing = text(r.fields.wing, 2).toUpperCase();
+  if (!/^[A-Z]{1,2}$/.test(wing)) throw new UserError('Wing: one or two letters, for example A.');
+  const number = text(r.fields.number, 6).toUpperCase();
+  if (!/^\d{1,4}[A-Z]?$/.test(number)) throw new UserError('Flat number: digits, for example 304 or 12A.');
+  const floor = optionalCount(r.fields.floor, 'Floor');
+  const carpet = carpetValue(r.fields.carpet_sqft);
+  const occupancy = text(r.fields.occupancy, 30);
+  if (!OCCUPANCY.includes(occupancy)) throw new UserError('Choose the occupancy.');
+  transaction(db, () => {
+    if (one(db, 'SELECT id FROM flats WHERE wing = ? AND number = ?', wing, number)) throw new UserError(`Flat ${wing}-${number} already exists.`);
+    const { lastId } = run(db, 'INSERT INTO flats (wing, number, floor, carpet_sqft, occupancy, active) VALUES (?, ?, ?, ?, ?, 1)', wing, number, floor, carpet, occupancy);
+    appendAudit(db, { actorId: r.user.id, action: 'FLAT_CREATED', entity: 'flats', entityId: lastId, payload: { wing, number } });
+  });
+  flashRedirect(r, '/admin/flats', 'ok', `Flat ${wing}-${number} added.`);
+}
+
+function flatPage(r) {
+  requireUser(r, 'admin.view');
+  const { db, rules } = r.c;
+  const id = idParam(r.params.id);
+  const flat = one(db, 'SELECT * FROM flats WHERE id = ?', id);
+  if (!flat) throw new HttpError(404, 'Flat not found');
+  const today = istDate();
+  const st = statementFor(db, id, today);
+  const members = many(db, 'SELECT id, name, role, relation, phone, email, active, last_login_at FROM users WHERE flat_id = ? ORDER BY name', id);
+  const docs = documentCompleteness(db, id);
+  const canEdit = can(r.user, 'flat.edit');
+  const bills = st.bills.slice(0, 24);
+  const payments = st.payments.slice(0, 24);
+
+  render(r, {
+    title: `Flat ${flat.wing}-${flat.number}`,
+    body: html`
+      <h1>Flat ${flat.wing}-${flat.number} ${badge(flat.active ? 'Active' : 'Inactive', flat.active ? 'good' : 'muted')}</h1>
+      <p class="muted"><a href="/admin/flats">All flats</a> · Financial year starts ${fmtDate(financialYearStart(today, rules.fy_start_month))}</p>
+
+      <section class="grid-cards">
+        ${card('Outstanding', inr(st.totals.outstandingPaise), '', st.totals.outstandingPaise > 0 ? 'warn' : 'good')}
+        ${card('Overdue', inr(st.totals.overduePaise), '', st.totals.overduePaise > 0 ? 'bad' : 'good')}
+        ${card('Advance', inr(st.totals.advancePaise))}
+        ${card('Deposits held', inr(st.totals.depositsHeldPaise))}
+        ${card('Documents', `${docs.percent}% verified`, docs.missing.length ? `Missing: ${docs.missing.map((t) => DOC_LABELS[t]).join(', ')}` : 'All required documents uploaded', docs.percent === 100 ? 'good' : 'warn')}
+      </section>
+
+      <h2>Members and logins</h2>
+      ${table(
+        [{ label: 'Name' }, { label: 'Role' }, { label: 'Relation' }, { label: 'Contact' }, { label: 'Last sign-in' }, { label: 'Active' }],
+        members.map((u) => [
+          u.name,
+          roleLabel(u.role),
+          relationLabel(u.relation),
+          u.phone ? maskPhone(u.phone) : u.email ? maskRecipient(u.email) : '—',
+          u.last_login_at ? fmtDateTime(u.last_login_at) : 'Never',
+          u.active ? 'Yes' : 'No',
+        ]),
+        { empty: 'No logins linked to this flat.' },
+      )}
+
+      <h2>Bills</h2>
+      ${table(
+        [{ label: 'Bill' }, { label: 'Period' }, { label: 'Due' }, { label: 'Total', align: 'right' }, { label: 'Paid', align: 'right' }, { label: 'Outstanding', align: 'right' }, { label: 'Status' }],
+        bills.map((b) => [b.bill_no, fmtPeriod(b.period), fmtDate(b.due_on), inr(b.total_paise), inr(b.paid_paise), inr(b.outstanding_paise), badge(labelOf(BILL_STATUS, b.status), toneFor(b.status))]),
+        { empty: 'No bills yet.' },
+      )}
+
+      <h2>Payments</h2>
+      ${table(
+        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Towards' }, { label: 'Status' }],
+        payments.map((p) => [
+          html`<a href="/admin/payments/${p.id}/receipt">${p.receipt_no}</a>`,
+          fmtDate(p.received_on),
+          inr(p.amount_paise),
+          p.mode,
+          purposeLabel(p.purpose),
+          badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
+        ]),
+        { empty: 'No payments yet.' },
+      )}
+
+      <h2>Register details</h2>
+      ${canEdit
+        ? form({
+            action: `/admin/flats/${flat.id}`,
+            csrf: r.csrf,
+            submit: 'Save flat',
+            body: html`
+              ${field({ label: 'Floor', name: 'floor', type: 'number', min: 0, max: 60, value: flat.floor ?? '' })}
+              ${field({ label: 'Carpet area (sq ft)', name: 'carpet_sqft', type: 'number', step: '0.01', min: 0, required: true, value: flat.carpet_sqft })}
+              ${field({ label: 'Occupancy', name: 'occupancy', type: 'select', options: OCCUPANCY.map((o) => ({ value: o, label: occupancyLabel(o) })), value: flat.occupancy })}
+              ${field({ label: 'Share numbers from', name: 'share_from', type: 'number', min: 0, value: flat.share_from ?? '', help: 'Distinctive share numbers on the share certificate.' })}
+              ${field({ label: 'Share numbers to', name: 'share_to', type: 'number', min: 0, value: flat.share_to ?? '' })}
+              ${field({ label: 'Share certificate number', name: 'share_cert_no', value: flat.share_cert_no ?? '', autocomplete: 'off' })}
+              ${field({ label: 'Nominee', name: 'nominee_name', value: flat.nominee_name ?? '', autocomplete: 'off', help: 'As on the nomination form.' })}
+              ${field({ label: 'Active (billed)', name: 'active', type: 'checkbox', value: flat.active })}`,
+          })
+        : html`<dl class="kv">
+            <dt>Carpet area</dt><dd>${String(flat.carpet_sqft)} sq ft</dd>
+            <dt>Occupancy</dt><dd>${occupancyLabel(flat.occupancy)}</dd>
+            <dt>Share certificate</dt><dd>${flat.share_cert_no ?? '—'}</dd>
+            <dt>Nominee</dt><dd>${flat.nominee_name ?? '—'}</dd>
+          </dl>`}
+    `,
+  });
+}
+
+function updateFlat(r) {
+  requireUser(r, 'flat.edit');
+  const { db } = r.c;
+  const id = idParam(r.params.id);
+  const before = one(db, 'SELECT * FROM flats WHERE id = ?', id);
+  if (!before) throw new HttpError(404, 'Flat not found');
+  const after = {
+    floor: optionalCount(r.fields.floor, 'Floor'),
+    carpet_sqft: carpetValue(r.fields.carpet_sqft),
+    occupancy: text(r.fields.occupancy, 30),
+    share_from: optionalCount(r.fields.share_from, 'Share numbers from'),
+    share_to: optionalCount(r.fields.share_to, 'Share numbers to'),
+    share_cert_no: text(r.fields.share_cert_no, 40) || null,
+    nominee_name: text(r.fields.nominee_name, 120) || null,
+    active: r.fields.active ? 1 : 0,
+  };
+  if (!OCCUPANCY.includes(after.occupancy)) throw new UserError('Choose the occupancy.');
+  const changed = Object.keys(after).filter((k) => before[k] !== after[k]);
+  transaction(db, () => {
+    run(
+      db,
+      'UPDATE flats SET floor = ?, carpet_sqft = ?, occupancy = ?, share_from = ?, share_to = ?, share_cert_no = ?, nominee_name = ?, active = ? WHERE id = ?',
+      after.floor,
+      after.carpet_sqft,
+      after.occupancy,
+      after.share_from,
+      after.share_to,
+      after.share_cert_no,
+      after.nominee_name,
+      after.active,
+      id,
+    );
+    if (changed.length) appendAudit(db, { actorId: r.user.id, action: 'FLAT_UPDATED', entity: 'flats', entityId: id, payload: { changed } });
+  });
+  flashRedirect(r, `/admin/flats/${id}`, 'ok', changed.length ? 'Flat saved.' : 'No changes to save.');
+}
+
+function usersPage(r) {
+  requireUser(r, 'user.manage');
+  const { db } = r.c;
+  const users = many(
+    db,
+    `SELECT u.*, f.wing, f.number FROM users u LEFT JOIN flats f ON f.id = u.flat_id ORDER BY u.active DESC, u.role, u.name`,
+  );
+  const flats = many(db, 'SELECT id, wing, number FROM flats ORDER BY wing, length(number), number');
+  const roles = r.user.role === 'CHAIRMAN' ? ROLES : ROLES.filter((x) => x !== 'CHAIRMAN');
+  render(r, {
+    title: 'Users',
+    body: html`
+      <h1>Users and logins</h1>
+      <p class="muted">Each person signs in with a one-time code sent to the email or mobile number recorded here. A member's login is linked to one flat.</p>
+      ${table(
+        [{ label: 'Name' }, { label: 'Role' }, { label: 'Relation' }, { label: 'Flat' }, { label: 'Contact' }, { label: 'Last sign-in' }, { label: 'Status' }, { label: '' }],
+        users.map((u) => [
+          u.name,
+          roleLabel(u.role),
+          relationLabel(u.relation),
+          u.wing ? `${u.wing}-${u.number}` : '—',
+          u.phone ? maskPhone(u.phone) : u.email ? maskRecipient(u.email) : '—',
+          u.last_login_at ? fmtDateTime(u.last_login_at) : 'Never',
+          badge(u.active ? 'Active' : 'Inactive', u.active ? 'good' : 'muted'),
+          u.id === r.user.id
+            ? html`<span class="muted">You</span>`
+            : form({
+                action: `/admin/users/${u.id}/toggle`,
+                csrf: r.csrf,
+                className: 'inline',
+                submit: u.active ? 'Deactivate' : 'Activate',
+                confirm: u.active ? `Deactivate ${u.name}'s login? They will be signed out.` : undefined,
+                body: '',
+              }),
+        ]),
+        { empty: 'No users yet.' },
+      )}
+
+      <h2>Add a user</h2>
+      ${form({
+        action: '/admin/users',
+        csrf: r.csrf,
+        submit: 'Add user',
+        body: html`
+          ${field({ label: 'Full name', name: 'name', required: true, autocomplete: 'off' })}
+          ${field({ label: 'Email or mobile number', name: 'contact', required: true, placeholder: 'name@example.com or 9876543210', autocomplete: 'off' })}
+          ${field({ label: 'Role', name: 'role', type: 'select', required: true, value: 'MEMBER', options: roles.map((x) => ({ value: x, label: roleLabel(x) })) })}
+          ${field({ label: 'Relation to the flat (members only)', name: 'relation', type: 'select', options: [{ value: '', label: 'Not a member' }, ...RELATIONS.map((x) => ({ value: x, label: relationLabel(x) }))] })}
+          ${field({ label: 'Flat (members only)', name: 'flat_id', type: 'select', options: [{ value: '', label: 'No flat' }, ...flats.map((f) => ({ value: f.id, label: `${f.wing}-${f.number}` }))] })}`,
+      })}
+    `,
+  });
+}
+
+function createUser(r) {
+  requireUser(r, 'user.manage');
+  const { db } = r.c;
+  const name = text(r.fields.name, 120);
+  if (name.length < 2) throw new UserError('Enter the person’s name.');
+  const contact = normalizeIdentifier(r.fields.contact);
+  if (!isValidIdentifier(contact)) throw new UserError('Enter an email address, or a 10-digit mobile number.');
+  const role = text(r.fields.role, 20);
+  if (!ROLES.includes(role)) throw new UserError('Choose a role.');
+  if (role === 'CHAIRMAN' && r.user.role !== 'CHAIRMAN') throw new UserError('Only the chairman can add another chairman.');
+  const relation = role === 'MEMBER' ? text(r.fields.relation, 20) || null : null;
+  if (role === 'MEMBER' && !RELATIONS.includes(relation)) throw new UserError('Choose the relation to the flat: owner, co-owner, tenant or family member.');
+  const flatId = optionalCount(r.fields.flat_id, 'Flat');
+  if (role === 'MEMBER' && !flatId) throw new UserError('Choose the flat this member belongs to.');
+  if (flatId && !one(db, 'SELECT id FROM flats WHERE id = ?', flatId)) throw new UserError('That flat does not exist.');
+  const isEmail = contact.includes('@');
+  transaction(db, () => {
+    if (one(db, 'SELECT id FROM users WHERE phone = ? OR email = ?', contact, contact)) {
+      throw new UserError('That email or mobile number is already registered.');
+    }
+    const { lastId } = run(
+      db,
+      'INSERT INTO users (name, phone, email, role, relation, flat_id, active, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+      name,
+      isEmail ? null : contact,
+      isEmail ? contact : null,
+      role,
+      relation,
+      flatId,
+      new Date().toISOString(),
+    );
+    // The audit entry records the role and the kind of contact, never the contact itself.
+    appendAudit(db, { actorId: r.user.id, action: 'USER_CREATED', entity: 'users', entityId: lastId, payload: { role, relation, flatId, contactType: isEmail ? 'email' : 'phone' } });
+  });
+  flashRedirect(r, '/admin/users', 'ok', `${name} added. They sign in with a code sent to their ${isEmail ? 'email' : 'mobile'}.`);
+}
+
+function toggleUser(r) {
+  requireUser(r, 'user.manage');
+  const { db } = r.c;
+  const id = idParam(r.params.id);
+  if (id === r.user.id) throw new UserError('You cannot deactivate your own login.');
+  const u = one(db, 'SELECT id, name, role, active FROM users WHERE id = ?', id);
+  if (!u) throw new HttpError(404, 'User not found');
+  if (u.role === 'CHAIRMAN' && r.user.role !== 'CHAIRMAN') throw new UserError('Only the chairman can change a chairman’s login.');
+  const next = u.active ? 0 : 1;
+  transaction(db, () => {
+    run(db, 'UPDATE users SET active = ? WHERE id = ?', next, id);
+    appendAudit(db, { actorId: r.user.id, action: 'USER_TOGGLED', entity: 'users', entityId: id, payload: { active: next === 1 } });
+  });
+  flashRedirect(r, '/admin/users', 'ok', next ? 'Login activated.' : 'Login deactivated. The person is signed out on their next page load.');
+}
+
+function auditPage(r) {
+  requireUser(r, 'audit.view');
+  const { db } = r.c;
+  const chain = verifyAuditChain(db);
+  const rows = many(
+    db,
+    `SELECT a.seq, a.ts, a.action, a.entity, a.entity_id, a.payload, u.name AS actor
+       FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+      ORDER BY a.seq DESC LIMIT 200`,
+  );
+  render(r, {
+    title: 'Audit log',
+    body: html`
+      <h1>Audit log</h1>
+      <p>${chain.ok
+        ? html`${badge('Intact', 'good')} ${chain.rows} entries checked. Every entry is chained to the one before it, so an edit or a deletion would show here.`
+        : html`${badge('Broken', 'bad')} The chain breaks at entry ${chain.brokenAt}: ${chain.reason}.`}</p>
+      <p class="muted">The newest 200 entries are shown. Nothing in this log can be edited from the application.</p>
+      ${table(
+        [{ label: '#', align: 'right' }, { label: 'When' }, { label: 'Who' }, { label: 'Action' }, { label: 'Record' }, { label: 'Details' }],
+        rows.map((a) => [
+          String(a.seq),
+          fmtDateTime(a.ts),
+          a.actor ?? 'System',
+          a.action,
+          a.entity_id ? `${a.entity} ${a.entity_id}` : a.entity,
+          String(a.payload).slice(0, 140),
+        ]),
+        { empty: 'The log is empty.' },
+      )}`,
+  });
+}
+
+export function adminRoutes(router) {
+  router
+    .get('/admin', overview)
+    .get('/admin/flats', flatsPage)
+    .post('/admin/flats', createFlat, { back: '/admin/flats' })
+    .get('/admin/flats/:id', flatPage)
+    .post('/admin/flats/:id', updateFlat, { back: (p) => `/admin/flats/${p.id}` })
+    .get('/admin/users', usersPage)
+    .post('/admin/users', createUser, { back: '/admin/users' })
+    .post('/admin/users/:id/toggle', toggleUser, { back: '/admin/users' })
+    .get('/admin/audit', auditPage);
+}

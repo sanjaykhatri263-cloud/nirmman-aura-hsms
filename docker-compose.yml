@@ -1,0 +1,17 @@
+# Runs the society server. The reverse proxy that handles HTTPS sits in front of port 3000.
+# Secrets come from .env (copy .env.example and fill it in). Never commit .env.
+services:
+  hsms:
+    build: .
+    image: nirmman-aura-hsms:latest
+    env_file: .env
+    ports:
+      # Loopback only: the reverse proxy on this host forwards to it.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # Database, document vault, lock file and backups.
+      - hsms-data:/data
+    restart: unless-stopped
+
+volumes:
+  hsms-data:

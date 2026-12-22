@@ -1,0 +1,15 @@
+{
+  "_note": "Society identity. Fields left empty must be filled from the registration certificate and the bank/UPI records before go-live. Values taken from the earlier Gemini spec are NOT used here because they were unverified.",
+  "name": "Nirmman Aura Co-operative Housing Society Ltd.",
+  "address": "Ambegaon Budruk, Tal. Haveli, Dist. Pune, Maharashtra",
+  "registration_no": "",
+  "gstin": "",
+  "pan": "",
+  "upi_id": "",
+  "email": "",
+  "phone": "",
+  "timezone": "Asia/Kolkata",
+  "fy_start_month": 4,
+  "wings": ["A", "B", "C"],
+  "flats_expected": 150
+}

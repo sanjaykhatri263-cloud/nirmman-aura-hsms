@@ -1,0 +1,121 @@
+# Nirmman Aura HSMS
+
+Housing society management system for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Tal. Haveli, Dist. Pune.
+
+One Node.js application with no third-party packages. Data stays on the society's own server.
+
+## What it does
+
+**Members** sign in with a one-time code sent to their email address or mobile number. They can:
+
+- See their flat, amount due, overdue amount, advance, deposits held, bills and payments, with ageing.
+- Print a statement and printable receipts. Anyone can check a receipt with its token, and the check shows no member details.
+- Upload the agreement for sale, possession letter, share certificate, nomination and other flat documents. The app suggests the field values from the document text. The member confirms them, and the office then verifies them.
+- Send requests to the office (correction, erasure, grievance, maintenance), read notices, and download their own data as JSON.
+
+**Office** (chairman, secretary, treasurer and auditor roles) can:
+
+- Manage flats, members and roles.
+- Set the rate card, run monthly billing, and record payments. Each payment gets a gapless receipt number.
+- Reverse a payment only with a second officer's approval (maker-checker).
+- Record deposits and refunds, and record vouchers with TDS by quarter.
+- Review uploaded documents, publish society documents, and track the compliance calendar and expiring documents.
+- Publish notices, read the audit log and check its hash chain, and export CSV files.
+- Run and check encrypted backups.
+
+Local rules (interest, GST, TDS, AGM dates) are kept in `config/rules.json`, each with its source and verification status. See [docs/regulations.md](docs/regulations.md).
+
+## Quick start
+
+Requirements: Node.js 22.13 or newer. Optional: `pdftotext` (poppler) and Tesseract with English and Marathi data, for text extraction from scanned documents.
+
+```sh
+npm test                                   # run the test suite
+npm run keygen                             # prints HSMS_MASTER_KEY: store it, keep an offline copy
+cp .env.example .env                       # fill in the values, see below
+npm run seed -- --chairman-name "Full name" --chairman-contact office@example.com
+npm start                                  # http://127.0.0.1:3000
+```
+
+`--chairman-contact` takes an email address or a 10-digit mobile number. The seed command refuses to run on a database that already has flats. It creates 150 flats (wings A, B and C), the chairman account if you give one, and the compliance calendar.
+
+Before the first billing run:
+
+1. Fill in the blanks in `config/society.json`: registration number, GSTIN, PAN, UPI ID, email and phone. They are empty on purpose. The values in the Gemini spec were not used because they could not be confirmed.
+2. Enter the monthly rates on the Billing page.
+3. Enter each flat's carpet area. Billing refuses to bill a flat with no area, so a missing figure cannot produce a silent zero charge.
+4. Set the notification provider and check it with one real message before turning off `NOTIFY_DRY_RUN`.
+
+## Configuration
+
+Settings come from environment variables. Copy `.env.example` to `.env`. Never commit `.env`.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `NODE_ENV` | `production` turns on safety checks. The server refuses the `console` notifier in production. | unset |
+| `HSMS_MASTER_KEY` | Required. Protects stored documents and receipt checks. Create it with `npm run keygen`. | none |
+| `BACKUP_PASSPHRASE` | Required for backups. Keep it separate from the master key. | none |
+| `HSMS_PUBLIC_URL` | Public address of the site. Use `https` in production, which also marks cookies `Secure`. Receipt links use it. | `http://localhost:3000` |
+| `HSMS_HOST` | Address to listen on. Keep `127.0.0.1` behind a reverse proxy. | `127.0.0.1` |
+| `PORT` | Port to listen on. | `3000` |
+| `HSMS_DATA_DIR` | Database, document vault and lock file. | `./data` |
+| `HSMS_CONFIG_DIR` | Folder with `society.json` and `rules.json`. | `./config` |
+| `HSMS_BACKUP_MIRROR_DIR` | Optional second folder that receives a copy of each backup, such as a mounted drive. | unset |
+| `NOTIFY_PROVIDER` | `console` (development only), `memory` (tests), `resend` (email only) or `webhook` (to an SMS or WhatsApp gateway you run). | `console` |
+| `NOTIFY_DRY_RUN` | While `1`, reminders and notices are recorded but not sent. Login codes are always sent. | `1` |
+| `RESEND_API_KEY`, `RESEND_FROM` | Email through Resend. | unset |
+| `NOTIFY_WEBHOOK_URL`, `NOTIFY_WEBHOOK_TOKEN` | Webhook that receives each message as JSON. | unset |
+
+Sign-in by mobile number needs the `webhook` provider connected to an SMS gateway with DLT-registered templates. The `resend` provider sends email only.
+
+## Deployment
+
+- Run the app behind a reverse proxy that handles HTTPS (Caddy or nginx). The proxy must pass the `Host` header through unchanged, because the app refuses form posts whose `Origin` does not match `Host`.
+- Docker: `docker compose up -d --build`. The compose file publishes port 3000 on the host's loopback address only. Put the proxy in front of it.
+- Keep the data volume on a disk that is backed up off-site, and follow the backup routine below.
+- Full steps are in [docs/operations.md](docs/operations.md).
+
+## Backups
+
+- Made every night at 02:00 IST, and on demand from the Backups page or with `npm run backup`. Each backup is checked right after it is written.
+- Encrypted with `BACKUP_PASSPHRASE` (scrypt, then AES-256-GCM). A backup holds the database, the document vault, the config files and the exports.
+- Kept: the last 30 daily and 12 monthly backups.
+- Copy the newest backup off-site regularly. Copies stay encrypted.
+- Restore: stop the server, then run `npm run restore -- <backup-file> --yes`. The current data is saved first as a pre-restore backup.
+
+## Tests
+
+`npm test` runs two sets of tests:
+
+- 45 unit tests for money, dates, encryption, field extraction, documents, backups and the ledger.
+- 28 end-to-end tests that run the real app over HTTP. They cover sign-in by code, upload, review, billing, payment, receipt check, reversal approval, backup, exports, sign-out and route authorization.
+
+## Status
+
+Built and tested in this repository:
+
+- Everything above, with the unit and end-to-end tests passing.
+- The server was started and checked with a clean shutdown and a lock against a second copy. The pages were checked at phone and desktop widths in Chromium, with no horizontal scroll and no console errors.
+
+Not done, or needs the society to act:
+
+- No SMS gateway is built in. Mobile sign-in and SMS reminders need a DLT-registered gateway connected through the `webhook` provider.
+- Tax, interest, GST and bye-law values come from third-party sources. They are flagged in `config/rules.json` and listed in [docs/regulations.md](docs/regulations.md). Nothing in this project is legal or tax advice. A CA and an advocate must confirm them before go-live.
+- Accuracy of text extraction from scanned Marathi and English documents has not been measured. Extracted values are suggestions only. The member confirms them, and the office verifies them.
+- Not load tested. One process, one society database.
+- The backup routine reads each file into memory. That is fine at the expected size. Switch to streaming before the vault grows large.
+- The GitHub Actions workflow and the Docker image have been written but not yet run.
+
+## Layout
+
+```
+src/           application code (server, routes, billing, documents, backups)
+src/pages/     screens for members, the office and the public
+public/        stylesheet and a small script (no inline scripts, for the Content-Security-Policy)
+config/        society.json and rules.json
+scripts/       keygen, seed, backup and restore
+tests/         unit and end-to-end tests
+docs/          architecture, operations and regulations
+```
+
+Further reading: [docs/architecture.md](docs/architecture.md), [docs/operations.md](docs/operations.md), [docs/regulations.md](docs/regulations.md).

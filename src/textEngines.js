@@ -1,0 +1,175 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
+
+/**
+ * Reads text from uploaded documents. Engines are optional: pdftotext (poppler) for text PDFs,
+ * tesseract for photos and scans, and a built-in reader for simple uncompressed PDFs. When no
+ * engine can read a file, the result says so and the member enters the details by hand.
+ */
+
+let enginesPromise = null;
+
+/**
+ * Detects which external tools exist. Cached after the first call. Never throws.
+ * @returns {Promise<{ pdftotext: boolean, tesseract: boolean, tesseractLangs: string[] }>}
+ */
+export function detectEngines() {
+  enginesPromise ??= (async () => {
+    const pdftotext = await probe('pdftotext', ['-v']);
+    const tesseract = await probe('tesseract', ['--version']);
+    let tesseractLangs = [];
+    if (tesseract) {
+      const out = await capture('tesseract', ['--list-langs']);
+      tesseractLangs = out.stdout.split('\n').slice(1).map((s) => s.trim()).filter(Boolean);
+    }
+    return { pdftotext, tesseract, tesseractLangs };
+  })();
+  return enginesPromise;
+}
+
+/**
+ * Extracts plain text from a document buffer.
+ * @param {{ buffer: Buffer, mime: string, filename?: string, langs?: string }} args
+ * @returns {Promise<{ text: string, engine: 'pdftotext'|'tesseract'|'builtin-basic'|'plain'|'none', warnings: string[] }>}
+ */
+export async function extractText({ buffer, mime, filename = 'upload', langs = 'eng+mar' }) {
+  if (mime === 'text/plain') return { text: buffer.toString('utf8'), engine: 'plain', warnings: [] };
+  const engines = await detectEngines();
+  const warnings = [];
+  const dir = await mkdtemp(join(tmpdir(), 'hsms-extract-'));
+  try {
+    if (mime === 'application/pdf') {
+      let text;
+      let engine;
+      if (engines.pdftotext) {
+        const input = join(dir, 'input.pdf');
+        const output = join(dir, 'output.txt');
+        await writeFile(input, buffer);
+        const res = await capture('pdftotext', ['-layout', '-enc', 'UTF-8', input, output], 30000);
+        text = res.code === 0 ? await readFile(output, 'utf8').catch(() => '') : '';
+        engine = 'pdftotext';
+      } else {
+        text = extractBuiltinPdfText(buffer);
+        engine = 'builtin-basic';
+        warnings.push('Basic text reader used. Check every extracted value against the document.');
+      }
+      if (countLetters(text) < 20) {
+        return { text: '', engine: 'none', warnings: [...warnings, 'No text layer found. This looks like a scanned PDF. Upload a clear photo (JPG or PNG) or a text-based PDF.'] };
+      }
+      return { text, engine, warnings };
+    }
+    if (mime === 'image/jpeg' || mime === 'image/png') {
+      if (!engines.tesseract) {
+        return { text: '', engine: 'none', warnings: ['OCR is not installed on this server. Enter the details by hand.'] };
+      }
+      const ext = mime === 'image/png' ? 'png' : 'jpg';
+      const input = join(dir, `input.${ext}`);
+      await writeFile(input, buffer);
+      const usable = langs.split('+').filter((l) => engines.tesseractLangs.includes(l));
+      const useLangs = usable.length ? usable.join('+') : 'eng';
+      if (useLangs !== langs) warnings.push(`Language packs missing for ${langs}; used ${useLangs}.`);
+      const res = await capture('tesseract', [input, 'stdout', '-l', useLangs], 60000);
+      return { text: res.stdout, engine: 'tesseract', warnings: res.code === 0 ? warnings : [...warnings, `OCR failed for ${filename}`] };
+    }
+    return { text: '', engine: 'none', warnings: [`No text reader for ${mime}`] };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Best-effort text reader for PDFs without poppler. It inflates FlateDecode streams and pulls
+ * literal strings out of Tj and TJ operators. It does not handle custom font encodings.
+ * @param {Buffer} buffer
+ * @returns {string}
+ */
+export function extractBuiltinPdfText(buffer) {
+  const latin = buffer.toString('latin1');
+  const lines = [];
+  let idx = 0;
+  while ((idx = latin.indexOf('stream', idx)) !== -1) {
+    if (latin.slice(Math.max(0, idx - 3), idx) === 'end') {
+      idx += 6;
+      continue;
+    }
+    let start = idx + 6;
+    if (latin[start] === '\r') start += 1;
+    if (latin[start] === '\n') start += 1;
+    const end = latin.indexOf('endstream', start);
+    if (end === -1) break;
+    const raw = buffer.subarray(start, end);
+    let content;
+    try {
+      content = inflateSync(raw).toString('latin1');
+    } catch {
+      content = raw.toString('latin1');
+    }
+    lines.push(...textOperators(content));
+    idx = end + 9;
+  }
+  return lines.join('\n');
+}
+
+function textOperators(content) {
+  const out = [];
+  for (const m of content.matchAll(/\[((?:\\.|[^\]\\])*)\]\s*TJ/g)) {
+    const parts = [...m[1].matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map((p) => decodePdfString(p[1]));
+    out.push(parts.join(''));
+  }
+  for (const m of content.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)) {
+    out.push(decodePdfString(m[1]));
+  }
+  return out.filter((s) => s.trim() !== '');
+}
+
+function decodePdfString(s) {
+  return s
+    .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)))
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\([()\\])/g, '$1');
+}
+
+function countLetters(text) {
+  return (text.match(/[A-Za-z0-9\u0900-\u097F]/g) ?? []).length;
+}
+
+function probe(cmd, args) {
+  return capture(cmd, args, 5000).then((r) => r.code === 0);
+}
+
+/**
+ * Runs a command and collects its output. Resolves with code -1 when the command is missing.
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {number} [timeoutMs=5000]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ */
+function capture(cmd, args, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let child;
+    try {
+      child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch {
+      resolve({ code: -1, stdout, stderr: 'spawn failed' });
+      return;
+    }
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve({ code: -1, stdout, stderr });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, stdout, stderr });
+    });
+  });
+}

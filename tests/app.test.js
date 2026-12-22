@@ -1,0 +1,471 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '../src/app.js';
+import { verifyAuditChain } from '../src/audit.js';
+import { loadConfig } from '../src/config.js';
+import { generateMasterKey } from '../src/crypto.js';
+import { one, run } from '../src/db.js';
+import { istDate } from '../src/dates.js';
+import { receiptToken } from '../src/ops.js';
+import { AGREEMENT_LINES, makePdf, makeTempDir } from './helpers.js';
+
+/**
+ * End-to-end checks through HTTP. The society is created by the real seed script, then every
+ * step runs as a person would: sign-in by one-time code, upload, review, billing, payment,
+ * receipt check, approval, backup and sign-out. The tests share state and run in order.
+ */
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const SEED = join(ROOT, 'scripts', 'seed.js');
+const PASSPHRASE = 'integration test passphrase, long enough';
+
+let app;
+let server;
+let base;
+let key;
+
+function csrfOf(html) {
+  const match = /name="_csrf" value="([^"]+)"/.exec(html);
+  assert.ok(match, 'the page carries a CSRF token');
+  return match[1];
+}
+
+/** A browser-like client with its own cookie jar. */
+function makeClient() {
+  const cookies = new Map();
+
+  function remember(res) {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair, ...attributes] = line.split(';').map((part) => part.trim());
+      const eq = pair.indexOf('=');
+      const name = pair.slice(0, eq);
+      const value = decodeURIComponent(pair.slice(eq + 1));
+      if (value === '' || attributes.some((a) => /^max-age=0$/i.test(a))) cookies.delete(name);
+      else cookies.set(name, value);
+    }
+  }
+
+  async function send(method, path, { form, body, headers = {} } = {}) {
+    const requestHeaders = { origin: base, ...headers };
+    if (cookies.size > 0) {
+      requestHeaders.cookie = [...cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('; ');
+    }
+    let payload;
+    if (form) {
+      requestHeaders['content-type'] = 'application/x-www-form-urlencoded';
+      payload = new URLSearchParams(form).toString();
+    } else if (body) {
+      payload = body;
+    }
+    const res = await fetch(`${base}${path}`, { method, headers: requestHeaders, body: payload, redirect: 'manual' });
+    remember(res);
+    const raw = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, location: res.headers.get('location'), headers: res.headers, raw, text: raw.toString('utf8') };
+  }
+
+  return {
+    cookies,
+    get: (path, opts) => send('GET', path, opts),
+    post: (path, form, opts = {}) => send('POST', path, { form, ...opts }),
+    upload: (path, formData) => send('POST', path, { body: formData }),
+  };
+}
+
+function codesSent() {
+  return app.c.notifier.memory.filter((m) => m.template === 'login_code');
+}
+
+/** Asks for a code and returns it from the notifier's record, as the person would read it from their inbox. */
+async function requestCode(client, identifier) {
+  const before = codesSent().length;
+  const res = await client.post('/login', { identifier });
+  assert.equal(res.location, '/login/code');
+  assert.equal(codesSent().length, before + 1, `a login code was sent for ${identifier}`);
+  return /is (\d{6})\./.exec(codesSent().at(-1).body)[1];
+}
+
+async function signIn(client, identifier) {
+  const code = await requestCode(client, identifier);
+  const res = await client.post('/login/code', { code });
+  assert.equal(res.status, 303);
+  return res.location;
+}
+
+function flatId(wing, number) {
+  return one(app.c.db, 'SELECT id FROM flats WHERE wing = ? AND number = ?', wing, number).id;
+}
+
+before(async () => {
+  const dir = await makeTempDir('hsms-app-');
+  key = generateMasterKey();
+  const env = {
+    HSMS_DATA_DIR: dir,
+    HSMS_MASTER_KEY: key,
+    BACKUP_PASSPHRASE: PASSPHRASE,
+    NOTIFY_PROVIDER: 'memory',
+    NOTIFY_DRY_RUN: '0',
+  };
+  const seeded = spawnSync(
+    process.execPath,
+    ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--chairman-name', 'Test Chairman', '--chairman-contact', 'chair@example.invalid'],
+    { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' },
+  );
+  assert.equal(seeded.status, 0, seeded.stderr || seeded.stdout);
+
+  app = createApp(loadConfig(env));
+  server = createServer(app.handler);
+  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  server.closeAllConnections();
+  await new Promise((resolveClose) => server.close(resolveClose));
+  app.close();
+});
+
+describe('society app', () => {
+  const anon = makeClient();
+  const chair = makeClient();
+  const member = makeClient();
+  const b101 = makeClient();
+  const treasurer = makeClient();
+
+  let docId;
+  let otherDocId;
+  let billId;
+  let paymentId;
+  let receiptNo;
+  let approvalId;
+
+  test('signed-out visitors are sent to sign in; the health check answers', async () => {
+    const home = await anon.get('/me');
+    assert.equal(home.status, 303);
+    assert.equal(home.location, '/login');
+    const health = await anon.get('/healthz');
+    assert.equal(health.status, 200);
+    assert.equal(JSON.parse(health.text).ok, true);
+  });
+
+  test('an unknown contact gets the same answer and no code', async () => {
+    const before = codesSent().length;
+    const res = await anon.post('/login', { identifier: 'nobody@example.invalid' });
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/login/code');
+    assert.equal(codesSent().length, before);
+    const page = await anon.get('/login/code');
+    assert.match(page.text, /There is no code waiting for you/);
+  });
+
+  test('a wrong code is refused; the right code signs the chairman in', async () => {
+    const code = await requestCode(chair, 'chair@example.invalid');
+    const wrong = await chair.post('/login/code', { code: code === '000000' ? '111111' : '000000' });
+    assert.equal(wrong.status, 303);
+    assert.equal(wrong.location, '/login/code');
+    assert.match((await chair.get('/login/code')).text, /That code is not right/);
+
+    const ok = await chair.post('/login/code', { code });
+    assert.equal(ok.status, 303);
+    assert.equal(ok.location, '/admin');
+    const admin = await chair.get('/admin');
+    assert.equal(admin.status, 200);
+    assert.match(admin.text, /Overview/);
+  });
+
+  test('the chairman creates a flat-B owner and a treasurer', async () => {
+    const page = await chair.get('/admin/users');
+    const token = csrfOf(page.text);
+    const owner = await chair.post('/admin/users', {
+      _csrf: token,
+      name: 'Flat B-101 Owner',
+      contact: 'b101@example.invalid',
+      role: 'MEMBER',
+      relation: 'OWNER',
+      flat_id: String(flatId('B', '101')),
+    });
+    assert.equal(owner.status, 303);
+    const officer = await chair.post('/admin/users', {
+      _csrf: token,
+      name: 'Treasurer Test',
+      contact: 'treasurer@example.invalid',
+      role: 'TREASURER',
+      relation: '',
+      flat_id: '',
+    });
+    assert.equal(officer.status, 303);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM users WHERE email IN ('b101@example.invalid', 'treasurer@example.invalid')").n, 2);
+  });
+
+  test('the demo member signs in and sees their own flat', async () => {
+    assert.equal(await signIn(member, 'demo.member@example.invalid'), '/me');
+    const home = await member.get('/me');
+    assert.equal(home.status, 200);
+    assert.match(home.text, /A-304/);
+  });
+
+  test('the member uploads the agreement for sale and the office reads it back', async () => {
+    const page = await member.get('/me/documents');
+    assert.equal(page.status, 200);
+    const form = new FormData();
+    form.append('_csrf', csrfOf(page.text));
+    form.append('doc_type', 'AGREEMENT_FOR_SALE');
+    form.append('title', 'Agreement for sale');
+    form.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'agreement.pdf');
+    const up = await member.upload('/me/documents', form);
+    assert.equal(up.status, 303);
+    const match = /^\/me\/documents\/(\d+)\/review$/.exec(up.location);
+    assert.ok(match, `redirected to the review page, got ${up.location}`);
+    docId = Number(match[1]);
+
+    const review = await member.get(up.location);
+    assert.equal(review.status, 200);
+    assert.match(review.text, /confirm/i);
+  });
+
+  test('a value the office cannot read is refused; the corrected details are confirmed', async () => {
+    const review = await member.get(`/me/documents/${docId}/review`);
+    const token = csrfOf(review.text);
+    const pairs = [...review.text.matchAll(/<input[^>]*\bname="([^"]+)"[^>]*\bvalue="([^"]*)"/g)]
+      .map(([, name, value]) => [name, value])
+      .filter(([name]) => name !== '_csrf');
+    const money = pairs.find(([name]) => name.endsWith('_rs'));
+    assert.ok(money, 'the review shows a money field');
+
+    const bad = Object.fromEntries(pairs.map(([name, value]) => [name, name === money[0] ? '1O,000' : value]));
+    const refused = await member.post(`/me/documents/${docId}/confirm`, { ...bad, _csrf: token });
+    assert.equal(refused.status, 303);
+    assert.equal(refused.location, `/me/documents/${docId}/review`);
+    assert.match((await member.get(refused.location)).text, /flash-error/);
+
+    const confirmed = await member.post(`/me/documents/${docId}/confirm`, { ...Object.fromEntries(pairs), _csrf: token });
+    assert.equal(confirmed.status, 303);
+    assert.equal(confirmed.location, `/me/documents/${docId}`);
+    assert.match((await member.get(confirmed.location)).text, /Waiting for check/);
+  });
+
+  test('a file that is not a PDF, JPEG or PNG is refused', async () => {
+    const page = await member.get('/me/documents');
+    const form = new FormData();
+    form.append('_csrf', csrfOf(page.text));
+    form.append('doc_type', 'MAINTENANCE_RECEIPT');
+    form.append('file', new Blob([Buffer.from('plain text, not a document')], { type: 'text/plain' }), 'notes.txt');
+    const res = await member.upload('/me/documents', form);
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/me/documents');
+    assert.match((await member.get('/me/documents')).text, /flash-error/);
+  });
+
+  test("another flat's document is not visible to this member", async () => {
+    assert.equal(await signIn(b101, 'b101@example.invalid'), '/me');
+    const page = await b101.get('/me/documents');
+    const form = new FormData();
+    form.append('_csrf', csrfOf(page.text));
+    form.append('doc_type', 'POSSESSION_LETTER');
+    form.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'possession.pdf');
+    const up = await b101.upload('/me/documents', form);
+    assert.equal(up.status, 303);
+    otherDocId = Number(/^\/me\/documents\/(\d+)\//.exec(up.location)[1]);
+
+    assert.equal((await member.get(`/me/documents/${otherDocId}`)).status, 404);
+    assert.equal((await member.get(`/me/documents/${otherDocId}/file/1`)).status, 404);
+  });
+
+  test('a member cannot open office pages', async () => {
+    assert.equal((await member.get('/admin')).status, 403);
+    assert.equal((await member.get('/admin/payments')).status, 403);
+    assert.equal((await member.get('/admin/backup')).status, 403);
+  });
+
+  test('a member form without the session token is refused; with it, the request is sent', async () => {
+    const body = 'The carpet area on my flat record looks wrong.';
+    const missing = await member.post('/me/requests', { kind: 'CORRECTION', body });
+    assert.equal(missing.status, 403);
+
+    const page = await member.get('/me/requests');
+    const sent = await member.post('/me/requests', { _csrf: csrfOf(page.text), kind: 'CORRECTION', body });
+    assert.equal(sent.status, 303);
+    assert.equal(sent.location, '/me/requests');
+  });
+
+  test('a form posted from another website is refused', async () => {
+    const res = await anon.post('/login', { identifier: 'chair@example.invalid' }, { headers: { origin: 'https://evil.example' } });
+    assert.equal(res.status, 403);
+  });
+
+  test('a signed-out form post is redirected before its body is read', async () => {
+    const res = await anon.post('/me/requests', { kind: 'CORRECTION', body: 'Hello there, this is a request.' });
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/login');
+  });
+
+  test('wrong methods and unknown addresses get clear answers', async () => {
+    assert.equal((await anon.get('/logout')).status, 405);
+    assert.equal((await anon.get('/no-such-page')).status, 404);
+  });
+
+  test('billing refuses to run while a flat has no carpet area, and bills nothing', async () => {
+    const page = await chair.get('/admin/billing');
+    const res = await chair.post('/admin/billing/run', { _csrf: csrfOf(page.text), period: '2026-12', run_on: istDate() });
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/admin/billing');
+    assert.match((await chair.get('/admin/billing')).text, /has no carpet area/);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bills').n, 0);
+  });
+
+  test('with carpet areas entered, billing charges the demo rates to the rupee', async () => {
+    run(app.c.db, 'UPDATE flats SET carpet_sqft = 500 WHERE carpet_sqft = 0');
+    run(app.c.db, "UPDATE flats SET carpet_sqft = 512 WHERE wing = 'A' AND number = '304'");
+    const page = await chair.get('/admin/billing');
+    const res = await chair.post('/admin/billing/run', { _csrf: csrfOf(page.text), period: '2026-12', run_on: istDate() });
+    assert.equal(res.status, 303);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM bills WHERE period = '2026-12'").n, 150);
+    const bill = one(
+      app.c.db,
+      "SELECT b.id, b.total_paise AS total FROM bills b JOIN flats f ON f.id = b.flat_id WHERE f.wing = 'A' AND f.number = '304' AND b.period = '2026-12'",
+    );
+    // 512 sq ft at 250 paise per sq ft, plus the 300 rupee sinking fund.
+    assert.equal(bill.total, 158000);
+    billId = bill.id;
+  });
+
+  test('the member sees the amount due on their statement', async () => {
+    const page = await member.get('/me/statement');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /1,580\.00/);
+  });
+
+  test('the chairman records a payment and gets a numbered receipt that clears the bill', async () => {
+    const page = await chair.get('/admin/payments');
+    const res = await chair.post('/admin/payments', {
+      _csrf: csrfOf(page.text),
+      flat_id: String(flatId('A', '304')),
+      amount: '1580',
+      mode: 'UPI',
+      received_on: istDate(),
+      purpose: 'MAINTENANCE',
+      reference: 'UPI-TEST-0001',
+      notes: '',
+    });
+    assert.equal(res.status, 303);
+    const match = /^\/admin\/payments\/(\d+)\/receipt$/.exec(res.location);
+    assert.ok(match, `redirected to the receipt, got ${res.location}`);
+    paymentId = Number(match[1]);
+    receiptNo = /RCP\/2026-27\/\d+/.exec((await chair.get(res.location)).text)?.[0];
+    assert.ok(receiptNo, 'the receipt shows its number');
+    assert.equal(one(app.c.db, 'SELECT status FROM bills WHERE id = ?', billId).status, 'PAID');
+  });
+
+  test('the member sees the payment on their statement', async () => {
+    const page = await member.get('/me/statement');
+    assert.ok(page.text.includes(receiptNo), 'the statement lists the receipt number');
+  });
+
+  test('a printed receipt is checked with its token, and shows no member details', async () => {
+    const token = receiptToken(app.c.keys, receiptNo);
+    const ok = await anon.get(`/verify/receipt/${encodeURIComponent(receiptNo)}?t=${token}`);
+    assert.equal(ok.status, 200);
+    assert.match(ok.text, /Receipt verified/);
+    assert.doesNotMatch(ok.text, /A-304|Demo Member/);
+
+    const wrong = await anon.get(`/verify/receipt/${encodeURIComponent(receiptNo)}?t=0000000000000000`);
+    assert.match(wrong.text, /Receipt not verified/);
+  });
+
+  test('a reversal needs a second officer: the officer who asked cannot approve it', async () => {
+    const page = await chair.get('/admin/payments');
+    const asked = await chair.post(`/admin/payments/${paymentId}/reverse-request`, {
+      _csrf: csrfOf(page.text),
+      reason: 'Cheque bounced at the bank on clearance',
+    });
+    assert.equal(asked.status, 303);
+    assert.equal(asked.location, '/admin/approvals');
+    approvalId = one(app.c.db, "SELECT id FROM approvals WHERE kind = 'PAYMENT_REVERSAL' AND ref_id = ? AND status = 'PENDING'", paymentId).id;
+
+    const approvals = await chair.get('/admin/approvals');
+    const self = await chair.post(`/admin/approvals/${approvalId}/decide`, {
+      _csrf: csrfOf(approvals.text),
+      decision: 'APPROVED',
+      note: 'approving my own request',
+    });
+    assert.equal(self.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM approvals WHERE id = ?', approvalId).status, 'PENDING');
+    assert.equal(one(app.c.db, 'SELECT status FROM payments WHERE id = ?', paymentId).status, 'CLEARED');
+  });
+
+  test('a treasurer approves the reversal, and the payment is marked bounced', async () => {
+    assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
+    const approvals = await treasurer.get('/admin/approvals');
+    const res = await treasurer.post(`/admin/approvals/${approvalId}/decide`, {
+      _csrf: csrfOf(approvals.text),
+      decision: 'APPROVED',
+      note: 'Confirmed against the bank statement',
+    });
+    assert.equal(res.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM approvals WHERE id = ?', approvalId).status, 'APPROVED');
+    assert.equal(one(app.c.db, 'SELECT status FROM payments WHERE id = ?', paymentId).status, 'BOUNCED');
+    assert.notEqual(one(app.c.db, 'SELECT status FROM bills WHERE id = ?', billId).status, 'PAID');
+  });
+
+  test('a backup is made, and the check on it passes', async () => {
+    const page = await chair.get('/admin/backup');
+    const res = await chair.post('/admin/backup/run', { _csrf: csrfOf(page.text) });
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/admin/backup');
+
+    const files = readdirSync(app.c.config.backupDir).filter((name) => name.endsWith('.hsmsbak'));
+    assert.equal(files.length, 1);
+    const check = await chair.post('/admin/backup/check', { _csrf: csrfOf((await chair.get('/admin/backup')).text), name: files[0] });
+    assert.equal(check.status, 303);
+    assert.match((await chair.get('/admin/backup')).text, /passed the check/);
+  });
+
+  test('the audit chain is intact and every office page loads for the chairman', async () => {
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+    const pages = [
+      '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
+      '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
+      '/admin/exports', '/admin/backup', '/admin/audit',
+    ];
+    for (const path of pages) {
+      assert.equal((await chair.get(path)).status, 200, path);
+    }
+  });
+
+  test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
+    const res = await chair.get('/admin/exports/payments');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/csv/);
+    assert.match(res.headers.get('content-disposition'), /attachment/);
+    assert.deepEqual([...res.raw.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  });
+
+  test('a document the member owns can be downloaded as an attachment', async () => {
+    const res = await member.get(`/me/documents/${docId}/file/1`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-disposition'), /attachment/);
+    assert.equal(res.raw.subarray(0, 4).toString('latin1'), '%PDF');
+  });
+
+  test('signing out ends the session', async () => {
+    const page = await chair.get('/admin');
+    const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/login');
+    const after = await chair.get('/admin');
+    assert.equal(after.status, 303);
+    assert.equal(after.location, '/login');
+  });
+
+  test('every signed-in route checks who may use it', () => {
+    const unguarded = app.router.routes
+      .filter((route) => !route.opts.public && route.handler.name !== 'postLogout')
+      .filter((route) => !/requireUser\(|needFlat\(|ownDocument\(|readableDocument\(/.test(route.handler.toString()))
+      .map((route) => `${route.method} ${route.re.source} (${route.handler.name || 'anonymous'})`);
+    assert.deepEqual(unguarded, []);
+  });
+});

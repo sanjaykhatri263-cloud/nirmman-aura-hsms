@@ -1,0 +1,106 @@
+{
+  "_meta": {
+    "purpose": "Every rate, threshold and deadline that the law or the society's bye-laws decide lives here, with its source and status. Change values here, never in code.",
+    "status_legend": "VERIFIED = checked against the primary source (date and checker recorded). PARTLY VERIFIED = checked against a secondary source. UNVERIFIED = not yet checked. CONTESTED = courts or authorities disagree.",
+    "last_reviewed": "2026-12-19",
+    "disclaimer": "This is software configuration, not legal or tax advice. Have the society's CA and advocate sign off before relying on any value."
+  },
+  "fy_start_month": 4,
+  "billing": {
+    "due_day_of_month": 10,
+    "grace_days": 15,
+    "grace_source": "Set by the Committee (Model Bye-Law 69). The 15 days is a default, not a legal figure.",
+    "interest": {
+      "annual_rate_pct": 21,
+      "compounded": false,
+      "basis": "Simple interest on the unpaid charge amount, from due date plus grace until paid.",
+      "source": "Model Bye-Law 71 (third-party copy of the Maharashtra model bye-laws): simple interest at 21% p.a., or a lower rate fixed by the General Body.",
+      "status": "PARTLY VERIFIED. Check the society's registered bye-laws and the latest General Body resolution."
+    },
+    "non_occupancy_charge": {
+      "rate_pct": null,
+      "source": "Referenced by Bye-Law 67 to a rate fixed under Bye-Law 43(b)(iii). Not yet read.",
+      "status": "UNVERIFIED. Left blank until the society confirms its rate."
+    }
+  },
+  "gst": {
+    "enabled": true,
+    "registration_threshold_paise": 200000000,
+    "rate_pct": 18,
+    "cgst_pct": 9,
+    "sgst_pct": 9,
+    "member_exemption_limit_paise": 750000,
+    "treatment": "CBIC_ENTIRE_IF_ABOVE",
+    "treatment_options": {
+      "CBIC_ENTIRE_IF_ABOVE": "CBIC Circular 109/28/2019-GST: if a member pays more than Rs 7,500 a month, GST applies to the whole amount, provided the society's aggregate turnover is above Rs 20 lakh.",
+      "MADRAS_HC_EXCESS_ONLY": "Madras High Court, Greenwood Owners Association and others v Union of India (2021): only the excess over Rs 7,500 is taxable."
+    },
+    "exemption_source": "Notification 12/2017-Central Tax (Rate), entry 77 (RWA services to members).",
+    "status": "CONTESTED. Confirm the treatment with a CA before the first GST bill. The default follows the CBIC circular."
+  },
+  "tds": {
+    "note": "A society that pays contractors or professionals deducts TDS. Payments made on or after 1 April 2026 fall under the Income-tax Act 2025, which renumbers sections (table items under section 393). Rates and thresholds below are the 1961-Act values from the earlier spec and are not yet verified against the 2025 Act.",
+    "sections": {
+      "194C": {
+        "label": "Contractor (for example security, housekeeping, repairs)",
+        "rate_pct_individual_or_huf_payee": 1,
+        "rate_pct_other_payee": 2,
+        "single_payment_threshold_paise": 3000000,
+        "annual_threshold_paise": 10000000,
+        "status": "UNVERIFIED"
+      },
+      "194J": {
+        "label": "Professional or technical fees",
+        "rate_pct": 10,
+        "annual_threshold_paise": 3000000,
+        "status": "UNVERIFIED"
+      },
+      "194I_LAND_BUILDING": {
+        "label": "Rent of land, building or furniture",
+        "rate_pct": 10,
+        "annual_threshold_paise": 24000000,
+        "status": "UNVERIFIED"
+      }
+    },
+    "deposit_due": "Monthly, by the 7th of the following month (30 April for March deductions).",
+    "return_due_dates": { "Q1": "31 July", "Q2": "31 October", "Q3": "31 January", "Q4": "15 May" },
+    "status": "UNVERIFIED for the Income-tax Act 2025. The return form may differ from Form 26Q."
+  },
+  "statutory": {
+    "agm": {
+      "deadline": "Before 30 September each year (Maharashtra Co-operative Societies Act, section 75(1) as summarised by a third-party source).",
+      "notice_min_days": 14,
+      "notice_max_days": 21,
+      "quorum_note": "Two-thirds of members, subject to a maximum of 20, per the model bye-laws summary. Verify.",
+      "status": "PARTLY VERIFIED: deadline and notice window come from secondary sources. Confirm with the advocate."
+    },
+    "registers": [
+      "Register of members",
+      "Register of nominations",
+      "Share register and share certificates",
+      "Register of transfers",
+      "Minutes book",
+      "Accounts books",
+      "Asset register"
+    ],
+    "audit": "Annual audit by a registered auditor. The timeline is set by the Act and the bye-laws. Verify."
+  },
+  "leave_and_license": {
+    "registration_check_months": 11,
+    "note": "Leave-and-licence agreements longer than about 11 months are usually registered. The app only flags this for review. It does not decide it.",
+    "status": "CHECK WITH ADVOCATE"
+  },
+  "dpdp": {
+    "rules_notified": "2025-11-13",
+    "consent_manager_rules_effective": "2026-11-13",
+    "main_obligations_effective": "2027-05-13",
+    "children_data": "Verifiable parental consent before processing a child's data (DPDP Act 2023, section 9).",
+    "status": "Consent notices, rights requests and breach logging must be live by 2027-05-13."
+  },
+  "privacy": {
+    "aadhaar_store_full_number": false,
+    "aadhaar_display": "XXXX XXXX 1234",
+    "pan_store": false,
+    "source": "Aadhaar masking practice under UIDAI guidance. The app never stores or displays a full Aadhaar number."
+  }
+}
