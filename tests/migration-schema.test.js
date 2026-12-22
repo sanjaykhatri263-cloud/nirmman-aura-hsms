@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v30 adds verified invoice to voucher allocations while preserving legacy migration history',()=>{
+test('schema v31 adds member request feedback while preserving legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -22,6 +22,8 @@ test('schema v30 adds verified invoice to voucher allocations while preserving l
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='purchase_delivery_inventory_links'"));
   assert.ok(db.prepare('PRAGMA table_info(vouchers)').all().some(column=>column.name==='vendor_id'));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='vendor_invoice_voucher_links'"));
+  assert.ok(db.prepare('PRAGMA table_info(member_requests)').all().some(column=>column.name==='resolved_at'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_feedback'"));
   const uniqueVendor=run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Unique Legacy Supplier','Repairs','2026-01-01')").lastId;
   run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Twin Legacy Supplier','Repairs','2026-01-01')");
   run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Twin Legacy Supplier','Repairs','2026-01-01')");
