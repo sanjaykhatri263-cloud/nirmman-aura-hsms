@@ -1315,6 +1315,11 @@ describe('society app', () => {
     assert.equal(dossier.status, 200);
     assert.match(dossier.text, /Verified historical opening balances/);
     assert.match(dossier.text, /12,500\.00/);
+    const memberStatement = await member.get('/me/statement');
+    assert.equal(memberStatement.status, 200);
+    assert.match(memberStatement.text, /Historical opening balance/);
+    assert.match(memberStatement.text, /12,500\.00/);
+    assert.doesNotMatch(memberStatement.text, /B-101 Owner/);
     const statement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
     assert.equal(statement.status, 200);
     assert.match(statement.text, /Running maintenance statement/);
