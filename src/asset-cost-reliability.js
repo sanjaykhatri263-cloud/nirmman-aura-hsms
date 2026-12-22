@@ -68,7 +68,7 @@ function assetCostReliabilityPage(r) {
           inr(x.service_event_cost_365),
           html`${x.breakdown_events_365} event(s)<small class="muted">${Number(x.downtime_hours_365).toFixed(1)} h downtime</small>`,
           html`${x.contract_visits_365} visit(s)<small class="muted">${x.noncompleted_visits_365} not completed</small>`,
-          html`${x.stock_issue_lines_365} issue line(s)<small class="muted">${(x.stock_issued_milli/1000).toLocaleString('en-IN',{maximumFractionDigits:3})} units</small>`,
+          html`${x.stock_issue_lines_365} issue line(s)<small class="muted">${(x.stock_issued_milli_365/1000).toLocaleString('en-IN',{maximumFractionDigits:3})} units</small>`,
           x.next_service_on?fmtDate(x.next_service_on):'Not scheduled',
           x.breakdown_events_365>=2?badge('Repeat breakdown','warn'):x.noncompleted_visits_365?badge('AMC follow-up','warn'):x.next_service_on&&x.next_service_on<asOf?badge('Service overdue','warn'):x.open_work_orders?badge('Open work','warn'):badge('No recorded flag','good')]),
         {empty:'No active assets are recorded yet.'})}
