@@ -372,12 +372,20 @@ describe('society app', () => {
     assert.equal(job.status, 'OPEN');
     assert.equal(job.estimated_cost_paise, 450000);
 
+    const taskBoard = await chair.get('/admin/tasks');
+    assert.equal(taskBoard.status, 200);
+    assert.match(taskBoard.text, /Task command centre/);
+    assert.match(taskBoard.text, /Inspect lift vibration/);
     const refreshed = await chair.get('/admin/work-orders');
     const started = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(refreshed.text), status: 'IN_PROGRESS' });
     assert.equal(started.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'IN_PROGRESS');
     const inProgress = await chair.get('/admin/work-orders');
-    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(inProgress.text), status: 'COMPLETED' });
+    const noEvidence = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(inProgress.text), status: 'COMPLETED' });
+    assert.equal(noEvidence.status, 303);
+    assert.match((await chair.get('/admin/work-orders')).text, /service report or completion evidence/i);
+    const evidencePage = await chair.get('/admin/work-orders');
+    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(evidencePage.text), status: 'COMPLETED', closure_note: 'Technician inspected the motor mount and confirmed vibration is within normal limits.' });
     assert.equal(completed.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'COMPLETED');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_STATUS_CHANGED' AND entity_id = ?", String(job.id)));
@@ -414,7 +422,11 @@ describe('society app', () => {
     assert.equal(action.status, 'OPEN');
 
     const actionPage = await chair.get('/admin/actions');
-    const completed = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
+    const noEvidence = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
+    assert.equal(noEvidence.status, 303);
+    assert.match((await chair.get('/admin/actions')).text, /completion outcome or evidence note/i);
+    const evidencePage = await chair.get('/admin/actions');
+    const completed = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(evidencePage.text), status: 'DONE', closure_note: 'Three vendor quotations received and submitted to the committee for comparison.' });
     assert.equal(completed.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM committee_actions WHERE id = ?', action.id).status, 'DONE');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_STATUS_CHANGED' AND entity_id = ?", String(action.id)));
