@@ -280,6 +280,15 @@ function flatPage(r) {
   if (!flat) throw new HttpError(404, 'Flat not found');
   const today = istDate();
   const st = statementFor(db, id, today);
+  const openingBalances = many(db, `SELECT o.*, maker.name AS maker_name, reviewer.name AS reviewer_name
+    FROM opening_balance_records o
+    JOIN users maker ON maker.id=o.created_by
+    LEFT JOIN users reviewer ON reviewer.id=o.reviewed_by
+    WHERE o.flat_id=? AND o.status='APPROVED'
+    ORDER BY o.as_of_date DESC,o.id DESC`, id);
+  const openingTotals = Object.fromEntries(['RECEIVABLE','ADVANCE','DEPOSIT_LIABILITY','CREDIT'].map(type => [
+    type, openingBalances.filter(x=>x.balance_type===type).reduce((sum,x)=>sum+x.amount_paise,0)
+  ]));
   const members = many(db, 'SELECT id, name, role, relation, phone, email, active, last_login_at FROM users WHERE flat_id = ? ORDER BY name', id);
   const ownership = many(db, `SELECT o.*, creator.name AS creator_name, verifier.name AS verifier_name
     FROM flat_ownership o LEFT JOIN users creator ON creator.id=o.created_by LEFT JOIN users verifier ON verifier.id=o.verified_by
@@ -308,6 +317,9 @@ function flatPage(r) {
         ${card('Outstanding', inr(st.totals.outstandingPaise), '', st.totals.outstandingPaise > 0 ? 'warn' : 'good')}
         ${card('Overdue', inr(st.totals.overduePaise), '', st.totals.overduePaise > 0 ? 'bad' : 'good')}
         ${card('Advance', inr(st.totals.advancePaise))}
+        ${card('Historical receivable', inr(openingTotals.RECEIVABLE), 'Approved opening balance only')}
+        ${card('Historical advance', inr(openingTotals.ADVANCE), 'Kept separate from current receipts')}
+        ${card('Historical deposits', inr(openingTotals.DEPOSIT_LIABILITY), 'Separate liability; not netted')}
         ${card('Deposits held', inr(st.totals.depositsHeldPaise))}
         ${card('Documents', `${docs.percent}% verified`, docs.missing.length ? `Missing: ${docs.missing.map((t) => DOC_LABELS[t]).join(', ')}` : 'All required documents uploaded', docs.percent === 100 ? 'good' : 'warn')}
       </section>
@@ -350,6 +362,20 @@ function flatPage(r) {
           u.active ? 'Yes' : 'No',
         ]),
         { empty: 'No logins linked to this flat.' },
+      )}
+
+      <h2>Verified historical opening balances</h2>
+      <p class="muted">Only independently approved historical records appear here. These figures are shown separately from current bills, receipts, advances and deposits; they are not cash receipts and are not automatically netted into the current balance.</p>
+      ${table(
+        [{label:'As at'},{label:'Category'},{label:'Amount',align:'right'},{label:'Source / explanation'},{label:'Entered by'},{label:'Reviewed by'}],
+        openingBalances.map(x=>[
+          fmtDate(x.as_of_date),
+          ({RECEIVABLE:'Historical receivable',ADVANCE:'Member advance / credit',DEPOSIT_LIABILITY:'Deposit liability',CREDIT:'Other member credit'})[x.balance_type],
+          inr(x.amount_paise),
+          html`<strong>${x.evidence_reference}</strong><br><span class="muted">${x.note}</span>`,
+          x.maker_name,x.reviewer_name ?? '—'
+        ]),
+        {empty:'No approved historical opening balances are recorded for this flat. This is not proof that the historical balance is zero.'}
       )}
 
       <h2>Bills</h2>
