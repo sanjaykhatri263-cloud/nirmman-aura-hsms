@@ -131,3 +131,74 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Chairman and Treasurer can import and match; Auditor and other authorised office roles can inspect the reconciliation view without changing it.
 - Unmatched statement lines older than three days feed the Society Intelligence Radar.
 - The workbench does not reconcile opening/closing balances, create missing ledger transactions, or certify a complete bank reconciliation. Reference, date, payee and supporting evidence still require human review.
+
+
+## Platform evolution — integrated Society Intelligence Platform
+
+The next product direction is an evidence-led operating platform that connects people, homes, money, procurement, assets, governance, compliance and documents through stable relationships and traceable events. “Above ERP” means better decision support and workflow orchestration; it does not mean autonomous financial decisions or unsupported legal certification.
+
+### Non-negotiable architecture
+
+- **System of record:** transactional relational database. Every financial amount is stored in integer paise; every business record has a stable ID, creator, timestamps and provenance.
+- **Document system:** object/file storage for original documents, with database metadata, content hash, version, access classification, related entity IDs and retention policy.
+- **Event and audit layer:** append-only business events, hash-chained audit trail, idempotency keys for imports, explicit correction/reversal rather than destructive edits.
+- **Workflow layer:** maker-checker, delegated ownership, due dates, escalation rules, evidence requirements and state transitions enforced on the server.
+- **Intelligence layer:** transparent deterministic rules first; every alert explains its source records, calculation, confidence/coverage limitations and suggested human next step. No opaque risk score about individuals.
+- **Experience layer:** role-specific home screens, Marathi/English, mobile-first progressive disclosure, keyboard accessibility, reduced motion and printable exports.
+- **Deployment boundary:** no paid service is to be introduced without explicit approval. Static hosting remains a fabricated-data demo; real operations require persistent storage, secrets management, secure authentication, backups and restore testing.
+
+### Google Drive storage decision
+
+Google Drive is approved as an optional **document repository and encrypted backup destination**, not as the primary relational database or transaction ledger.
+
+Recommended integration model:
+1. Keep operational records and relationships in the HSMS database.
+2. Store uploaded files in a society-controlled Drive folder (or Shared Drive where available); keep only Drive file ID, parent folder ID, MIME type, size, checksum, version, classification and related record IDs in HSMS.
+3. Use OAuth 2.0 with the narrowest viable Drive scope. A backend service must hold refresh tokens / credentials; never expose client secrets, service-account keys or access tokens in browser JavaScript or public repositories.
+4. Provide explicit connect/disconnect, folder selection, upload/download, permission review and audit logging. Avoid public-link sharing by default.
+5. Encrypt sensitive backups before upload; verify checksum after download and run periodic restore drills. Keep at least one independent backup copy so a Drive account deletion or permission mistake cannot destroy the only copy.
+6. Use appDataFolder only for private app configuration/state, not society documents requiring member/committee visibility; Google documents that appDataFolder is hidden and cannot be shared.
+7. Treat quota, account ownership, storage limits, OAuth consent and data-retention policy as deployment prerequisites. A personal account must not become the only owner of society records.
+
+**Decision:** Drive is a useful storage adapter for files. It is not a substitute for SQLite/PostgreSQL transactions, referential integrity, concurrent writes, ledger controls or database backups. Drive integration remains disabled until a society-controlled Google account / Shared Drive, folder ownership, OAuth consent and secret storage are configured and tested. No credentials are to be committed to Git.
+
+### Next build sequence — controlled and reversible
+
+**A. Migration control plane**
+- Import batches with source file hash, parser version, operator, timestamp, row counts and dry-run result.
+- Entity-specific mapping for flats, people, vendors, assets, opening balances, receipts and vouchers; never infer missing identities or financial values.
+- Duplicate detection with deterministic keys plus a human resolution queue; do not silently merge people or flats.
+- Preview create/update/skip/reject counts and field-level errors before commit.
+- Financial migration requires opening/closing control totals, source-to-target reconciliation, independent reviewer approval and a batch rollback/compensating-entry plan.
+- Preserve source references and original values. Bulk import must not bypass maker-checker or audit controls.
+
+**B. Procurement and contract intelligence**
+- Requisition → approval → invitation to quote → sealed/controlled quotation intake → side-by-side comparison → conflict declaration → award approval → purchase/work order → invoice/voucher → bank match → vendor performance.
+- Record scope, quantity, tax treatment, validity, exclusions, delivery schedule, warranty, AMC, service levels and evaluation rationale.
+- Require minimum comparable quote rules configurable by policy; allow documented single-source exception with independent approval.
+- Prevent requester/maker from approving their own award or payment; preserve every version and decision.
+- Vendor scorecards must show measurable delivery, quality, response and cost evidence, not subjective hidden ratings.
+
+**C. Executive intelligence and annual governance**
+- Cross-link budget commitments, purchase orders, invoices, vouchers, bank lines, assets, warranties and service outcomes.
+- Show committed vs approved vs invoiced vs paid spend; flag duplicate invoices, split purchases, missing evidence, expired quotes and unusual variance for human review.
+- AGM pack builder: agenda, notice, attendance, quorum inputs, resolutions, minutes, assigned actions and evidence index. Legal quorum and notice rules remain configurable and must be validated by the society's professional adviser.
+- Annual close checklist with ledger/control totals, bank statements, deposits, member balances, vendor balances, asset register, compliance evidence and export manifest.
+
+### Data trust and intelligence standards
+
+- Every KPI must disclose its formula, period, included statuses and missing-data caveat.
+- “Zero” must never be displayed when the source is missing; distinguish zero, not recorded, not applicable and incomplete.
+- Reconcile totals at each boundary: source file → accepted rows → database records → report totals.
+- All imports are dry-run first; no silent overwrite. Re-running the same source file must be idempotent.
+- Every alert links to source records and can be acknowledged, assigned, resolved with evidence or dismissed with a reason.
+- AI may summarise or explain records only after permission filtering; AI must not post entries, approve purchases, alter member balances or make legal/tax determinations.
+
+### Delivery gates
+
+1. Architecture and threat model approved; current schema and permission boundaries reviewed.
+2. Migration preview and reconciliation test fixtures pass; malformed and duplicate batches are rejected safely.
+3. Procurement workflow passes maker-checker, conflict, evidence and audit-chain tests.
+4. Cross-module reports reconcile against fixture ledgers and statement lines.
+5. Marathi usability testing with non-technical committee users.
+6. Persistent production environment, secrets, off-site backups and successful restore drill verified before real data is entered.
