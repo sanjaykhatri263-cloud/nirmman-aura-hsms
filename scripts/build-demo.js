@@ -20,7 +20,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
 import { many, one, run } from '../src/db.js';
-import { istDate } from '../src/dates.js';
+import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
 import { AGREEMENT_LINES, makePdf } from '../tests/helpers.js';
 
@@ -253,6 +253,83 @@ async function addSampleActivity(app, base) {
   const backups = readdirSync(app.c.config.backupDir).filter((name) => name.endsWith('.hsmsbak'));
   must(backups.length === 1, 'The sample backup was not made');
   await submit(chair, '/admin/backup', '/admin/backup/check', { name: backups[0] });
+
+  // New operations and finance screens also receive realistic but entirely synthetic demo activity.
+  const shiftDate = (date, days) => {
+    const value = new Date(`${date}T00:00:00Z`);
+    value.setUTCDate(value.getUTCDate() + days);
+    return value.toISOString().slice(0, 10);
+  };
+  const serviceDate = shiftDate(today, 12);
+  const actionDue = shiftDate(today, -2);
+  await submit(chair, '/admin/vendors', '/admin/vendors', {
+    name: 'Demo Lift & Pump Services',
+    category: 'Lift AMC and pumps',
+    contact_person: 'Sample Coordinator',
+    phone: '',
+    email: 'service@example.invalid',
+    notes: 'Synthetic vendor record for demonstration only.',
+  });
+  const vendorId = one(db, "SELECT id FROM vendors WHERE name = 'Demo Lift & Pump Services'").id;
+  await submit(chair, '/admin/assets', '/admin/assets', {
+    name: 'Passenger Lift – A Wing',
+    category: 'Lift',
+    location: 'A Wing',
+    installed_on: shiftDate(today, -500),
+    warranty_until: shiftDate(today, 180),
+    service_interval_months: '1',
+    next_service_on: serviceDate,
+    vendor_id: String(vendorId),
+    notes: 'Sample asset; service date is generated relative to demo build date.',
+  });
+  const assetId = one(db, "SELECT id FROM assets WHERE name = 'Passenger Lift – A Wing'").id;
+  await submit(chair, '/admin/work-orders', '/admin/work-orders', {
+    title: 'A Wing lift door sensor inspection',
+    description: 'Sample follow-up job. Inspect the door sensor and record the service report.',
+    asset_id: String(assetId),
+    vendor_id: String(vendorId),
+    priority: 'HIGH',
+    due_on: shiftDate(today, 5),
+    estimated_cost: '4500',
+  });
+  await submit(chair, '/admin/meetings', '/admin/meetings', {
+    title: 'Committee review – sample minutes',
+    meeting_type: 'COMMITTEE',
+    meeting_on: today,
+    minutes: 'Sample meeting record. Review lift AMC, water supply planning and monthly expense statements.',
+  });
+  const meetingId = one(db, "SELECT id FROM committee_meetings WHERE title = 'Committee review – sample minutes'").id;
+  await submit(chair, '/admin/actions', '/admin/actions', {
+    title: 'Collect monthly water tanker statements',
+    details: 'Obtain supplier-wise bills and reconcile tanker quantities for the committee review.',
+    assigned_to: 'Treasurer (sample)',
+    due_on: actionDue,
+    meeting_id: String(meetingId),
+  });
+  await submit(chair, '/admin/vouchers', '/admin/vouchers', {
+    vendor_name: 'Demo Lift & Pump Services',
+    payee_type: 'OTHER',
+    tds_section: '',
+    gross: '4500',
+    expense_category: 'WATER',
+    description: 'Sample common water supply and tanker expense',
+    invoice_no: 'DEMO-INV-001',
+    paid_on: today,
+    mode: 'NEFT',
+  });
+  const financialYear = fyOf(today, app.c.rules.fy_start_month ?? 4);
+  await submit(chair, '/admin/finance', '/admin/finance/budget', {
+    category: 'WATER',
+    budget: '120000',
+    note: 'Illustrative sample budget only',
+    financial_year: financialYear,
+  });
+  await submit(chair, '/admin/finance', '/admin/finance/budget', {
+    category: 'LIFT',
+    budget: '180000',
+    note: 'Illustrative sample budget only',
+    financial_year: financialYear,
+  });
 
   const verifyPaths = many(db, 'SELECT receipt_no FROM payments ORDER BY id').map(
     ({ receipt_no: no }) => `/verify/receipt/${encodeURIComponent(no)}?t=${receiptToken(app.c.keys, no)}`,

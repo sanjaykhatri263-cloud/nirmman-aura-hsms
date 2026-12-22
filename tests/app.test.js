@@ -10,7 +10,7 @@ import { verifyAuditChain } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
 import { one, run } from '../src/db.js';
-import { istDate } from '../src/dates.js';
+import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
 import { AGREEMENT_LINES, makePdf, makeTempDir } from './helpers.js';
 
@@ -292,6 +292,110 @@ describe('society app', () => {
     assert.equal(sent.location, '/me/requests');
   });
 
+  test('the committee service desk lists a member request and closes it with an audit entry', async () => {
+    const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
+    assert.ok(request, 'the member request was saved');
+    assert.equal(request.status, 'OPEN');
+    const page = await chair.get('/admin/requests');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Society service desk/);
+    assert.match(page.text, /The carpet area on my flat record looks wrong/);
+    const closed = await chair.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(page.text) });
+    assert.equal(closed.status, 303);
+    assert.equal(closed.location, '/admin/requests');
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'DONE');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)));
+    assert.match((await chair.get('/admin/requests')).text, /Closed/);
+  });
+
+  test('the committee manages vendors, building assets and repair work orders end to end', async () => {
+    const vendorsPage = await chair.get('/admin/vendors');
+    assert.equal(vendorsPage.status, 200);
+    const vendorSave = await chair.post('/admin/vendors', {
+      _csrf: csrfOf(vendorsPage.text), name: 'Sample Lift Services', category: 'Lift AMC',
+      contact_person: 'Service Desk', phone: '9000000099', email: 'lift@example.invalid', notes: 'Demo vendor record',
+    });
+    assert.equal(vendorSave.status, 303);
+    const vendor = one(app.c.db, 'SELECT id FROM vendors WHERE name = ?', 'Sample Lift Services');
+    assert.ok(vendor);
+
+    const assetsPage = await chair.get('/admin/assets');
+    assert.equal(assetsPage.status, 200);
+    const assetSave = await chair.post('/admin/assets', {
+      _csrf: csrfOf(assetsPage.text), name: 'A Wing Lift 1', category: 'Lift', location: 'A Wing',
+      installed_on: '2020-01-15', warranty_until: '2027-01-15', service_interval_months: '3',
+      next_service_on: '2026-12-31', vendor_id: String(vendor.id), notes: 'Demo asset',
+    });
+    assert.equal(assetSave.status, 303);
+    const asset = one(app.c.db, 'SELECT id, vendor_id FROM assets WHERE name = ?', 'A Wing Lift 1');
+    assert.equal(asset.vendor_id, vendor.id);
+
+    const jobsPage = await chair.get('/admin/work-orders');
+    assert.equal(jobsPage.status, 200);
+    const jobSave = await chair.post('/admin/work-orders', {
+      _csrf: csrfOf(jobsPage.text), title: 'Inspect lift vibration',
+      description: 'Check unusual vibration during travel in A Wing.',
+      asset_id: String(asset.id), vendor_id: String(vendor.id), priority: 'HIGH',
+      due_on: '2026-12-29', estimated_cost: '4500',
+    });
+    assert.equal(jobSave.status, 303);
+    const job = one(app.c.db, 'SELECT id, status, estimated_cost_paise FROM work_orders WHERE title = ?', 'Inspect lift vibration');
+    assert.equal(job.status, 'OPEN');
+    assert.equal(job.estimated_cost_paise, 450000);
+
+    const refreshed = await chair.get('/admin/work-orders');
+    const started = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(refreshed.text), status: 'IN_PROGRESS' });
+    assert.equal(started.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'IN_PROGRESS');
+    const inProgress = await chair.get('/admin/work-orders');
+    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(inProgress.text), status: 'COMPLETED' });
+    assert.equal(completed.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'COMPLETED');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_STATUS_CHANGED' AND entity_id = ?", String(job.id)));
+  });
+
+  test('members cannot access committee vendor and maintenance registers', async () => {
+    assert.equal((await member.get('/admin/vendors')).status, 403);
+    assert.equal((await member.get('/admin/assets')).status, 403);
+    assert.equal((await member.get('/admin/work-orders')).status, 403);
+  });
+
+  test('committee meeting minutes create accountable actions with deadlines', async () => {
+    const meetings = await chair.get('/admin/meetings');
+    assert.equal(meetings.status, 200);
+    const savedMeeting = await chair.post('/admin/meetings', {
+      _csrf: csrfOf(meetings.text), title: 'December committee meeting',
+      meeting_type: 'COMMITTEE', meeting_on: '2026-12-20',
+      minutes: 'Discussed lift AMC renewal and water tanker monitoring.',
+    });
+    assert.equal(savedMeeting.status, 303);
+    const meeting = one(app.c.db, 'SELECT id FROM committee_meetings WHERE title = ?', 'December committee meeting');
+    assert.ok(meeting);
+
+    const actions = await chair.get('/admin/actions');
+    assert.equal(actions.status, 200);
+    const savedAction = await chair.post('/admin/actions', {
+      _csrf: csrfOf(actions.text), title: 'Collect lift AMC quotations',
+      details: 'Obtain at least three comparable quotations and present them to the committee.',
+      assigned_to: 'Secretary', due_on: '2026-12-30', meeting_id: String(meeting.id),
+    });
+    assert.equal(savedAction.status, 303);
+    const action = one(app.c.db, 'SELECT id, meeting_id, status FROM committee_actions WHERE title = ?', 'Collect lift AMC quotations');
+    assert.equal(action.meeting_id, meeting.id);
+    assert.equal(action.status, 'OPEN');
+
+    const actionPage = await chair.get('/admin/actions');
+    const completed = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
+    assert.equal(completed.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM committee_actions WHERE id = ?', action.id).status, 'DONE');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_STATUS_CHANGED' AND entity_id = ?", String(action.id)));
+  });
+
+  test('members cannot access committee meeting minutes or action tracking', async () => {
+    assert.equal((await member.get('/admin/meetings')).status, 403);
+    assert.equal((await member.get('/admin/actions')).status, 403);
+  });
+
   test('a form posted from another website is refused', async () => {
     const res = await anon.post('/login', { identifier: 'chair@example.invalid' }, { headers: { origin: 'https://evil.example' } });
     assert.equal(res.status, 403);
@@ -437,11 +541,26 @@ describe('society app', () => {
     const pages = [
       '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
       '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
-      '/admin/exports', '/admin/backup', '/admin/audit',
+      '/admin/vendors', '/admin/assets', '/admin/work-orders', '/admin/meetings', '/admin/actions',
+      '/admin/finance', '/admin/exports', '/admin/backup', '/admin/audit',
     ];
     for (const path of pages) {
       assert.equal((await chair.get(path)).status, 200, path);
     }
+  });
+
+  test('finance dashboard uses vouchers and saves category budgets with an audit event', async () => {
+    const page = await chair.get('/admin/finance');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Budget versus actual/);
+    const fy = fyOf(istDate(), app.c.rules.fy_start_month ?? 4);
+    const saved = await chair.post('/admin/finance/budget', {
+      _csrf: csrfOf(page.text), financial_year: fy, category: 'WATER', budget: '120000', note: 'AGM approved',
+    });
+    assert.equal(saved.status, 303);
+    assert.equal(one(app.c.db, 'SELECT budget_paise FROM expense_budgets WHERE financial_year = ? AND category = ?', fy, 'WATER').budget_paise, 12000000);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'EXPENSE_BUDGET_UPDATED'"));
+    assert.equal((await member.get('/admin/finance')).status, 403);
   });
 
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
