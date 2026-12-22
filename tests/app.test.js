@@ -851,13 +851,15 @@ describe('society app', () => {
     assert.equal(jobCreate.status, 303);
     const job = one(app.c.db, "SELECT id FROM work_orders WHERE title='Repair society water pump'");
 
+    const registeredVendorId = run(app.c.db, "INSERT INTO vendors(name,category,created_at) VALUES(?,?,?)", 'Demo Security Services', 'Security', new Date().toISOString()).lastId;
     const page = await chair.get(`/admin/vouchers?work_order_id=${job.id}`);
     assert.equal(page.status, 200);
     assert.match(page.text, /second-officer approval/i);
     assert.match(page.text, new RegExp(`Creating a voucher linked to work order #${job.id}`));
     const submitted = await chair.post('/admin/vouchers', {
       _csrf: csrfOf(page.text),
-      vendor_name: 'Demo Security Services',
+      vendor_id: String(registeredVendorId),
+      vendor_name: '',
       payee_type: 'OTHER',
       tds_section: '',
       gross: '1234.56',
@@ -873,6 +875,7 @@ describe('society app', () => {
     const voucher = one(app.c.db, "SELECT * FROM vouchers WHERE vendor_name = 'Demo Security Services' ORDER BY id DESC LIMIT 1");
     assert.ok(voucher);
     assert.equal(voucher.status, 'PENDING_APPROVAL');
+    assert.equal(voucher.vendor_id, registeredVendorId);
     const voucherLink = one(app.c.db, 'SELECT work_order_id FROM voucher_work_order_links WHERE voucher_id=?', voucher.id);
     assert.equal(voucherLink.work_order_id, job.id);
     const linkedJobPage = await chair.get('/admin/work-orders');
@@ -1612,7 +1615,7 @@ describe('society app', () => {
     assert.match(page.text, /Awaiting inspection/);
     assert.match(page.text, /Verified invoices/);
     assert.match(page.text, /Approved voucher history/);
-    assert.match(page.text, /name-matched/i);
+    assert.match(page.text, /legacy name-match/i);
     assert.equal((await member.get('/admin/vendor-intelligence')).status, 403);
   });
 

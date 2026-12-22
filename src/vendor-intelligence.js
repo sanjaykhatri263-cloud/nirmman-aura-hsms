@@ -28,14 +28,18 @@ export function vendorIntelligenceSnapshot(db, asOf=new Date().toISOString().sli
     (SELECT COUNT(*) FROM contract_service_visits sv JOIN service_contracts c ON c.id=sv.contract_id
       WHERE c.vendor_id=v.id AND sv.result!='COMPLETED' AND sv.service_on BETWEEN ? AND ?) noncompleted_visits_365,
     (SELECT COUNT(*) FROM assets a WHERE a.vendor_id=v.id AND a.status!='RETIRED') assigned_assets,
-    (SELECT COUNT(*) FROM vouchers x WHERE lower(trim(x.vendor_name))=lower(trim(v.name)) AND x.status='APPROVED'
-      AND x.paid_on BETWEEN ? AND ?) name_matched_vouchers_365,
-    (SELECT COALESCE(SUM(x.gross_paise),0) FROM vouchers x WHERE lower(trim(x.vendor_name))=lower(trim(v.name))
-      AND x.status='APPROVED' AND x.paid_on BETWEEN ? AND ?) name_matched_voucher_gross_paise_365
+    (SELECT COUNT(*) FROM vouchers x WHERE x.vendor_id=v.id AND x.status='APPROVED'
+      AND x.paid_on BETWEEN ? AND ?) linked_vouchers_365,
+    (SELECT COALESCE(SUM(x.gross_paise),0) FROM vouchers x WHERE x.vendor_id=v.id
+      AND x.status='APPROVED' AND x.paid_on BETWEEN ? AND ?) linked_voucher_gross_paise_365,
+    (SELECT COUNT(*) FROM vouchers x WHERE x.vendor_id IS NULL AND lower(trim(x.vendor_name))=lower(trim(v.name))
+      AND x.status='APPROVED' AND x.paid_on BETWEEN ? AND ?) legacy_name_matched_vouchers_365,
+    (SELECT COALESCE(SUM(x.gross_paise),0) FROM vouchers x WHERE x.vendor_id IS NULL AND lower(trim(x.vendor_name))=lower(trim(v.name))
+      AND x.status='APPROVED' AND x.paid_on BETWEEN ? AND ?) legacy_name_matched_voucher_gross_paise_365
     FROM vendors v ORDER BY v.active DESC,v.name COLLATE NOCASE`,
     since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,
     since,asOf,since,asOf,since,asOf,since,asOf,asOf,asOf,asOf,asOf,
-    since,asOf,since,asOf,since,asOf,since,asOf);
+    since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf);
   const summary={
     vendors:rows.length,
     activeVendors:rows.filter(x=>x.active).length,
@@ -82,7 +86,7 @@ function vendorIntelligencePage(r) {
           html`${inr(v.verified_invoice_paise_365)} verified<small class="muted">${inr(v.pending_invoice_paise_365)} pending · ${inr(v.disputed_invoice_paise_365)} disputed</small>`,
           html`${v.active_contracts} active contract(s)<small class="muted">${inr(v.active_contract_value_paise)} contract value · ${v.visits_365} visit(s), ${v.noncompleted_visits_365} not completed</small>`,
           String(v.assigned_assets),
-          html`${inr(v.name_matched_voucher_gross_paise_365)} gross approved<small class="muted">${v.name_matched_vouchers_365} exact-name matched voucher(s)</small>`]),
+          html`${inr(v.linked_voucher_gross_paise_365)} gross approved<small class="muted">${v.linked_vouchers_365} vendor-linked voucher(s)</small><small class="muted">${inr(v.legacy_name_matched_voucher_gross_paise_365)} legacy name-match · ${v.legacy_name_matched_vouchers_365} voucher(s)</small>`]),
         {empty:'No vendors are registered yet.'})}
     </section>
     <section class="panel">
@@ -97,7 +101,7 @@ function vendorIntelligencePage(r) {
     <section class="panel">
       <h2>Interpretation and data quality</h2>
       <ul>
-        <li><strong>Approved voucher history is name-matched:</strong> the legacy voucher ledger stores vendor names as text, not a vendor foreign key. Exact case-insensitive name matching can miss spelling variants or combine two distinct vendors with identical names. Treat this column as indicative until reconciled.</li>
+        <li><strong>Voucher attribution is now identity-aware:</strong> new vouchers can link directly to a registered vendor. Older vouchers are linked only when the migration finds one exact, unique vendor-name match. Remaining legacy name matches are shown separately as indicative, not verified attribution.</li>
         <li><strong>Delivery values, invoice values and vouchers are separate stages:</strong> do not sum them to estimate total vendor spend.</li>
         <li><strong>Contract value is not paid expenditure:</strong> it is the value recorded on active contracts at the review date.</li>
         <li><strong>Missing records are not proof of poor performance:</strong> review source documents, scope, dates and completeness before decisions.</li>

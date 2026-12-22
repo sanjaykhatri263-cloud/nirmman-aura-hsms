@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -816,6 +816,7 @@ export function openDatabase(path) {
  * @param {DatabaseSync} db
  */
 export function migrate(db) {
+  const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
   // Upgrade databases created before expense categorisation was introduced.
   const voucherColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
@@ -866,6 +867,24 @@ export function migrate(db) {
       SELECT id, kind, ref_id, amount_paise, reason, maker_id, checker_id, status, created_at, decided_at FROM approvals;
     DROP TABLE approvals;
     ALTER TABLE approvals_v9 RENAME TO approvals;`);
+  }
+  const voucherVendorColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
+  if (!voucherVendorColumns.includes('vendor_id')) {
+    db.exec('ALTER TABLE vouchers ADD COLUMN vendor_id INTEGER REFERENCES vendors(id)');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS vouchers_vendor_id_paid_on_idx ON vouchers(vendor_id, paid_on, status)');
+  // Backfill only exact, unique vendor-name matches once. Ambiguous and unmatched legacy rows remain unlinked for human review.
+  if (previousSchemaVersion < 29) {
+    db.exec(`UPDATE vouchers
+      SET vendor_id = (
+        SELECT v.id FROM vendors v
+        WHERE lower(trim(v.name)) = lower(trim(vouchers.vendor_name))
+      )
+      WHERE vendor_id IS NULL
+        AND 1 = (
+          SELECT COUNT(*) FROM vendors v
+          WHERE lower(trim(v.name)) = lower(trim(vouchers.vendor_name))
+        )`);
   }
   const voucherStatusColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
   if (!voucherStatusColumns.includes('status')) db.exec("ALTER TABLE vouchers ADD COLUMN status TEXT NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING_APPROVAL','APPROVED','REJECTED'))");
