@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -719,6 +719,42 @@ CREATE TABLE IF NOT EXISTS financial_close_reviews (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS financial_close_reviews_period_idx ON financial_close_reviews(period_id,created_at);
+
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id INTEGER PRIMARY KEY,
+  item_code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  minimum_stock_milli INTEGER NOT NULL DEFAULT 0 CHECK (minimum_stock_milli >= 0),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  notes TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS inventory_items_active_idx ON inventory_items(active,category,name);
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES inventory_items(id),
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('RECEIVE','ISSUE','ADJUSTMENT')),
+  quantity_delta_milli INTEGER NOT NULL CHECK (
+    (movement_type='RECEIVE' AND quantity_delta_milli > 0) OR
+    (movement_type='ISSUE' AND quantity_delta_milli < 0) OR
+    (movement_type='ADJUSTMENT' AND quantity_delta_milli <> 0)
+  ),
+  movement_reference TEXT NOT NULL,
+  evidence_reference TEXT NOT NULL,
+  vendor_id INTEGER REFERENCES vendors(id),
+  work_order_id INTEGER REFERENCES work_orders(id),
+  note TEXT NOT NULL,
+  recorded_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS inventory_movements_item_date_idx ON inventory_movements(item_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS inventory_movements_work_order_idx ON inventory_movements(work_order_id);
+CREATE UNIQUE INDEX IF NOT EXISTS inventory_movement_reference_item_idx ON inventory_movements(item_id,movement_reference);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
