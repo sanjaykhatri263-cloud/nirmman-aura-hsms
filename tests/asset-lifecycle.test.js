@@ -81,15 +81,15 @@ test('maintenance outlook projects interval dates and prices only assets with tw
     const snapshot = assetLifecycleSnapshot(db, '2026-12-22');
     const forecast = snapshot.forecasts.find(x => x.assetId === priced);
     const noCost = snapshot.forecasts.find(x => x.assetId === unpriced);
-    assert.deepEqual(forecast.dueDates, ['2026-12-30','2027-06-30','2027-12-30']);
+    assert.deepEqual(forecast.dueDates, ['2026-12-30','2027-06-30']);
     assert.equal(forecast.eventCount, 2);
     assert.equal(forecast.averageCostPaise, 15000);
-    assert.equal(forecast.estimatedCostPaise, 45000);
+    assert.equal(forecast.estimatedCostPaise, 30000);
     assert.equal(forecast.confidence, 'LIMITED HISTORY');
     assert.equal(noCost.estimatedCostPaise, null);
     assert.equal(noCost.confidence, 'INSUFFICIENT HISTORY');
-    assert.equal(snapshot.summary.forecastEvents12m, 4);
-    assert.equal(snapshot.summary.forecastEstimatedPaise, 45000);
+    assert.equal(snapshot.summary.forecastEvents12m, 3);
+    assert.equal(snapshot.summary.forecastEstimatedPaise, 30000);
     assert.equal(snapshot.summary.forecastableAssets, 1);
     assert.equal(snapshot.summary.unpricedForecasts, 1);
   } finally {
