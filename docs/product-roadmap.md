@@ -121,3 +121,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Approved-spend, budget variance, monthly spend, vendor spend and TDS quarter summaries now exclude pending and rejected vouchers. TDS threshold calculations consider approved and pending vouchers to avoid ignoring already-submitted vendor amounts.
 - Existing historical vouchers migrate as APPROVED so prior records are preserved.
 - Voucher approval is an internal control over the recorded voucher. It does not initiate a bank transfer, confirm a bank debit, or replace bank reconciliation and invoice verification.
+
+
+## Delivered bank reconciliation workbench
+
+- Added a controlled bank-statement CSV import with UTF-8 validation, a template, a 2 MB limit, exact-file SHA-256 duplicate refusal, row fingerprints and an audited batch register.
+- Added a read-only statement-to-ledger matching workbench. Credits can be linked to cleared member receipts; debits can be linked to approved vendor vouchers.
+- Matches are exact-amount, direction-aware, one-to-one and recorded transactionally with operator and timestamp. The system never auto-matches or creates accounting entries from a bank line.
+- Chairman and Treasurer can import and match; Auditor and other authorised office roles can inspect the reconciliation view without changing it.
+- Unmatched statement lines older than three days feed the Society Intelligence Radar.
+- The workbench does not reconcile opening/closing balances, create missing ledger transactions, or certify a complete bank reconciliation. Reference, date, payee and supporting evidence still require human review.
