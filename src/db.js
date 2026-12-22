@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -27,6 +27,27 @@ CREATE TABLE IF NOT EXISTS flats (
   active INTEGER NOT NULL DEFAULT 1,
   UNIQUE (wing, number)
 );
+
+CREATE TABLE IF NOT EXISTS flat_ownership (
+  id INTEGER PRIMARY KEY,
+  flat_id INTEGER NOT NULL REFERENCES flats(id),
+  owner_name TEXT NOT NULL,
+  relation TEXT NOT NULL CHECK (relation IN ('OWNER','CO_OWNER','OTHER')),
+  ownership_share_percent REAL CHECK (ownership_share_percent IS NULL OR (ownership_share_percent > 0 AND ownership_share_percent <= 100)),
+  effective_from TEXT NOT NULL,
+  effective_to TEXT,
+  evidence_reference TEXT,
+  verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED' CHECK (verification_status IN ('UNVERIFIED','VERIFIED','REJECTED')),
+  verification_note TEXT,
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  notes TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  CHECK (effective_to IS NULL OR effective_to >= effective_from)
+);
+CREATE INDEX IF NOT EXISTS flat_ownership_flat_idx ON flat_ownership (flat_id, effective_from DESC);
+CREATE INDEX IF NOT EXISTS flat_ownership_status_idx ON flat_ownership (verification_status, effective_to);
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,

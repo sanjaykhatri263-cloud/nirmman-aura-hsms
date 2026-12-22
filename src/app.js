@@ -23,6 +23,7 @@ import { governanceRoutes } from './governance.js';
 import { financialCloseRoutes } from './financial-close.js';
 import { assetLifecycleRoutes } from './asset-lifecycle.js';
 import { dataTrustRoutes } from './data-trust.js';
+import { ownershipRoutes } from './ownership.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
 import { memberRoutes } from './pages/member.js';
 import { publicRoutes } from './pages/public.js';
@@ -108,6 +109,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   financialCloseRoutes(router);
   assetLifecycleRoutes(router);
   dataTrustRoutes(router);
+  ownershipRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });
 
