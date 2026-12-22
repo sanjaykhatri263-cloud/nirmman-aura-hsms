@@ -130,11 +130,12 @@ function updateAssetStatus(r) {
 function workOrdersPage(r) {
   requireUser(r, 'admin.view');
   const { db } = r.c;
-  const rows = many(db, `SELECT w.*, a.name AS asset_name, v.name AS vendor_name FROM work_orders w
-    LEFT JOIN assets a ON a.id = w.asset_id LEFT JOIN vendors v ON v.id = w.vendor_id
+  const rows = many(db, `SELECT w.*, a.name AS asset_name, v.name AS vendor_name, u.name AS assignee_name FROM work_orders w
+    LEFT JOIN assets a ON a.id = w.asset_id LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id
     ORDER BY CASE w.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, w.due_on IS NULL, w.due_on, w.id DESC LIMIT 500`);
   const assets = many(db, "SELECT id, name FROM assets WHERE status <> 'RETIRED' ORDER BY name");
   const vendors = many(db, 'SELECT id, name FROM vendors WHERE active = 1 ORDER BY name');
+  const officers = many(db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name");
   const editable = can(r.user, 'maintenance.manage'), today = istDate();
   const open = rows.filter((w) => ['OPEN', 'IN_PROGRESS'].includes(w.status));
   const overdue = open.filter((w) => w.due_on && w.due_on < today).length;
@@ -146,8 +147,8 @@ function workOrdersPage(r) {
       ${card('Overdue', String(overdue), 'Past target date', overdue ? 'warn' : '')}
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
-    ${table([{ label: 'Issue / job' }, { label: 'Asset' }, { label: 'Vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Action' }],
-      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.asset_name || 'General', w.vendor_name || 'Unassigned',
+    ${table([{ label: 'Issue / job' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Action' }],
+      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
         badge(label(w.status), toneFor(w.status)),
@@ -160,6 +161,7 @@ function workOrdersPage(r) {
       ${field({ label: 'Description and location', name: 'description', required: true, type: 'textarea' })}
       ${field({ label: 'Related asset', name: 'asset_id', type: 'select', options: [{ value: '', label: 'General / not linked' }, ...assets.map((a) => ({ value: a.id, label: a.name }))] })}
       ${field({ label: 'Assigned vendor', name: 'vendor_id', type: 'select', options: [{ value: '', label: 'Not assigned yet' }, ...vendors.map((v) => ({ value: v.id, label: v.name }))] })}
+      ${field({ label: 'Internal owner (registered committee officer)', name: 'assignee_user_id', type: 'select', options: [{ value: '', label: 'Not assigned' }, ...officers.map((u) => ({ value: u.id, label: `${u.name} · ${u.role}` }))] })}
       ${field({ label: 'Priority', name: 'priority', type: 'select', value: 'MEDIUM', options: PRIORITIES.map((p) => ({ value: p, label: label(p) })) })}
       ${field({ label: 'Target completion date', name: 'due_on', type: 'date' })}
       ${field({ label: 'Estimated cost (₹, optional)', name: 'estimated_cost', placeholder: 'Estimate only; no payment is recorded' })}
@@ -172,6 +174,8 @@ function createWorkOrder(r) {
   const title = text(r.fields.title, 140), description = text(r.fields.description, 2000);
   if (!title || !description) throw new UserError('Enter the work title and describe the issue.');
   const assetId = optionalId(r.fields.asset_id, 'asset'), vendorId = optionalId(r.fields.vendor_id, 'vendor');
+  const assigneeUserId = optionalId(r.fields.assignee_user_id, 'assignee');
+  if (assigneeUserId && !one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeUserId)) throw new UserError('Choose an active committee officer as the internal owner.');
   if (assetId && !one(r.c.db, "SELECT id FROM assets WHERE id = ? AND status <> 'RETIRED'", assetId)) throw new UserError('Choose an active building asset.');
   if (vendorId && !one(r.c.db, 'SELECT id FROM vendors WHERE id = ? AND active = 1', vendorId)) throw new UserError('Choose an active vendor.');
   const priority = text(r.fields.priority, 20);
@@ -181,10 +185,10 @@ function createWorkOrder(r) {
   if (estimateRaw && (estimate === null || estimate <= 0)) throw new UserError('Enter a valid estimated cost in rupees, up to two decimal places.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, vendor_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      assetId, vendorId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId } });
+    const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      assetId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', 'Work order created and added to the follow-up list.');
 }
@@ -251,11 +255,12 @@ function createMeeting(r) {
 function actionsPage(r) {
   requireUser(r, 'admin.view');
   const { db } = r.c;
-  const rows = many(db, `SELECT a.*, m.title AS meeting_title FROM committee_actions a
-    LEFT JOIN committee_meetings m ON m.id = a.meeting_id
+  const rows = many(db, `SELECT a.*, m.title AS meeting_title, u.name AS assignee_name FROM committee_actions a
+    LEFT JOIN committee_meetings m ON m.id = a.meeting_id LEFT JOIN users u ON u.id = a.assignee_user_id
     ORDER BY CASE a.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END,
     a.due_on IS NULL, a.due_on, a.id DESC LIMIT 500`);
   const meetings = many(db, 'SELECT id, title, meeting_on FROM committee_meetings ORDER BY meeting_on DESC, id DESC LIMIT 200');
+  const officers = many(db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name");
   const editable = can(r.user, 'maintenance.manage'), today = istDate();
   const open = rows.filter((a) => ['OPEN', 'IN_PROGRESS'].includes(a.status));
   const overdue = open.filter((a) => a.due_on && a.due_on < today).length;
@@ -268,7 +273,7 @@ function actionsPage(r) {
       ${card('Completed', String(rows.filter((a) => a.status === 'DONE').length), 'In this register')}
     </section>
     ${table([{ label: 'Action / task' }, { label: 'Assigned to' }, { label: 'Meeting / source' }, { label: 'Due date' }, { label: 'Status' }, { label: 'Update' }],
-      rows.map((a) => [html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion note: ${a.closure_note}</small>` : ''}`, a.assigned_to, a.meeting_title || 'General committee task',
+      rows.map((a) => [html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion note: ${a.closure_note}</small>` : ''}`, html`<strong>${a.assignee_name || a.assigned_to}</strong><br><small>${a.assignee_name ? a.assigned_to : 'Text owner / role'}</small>`, a.meeting_title || 'General committee task',
         a.due_on ? fmtDate(a.due_on) : '—', badge(label(a.status), toneFor(a.status)),
         editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
           ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}${field({ label: 'Completion evidence / outcome (required to mark done)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'Record the result, date or document reference.' })}` })
@@ -277,7 +282,8 @@ function actionsPage(r) {
     ${editable ? html`<h2>Add an action</h2>${form({ action: '/admin/actions', csrf: r.csrf, submit: 'Add action', body: html`
       ${field({ label: 'Action / task title', name: 'title', required: true })}
       ${field({ label: 'What needs to be done?', name: 'details', type: 'textarea', required: true })}
-      ${field({ label: 'Assigned person / role', name: 'assigned_to', required: true, placeholder: 'e.g. Secretary, Treasurer, Lift sub-committee' })}
+      ${field({ label: 'Registered officer (recommended)', name: 'assignee_user_id', type: 'select', options: [{ value: '', label: 'Choose later / use text owner' }, ...officers.map((u) => ({ value: u.id, label: `${u.name} · ${u.role}` }))] })}
+      ${field({ label: 'Assigned person / role (external group or legacy owner)', name: 'assigned_to', placeholder: 'e.g. Lift sub-committee or external agency' })}
       ${field({ label: 'Due date', name: 'due_on', type: 'date' })}
       ${field({ label: 'Linked meeting (optional)', name: 'meeting_id', type: 'select', options: [{ value: '', label: 'General / not linked' }, ...meetings.map((m) => ({ value: m.id, label: `${fmtDate(m.meeting_on)} · ${m.title}` }))] })}
     `})}` : ''}
@@ -287,15 +293,20 @@ function actionsPage(r) {
 function createCommitteeAction(r) {
   requireUser(r, 'maintenance.manage');
   const title = text(r.fields.title, 160), details = text(r.fields.details, 2000);
-  const assignedTo = text(r.fields.assigned_to, 120), dueOn = optionalDate(r.fields.due_on, 'Due date');
+  let assignedTo = text(r.fields.assigned_to, 120);
+  const dueOn = optionalDate(r.fields.due_on, 'Due date');
+  const assigneeUserId = optionalId(r.fields.assignee_user_id, 'assignee');
   const meetingId = optionalId(r.fields.meeting_id, 'meeting');
-  if (!title || !details || !assignedTo) throw new UserError('Enter the task, its details and the person or role responsible.');
+  const officer = assigneeUserId ? one(r.c.db, "SELECT id, name FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeUserId) : null;
+  if (assigneeUserId && !officer) throw new UserError('Choose an active committee officer as the owner.');
+  if (officer) assignedTo = officer.name;
+  if (!title || !details || !assignedTo) throw new UserError('Choose a registered officer or enter the person / role responsible.');
   if (meetingId && !one(r.c.db, 'SELECT id FROM committee_meetings WHERE id = ?', meetingId)) throw new UserError('Choose a meeting in this register.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    const saved = run(r.c.db, `INSERT INTO committee_actions (meeting_id, title, details, assigned_to, due_on, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, meetingId, title, details, assignedTo, dueOn, r.user.id, now, now);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_CREATED', entity: 'committee_actions', entityId: saved.lastId, payload: { meetingId, dueOn } });
+    const saved = run(r.c.db, `INSERT INTO committee_actions (meeting_id, title, details, assigned_to, assignee_user_id, due_on, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, meetingId, title, details, assignedTo, assigneeUserId, dueOn, r.user.id, now, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_CREATED', entity: 'committee_actions', entityId: saved.lastId, payload: { meetingId, dueOn, assigneeUserId } });
   });
   flashRedirect(r, '/admin/actions', 'ok', 'Action added to the committee follow-up tracker.');
 }
