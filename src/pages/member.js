@@ -66,7 +66,7 @@ function currentRelation(r) {
 /** Notices this member may read. Owner-only notices go to owners and co-owners. Committee notices never reach members. */
 function noticesFor(r, limit) {
   if (r.user.role !== 'MEMBER') {
-    return many(r.c.db, "SELECT * FROM notices WHERE audience IN ('ALL','COMMITTEE') ORDER BY published_at DESC, id DESC LIMIT ?", limit);
+    return many(r.c.db, "SELECT * FROM notices WHERE audience = 'COMMITTEE' ORDER BY published_at DESC, id DESC LIMIT ?", limit);
   }
   const relation = currentRelation(r);
   const audiences = relation === 'OWNER' || relation === 'CO_OWNER' ? ['ALL', 'OWNERS'] : ['ALL'];
