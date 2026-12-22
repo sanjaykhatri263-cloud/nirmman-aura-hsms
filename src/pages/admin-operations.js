@@ -132,7 +132,10 @@ function workOrdersPage(r) {
   const { db } = r.c;
   const rows = many(db, `SELECT w.*, a.name AS asset_name, v.name AS vendor_name, u.name AS assignee_name,
       q.id AS source_request_id, q.flat_id AS source_request_flat_id,
-      e.id AS service_event_id, e.cost_paise AS recorded_service_cost, e.evidence_reference AS service_evidence_reference
+      e.id AS service_event_id, e.cost_paise AS recorded_service_cost, e.evidence_reference AS service_evidence_reference,
+      (SELECT COUNT(*) FROM voucher_work_order_links l JOIN vouchers v ON v.id=l.voucher_id WHERE l.work_order_id=w.id) AS linked_voucher_count,
+      (SELECT COALESCE(SUM(v.gross_paise),0) FROM voucher_work_order_links l JOIN vouchers v ON v.id=l.voucher_id WHERE l.work_order_id=w.id AND v.status='APPROVED') AS approved_voucher_total,
+      (SELECT GROUP_CONCAT(v.voucher_no || ' · ' || v.status, ', ') FROM voucher_work_order_links l JOIN vouchers v ON v.id=l.voucher_id WHERE l.work_order_id=w.id) AS linked_voucher_refs
     FROM work_orders w
     LEFT JOIN assets a ON a.id = w.asset_id LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id
     LEFT JOIN member_requests q ON q.id = w.member_request_id
@@ -156,7 +159,7 @@ function workOrdersPage(r) {
       ${card('Overdue', String(overdue), 'Past target date', overdue ? 'warn' : '')}
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
-    ${table([{ label: 'Issue / job' }, { label: 'Member request' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Asset service history' }, { label: 'Action' }],
+    ${table([{ label: 'Issue / job' }, { label: 'Member request' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Asset service history' }, { label: 'Voucher trace' }, { label: 'Action' }],
       rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
@@ -166,6 +169,9 @@ function workOrdersPage(r) {
           : w.status === 'COMPLETED' && w.asset_id
             ? html`<a class="button small" href="/admin/asset-lifecycle?work_order_id=${w.id}">Record service history</a>`
             : w.asset_id ? 'Awaiting job completion' : 'No asset linked',
+        w.linked_voucher_count > 0
+          ? html`<a href="/admin/vouchers">${w.linked_voucher_count} voucher(s)</a><br><small>Approved total: ${rs(w.approved_voucher_total || 0)}</small><br><small>${w.linked_voucher_refs}</small>`
+          : can(r.user, 'voucher.manage') && w.status !== 'CANCELLED' ? html`<a class="button small" href="/admin/vouchers?work_order_id=${w.id}">Link payment voucher</a>` : 'No voucher linked',
         editable && ['OPEN', 'IN_PROGRESS'].includes(w.status)
           ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' })}` })
           : '—']),
