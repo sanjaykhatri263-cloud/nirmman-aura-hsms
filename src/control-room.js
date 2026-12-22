@@ -20,6 +20,8 @@ function controlRoomPage(r) {
   const meetingCount = one(db,'SELECT COUNT(*) AS n FROM committee_meetings').n;
   const meetingsWithoutQuorum = one(db,'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
   const openAgendaItems = one(db,"SELECT COUNT(*) AS n FROM meeting_agenda_items WHERE status='OPEN'").n;
+  const closePeriodCount = one(db,'SELECT COUNT(*) AS n FROM financial_close_periods').n;
+  const unreviewedClosePeriods = one(db,\"SELECT COUNT(*) AS n FROM financial_close_periods WHERE status!='REVIEWED'\").n;
 
   const payments = one(db, `SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise),0) AS gross,
     COALESCE(SUM(unallocated_paise),0) AS unallocated
@@ -76,6 +78,7 @@ function controlRoomPage(r) {
     { name: 'Contract obligation delivery', count: overdueContractObligations, detail: 'Open or in-progress deliverables past their due dates.', href: '/admin/contracts', state: overdueContractObligations ? 'ACTION' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Meeting quorum configuration', count: meetingsWithoutQuorum, detail: 'Meetings without a recorded quorum threshold and source reference. No statutory threshold is inferred.', href: '/admin/governance', state: meetingsWithoutQuorum ? 'REVIEW' : (meetingCount ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Open agenda items', count: openAgendaItems, detail: 'Agenda items awaiting a recorded outcome or deferral.', href: '/admin/governance', state: openAgendaItems ? 'REVIEW' : (meetingCount ? 'CLEAR' : 'NOT_STARTED') },
+    { name: 'Annual financial close review', count: unreviewedClosePeriods, detail: 'Financial-year close periods not yet independently reviewed. Readiness snapshots require every task and automated control to pass.', href: '/admin/financial-close', state: unreviewedClosePeriods ? 'REVIEW' : (closePeriodCount ? 'CLEAR' : 'NOT_STARTED') },
   ];
 
   const statusBadge = (state) => state === 'CLEAR' ? badge('Clear on recorded data', 'good')
