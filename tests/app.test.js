@@ -666,6 +666,13 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/data-import')).status, 403);
   });
 
+  test('monthly MIS export is available to authorised committee users', async () => {
+    const res = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\\/csv/);
+    assert.match(res.raw.toString('utf8'), /Bills raised/);
+  });
+
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
     const res = await chair.get('/admin/exports/payments');
     assert.equal(res.status, 200);
