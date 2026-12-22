@@ -764,9 +764,10 @@ function resolveRequest(r) {
   }
   const activeJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
   if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
+  const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, "UPDATE member_requests SET status = 'DONE' WHERE id = ? AND status = 'OPEN'", id);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind } });
+    run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind, resolvedAt } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Request marked as resolved.');
 }

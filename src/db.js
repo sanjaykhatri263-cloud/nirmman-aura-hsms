@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 31;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -294,8 +294,19 @@ CREATE TABLE IF NOT EXISTS member_requests (
   body TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE')),
   assignee_user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS member_request_feedback (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL UNIQUE REFERENCES member_requests(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS member_request_feedback_user_idx ON member_request_feedback(user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS vouchers (
   id INTEGER PRIMARY KEY,
@@ -909,6 +920,8 @@ export function migrate(db) {
   if (!requestColumns.includes('assignee_user_id')) db.exec('ALTER TABLE member_requests ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
   if (!requestColumns.includes('progress_note')) db.exec('ALTER TABLE member_requests ADD COLUMN progress_note TEXT');
   if (!requestColumns.includes('updated_at')) db.exec('ALTER TABLE member_requests ADD COLUMN updated_at TEXT');
+  if (!requestColumns.includes('resolved_at')) db.exec('ALTER TABLE member_requests ADD COLUMN resolved_at TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS member_request_feedback_user_idx ON member_request_feedback(user_id, created_at)');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
   if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');

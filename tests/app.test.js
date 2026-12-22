@@ -412,8 +412,35 @@ describe('society app', () => {
     assert.equal(closed.location, '/admin/requests');
     assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'DONE');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)));
+    assert.ok(one(app.c.db, 'SELECT resolved_at FROM member_requests WHERE id = ?', request.id).resolved_at, 'resolution time is recorded');
+    const feedbackPage = await member.get('/me/requests');
+    assert.match(feedbackPage.text, /How was the resolution/);
+    const otherMemberPage = await b101.get('/me/requests');
+    const otherMemberFeedback = await b101.post(`/me/requests/${request.id}/feedback`, {
+      _csrf: csrfOf(otherMemberPage.text), rating: '5', comment: 'Not my request.',
+    });
+    assert.equal(otherMemberFeedback.status, 404, 'another member cannot rate this request');
+    const feedbackSave = await member.post(`/me/requests/${request.id}/feedback`, {
+      _csrf: csrfOf(feedbackPage.text), rating: '2', comment: 'The correction still needs a clear explanation.',
+    });
+    assert.equal(feedbackSave.status, 303);
+    const savedFeedback = one(app.c.db, 'SELECT rating,comment FROM member_request_feedback WHERE request_id = ?', request.id);
+    assert.equal(savedFeedback.rating, 2);
+    assert.equal(savedFeedback.comment, 'The correction still needs a clear explanation.');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_FEEDBACK_SUBMITTED' AND entity_id = (SELECT id FROM member_request_feedback WHERE request_id = ?)", request.id));
+    const feedbackSummary = await chair.get('/admin/service-experience');
+    assert.match(feedbackSummary.text, /Member feedback follow-up/);
+    assert.match(feedbackSummary.text, /2\/5/);
+    const submittedPage = await member.get('/me/requests');
+    assert.match(submittedPage.text, /Feedback submitted/);
+    assert.match(submittedPage.text, /The correction still needs a clear explanation/);
+    const duplicateFeedback = await member.post(`/me/requests/${request.id}/feedback`, {
+      _csrf: csrfOf(submittedPage.text), rating: '4', comment: 'Second response should not replace the first.',
+    });
+    assert.equal(duplicateFeedback.status, 303, 'duplicate feedback is handled with a clear form message');
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM member_request_feedback WHERE request_id = ?', request.id).n, 1);
     const progressRequest = one(app.c.db, "SELECT id FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
-    run(app.c.db, "UPDATE member_requests SET status = 'OPEN' WHERE id = ?", progressRequest.id);
+    run(app.c.db, "UPDATE member_requests SET status = 'OPEN', resolved_at = NULL WHERE id = ?", progressRequest.id);
     const progressPage = await chair.get('/admin/requests');
     const progressSave = await chair.post(`/admin/requests/${progressRequest.id}/update`, {
       _csrf: csrfOf(progressPage.text),
