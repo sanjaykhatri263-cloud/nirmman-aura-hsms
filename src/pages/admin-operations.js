@@ -345,7 +345,10 @@ function tasksCommandPage(r) {
       o.owner_user_id AS assignee_user_id, o.due_on, o.status, 'Contract obligation' AS kind
     FROM contract_obligations o LEFT JOIN users u ON u.id = o.owner_user_id
     WHERE o.status IN ('OPEN','IN_PROGRESS') ORDER BY o.due_on IS NULL, o.due_on LIMIT 300`);
-  const all = [...actions, ...jobs, ...obligations].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const requests = many(r.c.db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Needs triage') AS owner,
+      q.assignee_user_id, NULL AS due_on, q.status, 'Member request' AS kind
+    FROM member_requests q LEFT JOIN users u ON u.id = q.assignee_user_id WHERE q.status = 'OPEN'`);
+  const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   const dueSoon = all.filter((x) => x.due_on && x.due_on >= today && x.due_on <= soonOn);
   render(r, { title: 'Task command centre', body: html`
@@ -376,11 +379,13 @@ function myWorkPage(r) {
     FROM contract_obligations o JOIN service_contracts c ON c.id = o.contract_id
     LEFT JOIN vendors v ON v.id = c.vendor_id
     WHERE o.owner_user_id = ? AND o.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
-  const all = [...actions, ...jobs, ...obligations].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const requests = many(r.c.db, `SELECT id, body AS title, 'Member service desk' AS vendor, NULL AS due_on, status, 'Member request' AS kind
+    FROM member_requests WHERE assignee_user_id = ? AND status = 'OPEN'`, r.user.id);
+  const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   render(r, { title: 'My work queue', body: html`
     <h1>My assigned work</h1>
-    <p class="muted">Your personal queue of committee actions, maintenance jobs and contract obligations. Update the relevant register when work starts or is completed.</p>
+    <p class="muted">Your personal queue of member requests, committee actions, maintenance jobs and contract obligations. Update the relevant register when work starts or is completed.</p>
     <section class="grid-cards task-kpis">
       ${card('Assigned to me', String(all.length), 'Open and in progress')}
       ${card('Overdue', String(overdue.length), 'Needs immediate attention', overdue.length ? 'bad' : 'good')}
