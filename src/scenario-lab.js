@@ -28,12 +28,13 @@ function scenarioLabPage(r) {
   requireUser(r, 'admin.view');
   const s = maintenanceScenarioSnapshot(r.c.db);
   const defaultCharge = 3500;
-  const defaultFlats = Math.max(1, s.activeFlats);
+  const defaultFlats = s.activeFlats;
   const realization = 95;
   const cost = s.approvedSpendPaise / 100;
   const receipts = defaultCharge * defaultFlats * 12 * realization / 100;
   const balance = receipts - cost;
-  const breakEven = cost / (defaultFlats * 12 * realization / 100);
+  const breakEven = defaultFlats > 0 ? cost / (defaultFlats * 12 * realization / 100) : null;
+  const perFlat = defaultFlats > 0 ? cost / (defaultFlats * 12) : null;
   const maximum = Math.max(receipts, cost, 1);
 
   render(r, {
@@ -111,8 +112,8 @@ function scenarioLabPage(r) {
             </article>
           </div>
           <div class="scenario-break-even">
-            <div><span class="muted">Break-even monthly charge per contributing flat</span><strong data-scenario-output="breakEven">${inr(Math.round(breakEven * 100))}</strong></div>
-            <div><span class="muted">Projected monthly cost per contributing flat</span><strong data-scenario-output="perFlat">${inr(Math.round((cost / defaultFlats / 12) * 100))}</strong></div>
+            <div><span class="muted">Break-even monthly charge per contributing flat</span><strong data-scenario-output="breakEven">${breakEven === null ? '—' : inr(Math.round(breakEven * 100))}</strong></div>
+            <div><span class="muted">Projected monthly cost per contributing flat</span><strong data-scenario-output="perFlat">${perFlat === null ? '—' : inr(Math.round(perFlat * 100))}</strong></div>
           </div>
         </div>
       </section>
