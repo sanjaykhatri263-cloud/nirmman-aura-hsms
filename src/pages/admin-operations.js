@@ -130,9 +130,16 @@ function updateAssetStatus(r) {
 function workOrdersPage(r) {
   requireUser(r, 'admin.view');
   const { db } = r.c;
-  const rows = many(db, `SELECT w.*, a.name AS asset_name, v.name AS vendor_name, u.name AS assignee_name FROM work_orders w
+  const rows = many(db, `SELECT w.*, a.name AS asset_name, v.name AS vendor_name, u.name AS assignee_name,
+      q.id AS source_request_id, q.flat_id AS source_request_flat_id
+    FROM work_orders w
     LEFT JOIN assets a ON a.id = w.asset_id LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id
+    LEFT JOIN member_requests q ON q.id = w.member_request_id
     ORDER BY CASE w.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, w.due_on IS NULL, w.due_on, w.id DESC LIMIT 500`);
+  const requestedIdRaw = r.url.searchParams.get('request_id') ?? '';
+  const requestedId = requestedIdRaw ? optionalId(requestedIdRaw, 'member request') : null;
+  const linkedRequest = requestedId ? one(db, 'SELECT id, kind, body, status FROM member_requests WHERE id = ?', requestedId) : null;
+  if (requestedId && (!linkedRequest || linkedRequest.kind !== 'MAINTENANCE')) throw new HttpError(404, 'Maintenance request not found.');
   const assets = many(db, "SELECT id, name FROM assets WHERE status <> 'RETIRED' ORDER BY name");
   const vendors = many(db, 'SELECT id, name FROM vendors WHERE active = 1 ORDER BY name');
   const officers = many(db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name");
@@ -147,8 +154,8 @@ function workOrdersPage(r) {
       ${card('Overdue', String(overdue), 'Past target date', overdue ? 'warn' : '')}
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
-    ${table([{ label: 'Issue / job' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Action' }],
-      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
+    ${table([{ label: 'Issue / job' }, { label: 'Member request' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Action' }],
+      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
         badge(label(w.status), toneFor(w.status)),
@@ -156,9 +163,12 @@ function workOrdersPage(r) {
           ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' })}` })
           : '—']),
       { empty: 'No work orders yet. Record the first repair or maintenance task below.' })}
-    ${editable ? html`<h2>Log a repair / work order</h2>${form({ action: '/admin/work-orders', csrf: r.csrf, submit: 'Create work order', body: html`
-      ${field({ label: 'Issue / job title', name: 'title', required: true, placeholder: 'e.g. A Wing overhead pump vibration' })}
-      ${field({ label: 'Description and location', name: 'description', required: true, type: 'textarea' })}
+    ${editable ? html`<h2>${linkedRequest ? `Create work order for member request #${linkedRequest.id}` : 'Log a repair / work order'}</h2>
+      ${linkedRequest ? html`<p class="notice">Member request: ${linkedRequest.body}<br><span class="muted">The work order will remain linked to this request. Internal notes and financial estimates are not shown to the member.</span></p>` : ''}
+      ${linkedRequest && linkedRequest.status !== 'OPEN' ? html`<p class="muted">This request is already closed. A new linked work order cannot be created.</p>` : form({ action: '/admin/work-orders', csrf: r.csrf, submit: 'Create work order', body: html`
+      ${requestedId ? html`<input type="hidden" name="member_request_id" value="${requestedId}">` : ''}
+      ${field({ label: 'Issue / job title', name: 'title', required: true, value: linkedRequest ? `Request #${linkedRequest.id} · Maintenance follow-up` : '', placeholder: 'e.g. A Wing overhead pump vibration' })}
+      ${field({ label: 'Description and location', name: 'description', required: true, type: 'textarea', value: linkedRequest?.body ?? '' })}
       ${field({ label: 'Related asset', name: 'asset_id', type: 'select', options: [{ value: '', label: 'General / not linked' }, ...assets.map((a) => ({ value: a.id, label: a.name }))] })}
       ${field({ label: 'Assigned vendor', name: 'vendor_id', type: 'select', options: [{ value: '', label: 'Not assigned yet' }, ...vendors.map((v) => ({ value: v.id, label: v.name }))] })}
       ${field({ label: 'Internal owner (registered committee officer)', name: 'assignee_user_id', type: 'select', options: [{ value: '', label: 'Not assigned' }, ...officers.map((u) => ({ value: u.id, label: `${u.name} · ${u.role}` }))] })}
@@ -175,6 +185,13 @@ function createWorkOrder(r) {
   if (!title || !description) throw new UserError('Enter the work title and describe the issue.');
   const assetId = optionalId(r.fields.asset_id, 'asset'), vendorId = optionalId(r.fields.vendor_id, 'vendor');
   const assigneeUserId = optionalId(r.fields.assignee_user_id, 'assignee');
+  const memberRequestId = optionalId(r.fields.member_request_id, 'member request');
+  if (memberRequestId) {
+    const request = one(r.c.db, 'SELECT id, kind, status FROM member_requests WHERE id = ?', memberRequestId);
+    if (!request || request.kind !== 'MAINTENANCE' || request.status !== 'OPEN') throw new UserError('Choose an open maintenance request from the service desk.');
+    const activeLinked = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", memberRequestId).n;
+    if (activeLinked > 0) throw new UserError('This request already has an active work order. Update that job instead of creating a duplicate.');
+  }
   if (assigneeUserId && !one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeUserId)) throw new UserError('Choose an active committee officer as the internal owner.');
   if (assetId && !one(r.c.db, "SELECT id FROM assets WHERE id = ? AND status <> 'RETIRED'", assetId)) throw new UserError('Choose an active building asset.');
   if (vendorId && !one(r.c.db, 'SELECT id FROM vendors WHERE id = ? AND active = 1', vendorId)) throw new UserError('Choose an active vendor.');
@@ -185,10 +202,10 @@ function createWorkOrder(r) {
   if (estimateRaw && (estimate === null || estimate <= 0)) throw new UserError('Enter a valid estimated cost in rupees, up to two decimal places.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      assetId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId } });
+    const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, member_request_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId, memberRequestId } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', 'Work order created and added to the follow-up list.');
 }

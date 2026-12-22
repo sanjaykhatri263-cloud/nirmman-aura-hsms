@@ -431,6 +431,62 @@ describe('society app', () => {
     const closeAgain = await chair.post(`/admin/requests/${progressRequest.id}/done`, { _csrf: csrfOf(progressPage.text) });
     assert.equal(closeAgain.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
+
+    // A maintenance request can deliberately spawn one linked work order.
+    const maintenanceSubmit = await member.post('/me/requests', {
+      _csrf: csrfOf(memberStatus.text),
+      kind: 'MAINTENANCE',
+      body: 'The A Wing water pump is making an unusual noise.',
+    });
+    assert.equal(maintenanceSubmit.status, 303);
+    const maintenanceRequest = one(app.c.db, "SELECT id FROM member_requests WHERE body = ?", 'The A Wing water pump is making an unusual noise.');
+    assert.ok(maintenanceRequest);
+    const linkedForm = await chair.get(`/admin/work-orders?request_id=${maintenanceRequest.id}`);
+    assert.equal(linkedForm.status, 200);
+    assert.match(linkedForm.text, new RegExp(`Create work order for member request #${maintenanceRequest.id}`));
+    const linkedCreate = await chair.post('/admin/work-orders', {
+      _csrf: csrfOf(linkedForm.text),
+      member_request_id: String(maintenanceRequest.id),
+      title: `Request #${maintenanceRequest.id} · Water pump inspection`,
+      description: 'Inspect the A Wing water pump and identify the source of unusual noise.',
+      asset_id: '',
+      vendor_id: '',
+      assignee_user_id: String(chairId),
+      priority: 'HIGH',
+      due_on: '',
+      estimated_cost: '',
+    });
+    assert.equal(linkedCreate.status, 303);
+    const linkedJob = one(app.c.db, 'SELECT id, status, member_request_id FROM work_orders WHERE member_request_id = ?', maintenanceRequest.id);
+    assert.ok(linkedJob);
+    assert.equal(linkedJob.status, 'OPEN');
+    const requestDesk = await chair.get('/admin/requests');
+    assert.match(requestDesk.text, /Create linked work order|1 job\(s\)/);
+    assert.match(requestDesk.text, new RegExp(`${linkedJob.id}:OPEN`));
+    const memberLinked = await member.get('/me/requests');
+    assert.match(memberLinked.text, /1 linked · OPEN/);
+
+    const blockedResolve = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(requestDesk.text) });
+    assert.equal(blockedResolve.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', maintenanceRequest.id).status, 'OPEN');
+    assert.match((await chair.get('/admin/requests')).text, /Complete or cancel the linked maintenance work order/);
+
+    const linkedWorkPage = await chair.get('/admin/work-orders');
+    const startedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, { _csrf: csrfOf(linkedWorkPage.text), status: 'IN_PROGRESS' });
+    assert.equal(startedLinked.status, 303);
+    const inProgressLinked = await chair.get('/admin/work-orders');
+    const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, {
+      _csrf: csrfOf(inProgressLinked.text),
+      status: 'COMPLETED',
+      closure_note: 'Technician inspected the pump, tightened the mounting and confirmed normal operation.',
+    });
+    assert.equal(completedLinked.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', linkedJob.id).status, 'COMPLETED');
+    const resolvedAfterJob = await chair.get('/admin/requests');
+    const requestResolved = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(resolvedAfterJob.text) });
+    assert.equal(requestResolved.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', maintenanceRequest.id).status, 'DONE');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_CREATED' AND entity_id = ?", String(linkedJob.id)));
   });
 
   test('the committee manages vendors, building assets and repair work orders end to end', async () => {
