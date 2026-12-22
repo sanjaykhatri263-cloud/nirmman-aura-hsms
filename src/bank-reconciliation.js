@@ -173,6 +173,7 @@ async function importStatement(r) {
   const source = file.data.toString('utf8').replace(/^\uFEFF/,'');
   if (source.includes('\u0000')) throw new UserError('The file does not look like UTF-8 CSV.');
   const parsed = parseCsv(source);
+  if (parsed.length > 10001) throw new UserError('The statement contains more than 10,000 rows. Split it into smaller date ranges.');
   if (parsed.length < 2) throw new UserError('The CSV needs a header and at least one transaction row.');
   const headers = parsed[0].map((x) => x.trim().toLowerCase());
   if (new Set(headers).size !== headers.length) throw new UserError('The CSV has duplicate column headings.');
@@ -201,7 +202,7 @@ async function importStatement(r) {
   }
   if(issues.length) throw new UserError('Import stopped; no lines were changed. '+issues.slice(0,8).join(' ')+(issues.length>8?' Correct the remaining rows too.':''));
   if(!rows.length) throw new UserError('No valid transaction rows were found.');
-  const fingerprint=sha256(file.data);
+  const fingerprint=sha256(Buffer.concat([Buffer.from(account + '|', 'utf8'), file.data]));
   const duplicateBatch=one(r.c.db,'SELECT id FROM bank_statement_batches WHERE sha256 = ?',fingerprint);
   if(duplicateBatch) throw new UserError('This exact statement file has already been imported. Check the existing batch before trying again.');
   let inserted=0, duplicates=0;
