@@ -29,6 +29,7 @@ import { assetCostReliabilityRoutes } from './asset-cost-reliability.js';
 import { vendorIntelligenceRoutes } from './vendor-intelligence.js';
 import { financeAssuranceRoutes } from './finance-assurance.js';
 import { societyBrainRoutes } from './society-brain.js';
+import { scenarioLabRoutes } from './scenario-lab.js';
 import { serviceExperienceRoutes } from './service-experience.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
@@ -127,6 +128,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   vendorIntelligenceRoutes(router);
   financeAssuranceRoutes(router);
   societyBrainRoutes(router);
+  scenarioLabRoutes(router);
   serviceExperienceRoutes(router);
   dataTrustRoutes(router);
   ownershipRoutes(router);
