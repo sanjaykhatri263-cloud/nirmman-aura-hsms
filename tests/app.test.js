@@ -433,6 +433,7 @@ describe('society app', () => {
     assert.match(feedbackSummary.text, /2\/5/);
     const submittedPage = await member.get('/me/requests');
     assert.match(submittedPage.text, /Feedback submitted/);
+    assert.match(submittedPage.text, /The correction still needs a clear explanation/);
     const duplicateFeedback = await member.post(`/me/requests/${request.id}/feedback`, {
       _csrf: csrfOf(submittedPage.text), rating: '4', comment: 'Second response should not replace the first.',
     });
