@@ -289,8 +289,8 @@ async function addSampleActivity(app, base) {
   });
   const vendorId = one(db, "SELECT id FROM vendors WHERE name = 'Demo Lift & Pump Services'").id;
   await submit(chair, '/admin/assets', '/admin/assets', {
-    name: 'Passenger Lift – A Wing',
-    category: 'Lift',
+    name: 'A Wing Water Pump',
+    category: 'Pump',
     location: 'A Wing',
     installed_on: shiftDate(today, -500),
     warranty_until: shiftDate(today, 180),
@@ -299,7 +299,7 @@ async function addSampleActivity(app, base) {
     vendor_id: String(vendorId),
     notes: 'Sample asset; service date is generated relative to demo build date.',
   });
-  const assetId = one(db, "SELECT id FROM assets WHERE name = 'Passenger Lift – A Wing'").id;
+  const assetId = one(db, "SELECT id FROM assets WHERE name = 'A Wing Water Pump'").id;
   const chairId = one(db, "SELECT id FROM users WHERE email = ?", CHAIRMAN.contact).id;
   await submit(chair, '/admin/requests', `/admin/requests/${maintenanceRequestId}/assign`, {
     assignee_user_id: String(chairId),
