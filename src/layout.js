@@ -16,6 +16,7 @@ const ADMIN_NAV = [
   ['/admin/intelligence', 'Intelligence radar', 'सोसायटी इंटेलिजन्स', 'admin.view'],
   ['/admin/society-brain', 'Society Intelligence Brain', 'सोसायटी इंटेलिजन्स ब्रेन', 'admin.view'],
   ['/admin/service-experience', 'Member Service Experience 360°', 'सभासद सेवा अनुभव 360°', 'admin.view'],
+  ['/admin/scenario-lab', 'Maintenance Sustainability Lab', 'देखभाल खर्च शाश्वतता प्रयोगशाळा', 'admin.view'],
   ['/admin/data-trust', 'Society Data Trust', 'सोसायटी डेटा विश्वास', 'admin.view'],
   ['/admin/ownership', 'Flat ownership register', 'सदनिका मालकी नोंदवही', 'admin.view'],
   ['/admin/control-room', 'Executive control room', 'कार्यकारी नियंत्रण कक्ष', 'admin.view'],
@@ -59,7 +60,7 @@ const ADMIN_NAV = [
   ['/admin/assurance', 'Audit assurance', 'ऑडिट निरीक्षणे', 'audit.view'],
   ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
 ];
-const ADVANCED_NAV = new Set(["/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/assurance", "/admin/audit"]);
+const ADVANCED_NAV = new Set(["/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/assurance", "/admin/audit"]);
 export function homeFor(user) { return user && user.role !== 'MEMBER' ? '/admin' : '/me'; }
 function isActive(path, href) {
   if (path === href) return true;
