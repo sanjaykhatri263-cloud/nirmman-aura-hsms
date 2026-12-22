@@ -711,7 +711,7 @@ function assignRequest(r) {
   const rawAssignee = String(r.fields.assignee_user_id ?? '').trim();
   let assigneeId = null;
   if (rawAssignee) {
-    if (!/^\\d+$/.test(rawAssignee) || !Number.isSafeInteger(Number(rawAssignee)) || Number(rawAssignee) <= 0) throw new UserError('Choose a valid committee officer.');
+    if (!/^\d+$/.test(rawAssignee) || !Number.isSafeInteger(Number(rawAssignee)) || Number(rawAssignee) <= 0) throw new UserError('Choose a valid committee officer.');
     assigneeId = Number(rawAssignee);
     if (!one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeId)) throw new UserError('Choose an active committee officer.');
   }
