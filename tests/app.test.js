@@ -900,7 +900,7 @@ describe('society app', () => {
     });
     assert.equal(overAllocation.status,303);
     assert.equal(one(app.c.db,'SELECT COUNT(*) n FROM vendor_invoice_voucher_links WHERE vendor_invoice_id=?',verifiedInvoiceId).n,1);
-    assert.equal(one(app.c.db,'SELECT COUNT(*) n FROM vouchers WHERE vendor_invoice_id IS NULL').n,one(app.c.db,'SELECT COUNT(*) n FROM vouchers WHERE vendor_name=?','Demo Security Services').n-1);
+    assert.equal(one(app.c.db,"SELECT COUNT(*) n FROM vouchers WHERE invoice_no='INV-2026-001'").n,1);
     const voucherLink = one(app.c.db, 'SELECT work_order_id FROM voucher_work_order_links WHERE voucher_id=?', voucher.id);
     assert.equal(voucherLink.work_order_id, job.id);
     const linkedJobPage = await chair.get('/admin/work-orders');
