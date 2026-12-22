@@ -197,3 +197,15 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Governance setup, agenda outcomes, attendance and resolutions are written to the hash-chained audit log. Permissions restrict governance mutations to Chairman and Secretary.
 - Schema version 15 adds agenda, attendance and resolution records, meeting quorum/reference fields and a resolution link on committee actions.
 - This is a workflow and evidence register, not a statutory minute book or legal opinion. Notice, quorum, voting entitlement, proxies, signatures, procedure and resolution wording must be checked against the applicable Act, Rules, registered bye-laws and authorised professional advice.
+
+
+## Annual financial close & audit pack — phase 1
+
+- Added financial-year close periods with a 12-point evidence checklist covering bank statements/matching, receipts, bills, vouchers, deposits, assets/commitments, compliance, governance, audit evidence, member balances and management sign-off.
+- Added accountable officer assignment, due dates, status, completion notes and evidence references. Completion requires an evidence reference; not-applicable requires a reason.
+- Added automated, transparent controls for audit-chain integrity, receipt and bill allocation equations, unmatched bank statement lines, pending voucher approvals, compliance items, open audit observations and budget-category coverage.
+- Distinguishes PASS, EXCEPTION and NOT STARTED. Missing source data cannot be treated as a clean control.
+- A readiness snapshot is blocked until all manual tasks are completed/not applicable and every automated control passes. The snapshot captures period metrics, control results, checklist evidence and audit-chain head; its JSON is SHA-256 fingerprinted.
+- Independent Chairman/Auditor review is required and the period maker cannot review their own snapshot. Review decision and snapshot hash are retained. A Chairman can reopen a reviewed period only with a recorded reason.
+- This is a readiness and evidence-pack workflow, not a ledger lock, accounting close entry, statutory audit, tax return or certification. It does not establish source completeness, opening/closing bank balance reconciliation or tax correctness; professional review remains necessary.
+- Schema version 16 adds close periods, tasks and review history.

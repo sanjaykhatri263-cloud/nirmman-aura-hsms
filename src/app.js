@@ -20,6 +20,7 @@ import { migrationRoutes } from './migration.js';
 import { contractRoutes } from './contracts.js';
 import { poFulfilmentRoutes } from './po-fulfilment.js';
 import { governanceRoutes } from './governance.js';
+import { financialCloseRoutes } from './financial-close.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
 import { memberRoutes } from './pages/member.js';
 import { publicRoutes } from './pages/public.js';
@@ -102,6 +103,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   contractRoutes(router);
   poFulfilmentRoutes(router);
   governanceRoutes(router);
+  financialCloseRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });
 

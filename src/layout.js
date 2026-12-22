@@ -27,6 +27,7 @@ const ADMIN_NAV = [
   ['/admin/contracts', 'Contract intelligence', 'करार व्यवस्थापन', 'admin.view'],
   ['/admin/po-fulfilment', 'Delivery & invoice assurance', 'डिलिव्हरी व बिल तपासणी', 'admin.view'],
   ['/admin/governance', 'AGM & governance', 'सभा व ठराव व्यवस्थापन', 'admin.view'],
+  ['/admin/financial-close', 'Annual close & audit pack', 'वार्षिक आर्थिक क्लोजिंग', 'admin.view'],
   ['/admin/meetings', 'Meetings', 'बैठक नोंदी', 'admin.view'],
   ['/admin/actions', 'Action tracker', 'कार्यवाही ट्रॅकर', 'admin.view'],
   ['/admin/documents', 'Documents', 'कागदपत्रे', 'document.review'],

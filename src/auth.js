@@ -47,6 +47,9 @@ export const POLICY = {
   'procurement.delivery.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
   'procurement.delivery.verify': ['CHAIRMAN', 'TREASURER'],
   'governance.manage': ['CHAIRMAN', 'SECRETARY'],
+  'financial.close.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
+  'financial.close.review': ['CHAIRMAN', 'AUDITOR'],
+  'financial.close.reopen': ['CHAIRMAN'],
 };
 
 export function can(user, action) {
