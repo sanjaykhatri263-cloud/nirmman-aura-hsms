@@ -77,6 +77,7 @@ export function receiptControlSnapshot(db) {
 
 function page(r) {
   requireUser(r,'admin.view');
+  const sum=(rows,key)=>rows.reduce((n,x)=>n+(Number(x[key])||0),0);
   const s=receiptControlSnapshot(r.c.db);
   const exceptionCount=s.receiptMismatches.length+s.billMismatches.length+s.crossFlat.length+s.bankMatchedReversed.length;
   render(r,{title:'Receipt allocation control',body:html`
