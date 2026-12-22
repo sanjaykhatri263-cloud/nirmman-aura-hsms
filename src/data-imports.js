@@ -153,3 +153,11 @@ function importVendors(r) {
 function awaitHash(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
+
+export function adminDataImportRoutes(router) {
+  router
+    .get('/admin/data-import', importPage)
+    .get('/admin/data-import/template', template)
+    .get('/admin/data-import/vendors.csv', vendorsCsv)
+    .post('/admin/data-import/vendors', importVendors, { back: '/admin/data-import' });
+}
