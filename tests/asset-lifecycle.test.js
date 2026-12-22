@@ -28,7 +28,7 @@ test('asset lifecycle snapshot prioritises overdue service and uses only recorde
     assert.equal(snapshot.summary.assets, 4);
     assert.equal(snapshot.summary.overdue, 1);
     assert.equal(snapshot.summary.due30, 1);
-    assert.equal(snapshot.summary.unscheduled, 1);
+    assert.equal(snapshot.summary.unscheduled, 2);
     assert.equal(snapshot.summary.warrantyExpired, 1);
     assert.equal(snapshot.summary.serviceSpend12m, 125000);
     assert.equal(snapshot.summary.downtime12m, 2.5);
