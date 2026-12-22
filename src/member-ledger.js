@@ -164,7 +164,7 @@ function collectionsAgeingPage(r) {
   const db = r.c.db;
   const today = istDate();
   const rows = many(db, `
-    SELECT b.id,b.bill_no,b.period,b.issued_on,b.due_on,b.total_paise,b.paid_paise,
+    SELECT b.id,b.bill_no,b.period,b.issued_on,b.due_on,b.total_paise,b.paid_paise,f.id AS flat_id,
            (b.total_paise-b.paid_paise) AS outstanding_paise,
            f.wing,f.number,
            COALESCE((SELECT group_concat(u.name, ', ') FROM users u
@@ -220,7 +220,7 @@ function collectionsAgeingPage(r) {
           rows.map(x=>[
             x.wing+'-'+x.number,x.member_names,x.bill_no+' / '+x.period,fmtDate(x.due_on),
             x.days_overdue>0?x.days_overdue+' days overdue':'Not yet due',inr(x.outstanding_paise),
-            html`<a href="/admin/member-ledger/statements/${x.wing}/${x.number}">Open statement</a>`
+            html`<a href="/admin/member-ledger/flat/${x.flat_id}">Open statement</a>`
           ]),
           {empty:'No unpaid bill balances found in the recorded bill register.'})}
       </section>
