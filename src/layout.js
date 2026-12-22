@@ -1,54 +1,42 @@
 import { can } from './auth.js';
 import { flashBox, html, raw } from './html.js';
 
-/** Page frame: header, navigation filtered by role, flash message, and footer. */
-
+/** Shared, role-aware AURA shell. Navigation labels carry a lightweight Marathi translation. */
 const MEMBER_NAV = [
-  ['/me', 'Home'],
-  ['/me/statement', 'Statement'],
-  ['/me/documents', 'Documents'],
-  ['/me/notices', 'Notices'],
-  ['/me/requests', 'Requests'],
+  ['/me', 'Home', 'मुख्यपृष्ठ'],
+  ['/me/statement', 'Statement', 'खाते विवरण'],
+  ['/me/documents', 'Documents', 'कागदपत्रे'],
+  ['/me/notices', 'Notices', 'सूचना'],
+  ['/me/requests', 'Requests', 'विनंत्या'],
 ];
-
 const ADMIN_NAV = [
-  ['/admin', 'Overview', 'admin.view'],
-  ['/admin/flats', 'Flats', 'admin.view'],
-  ['/admin/users', 'Users', 'user.manage'],
-  ['/admin/billing', 'Billing', 'admin.view'],
-  ['/admin/payments', 'Payments', 'admin.view'],
-  ['/admin/deposits', 'Deposits', 'admin.view'],
-  ['/admin/approvals', 'Approvals', 'admin.view'],
-  ['/admin/documents', 'Documents', 'document.review'],
-  ['/admin/compliance', 'Compliance', 'admin.view'],
-  ['/admin/notices', 'Notices', 'admin.view'],
-  ['/admin/vouchers', 'Vouchers', 'voucher.manage'],
-  ['/admin/exports', 'Exports', 'export.view'],
-  ['/admin/backup', 'Backup', 'backup.run'],
-  ['/admin/audit', 'Audit log', 'audit.view'],
+  ['/admin', 'Overview', 'आढावा', 'admin.view'],
+  ['/admin/flats', 'Flats', 'सदनिका', 'admin.view'],
+  ['/admin/users', 'Users', 'सभासद', 'user.manage'],
+  ['/admin/billing', 'Billing', 'बिलिंग', 'admin.view'],
+  ['/admin/payments', 'Payments', 'पेमेंट्स', 'admin.view'],
+  ['/admin/deposits', 'Deposits', 'ठेवी', 'admin.view'],
+  ['/admin/approvals', 'Approvals', 'मंजुरी', 'admin.view'],
+  ['/admin/documents', 'Documents', 'कागदपत्रे', 'document.review'],
+  ['/admin/compliance', 'Compliance', 'अनुपालन', 'admin.view'],
+  ['/admin/notices', 'Notices', 'सूचना', 'admin.view'],
+  ['/admin/vouchers', 'Vouchers', 'व्हाउचर्स', 'voucher.manage'],
+  ['/admin/exports', 'Exports', 'अहवाल', 'export.view'],
+  ['/admin/backup', 'Backup', 'बॅकअप', 'backup.run'],
+  ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
 ];
-
-/** Where a signed-in user lands. */
-export function homeFor(user) {
-  return user && user.role !== 'MEMBER' ? '/admin' : '/me';
-}
-
+export function homeFor(user) { return user && user.role !== 'MEMBER' ? '/admin' : '/me'; }
 function isActive(path, href) {
   if (path === href) return true;
   return href !== '/me' && href !== '/admin' && path.startsWith(`${href}/`);
 }
-
 function navFor(user, path, csrf) {
-  const items = user.role === 'MEMBER' ? MEMBER_NAV : ADMIN_NAV.filter(([, , action]) => can(user, action)).map(([href, label]) => [href, label]);
-  return html`<nav class="nav" aria-label="Main">
-    ${items.map(([href, label]) => html`<a href="${href}"${raw(isActive(path, href) ? ' aria-current="page"' : '')}>${label}</a>`)}
-    <form class="signout" method="post" action="/logout"><input type="hidden" name="_csrf" value="${csrf}"><button type="submit" class="link">Sign out</button></form>
+  const items = user.role === 'MEMBER' ? MEMBER_NAV : ADMIN_NAV.filter(([, , , action]) => can(user, action));
+  return html`<nav class="nav" aria-label="Main navigation">
+    ${items.map(([href, en, mr]) => html`<a href="${href}" data-en="${en}" data-mr="${mr}"${raw(isActive(path, href) ? ' aria-current="page"' : '')}>${en}</a>`)}
+    <form class="signout" method="post" action="/logout"><input type="hidden" name="_csrf" value="${csrf}"><button type="submit" class="link" data-en="Sign out" data-mr="बाहेर पडा">Sign out</button></form>
   </nav>`;
 }
-
-/**
- * @param {{ title: string, society: { name: string }, user: object|null, csrf: string, path: string, flash: object|null, body: unknown }} args
- */
 export function layout({ title, society, user, csrf, path, flash, body }) {
   const home = user ? homeFor(user) : '/login';
   return html`<!doctype html>
@@ -57,7 +45,8 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#07111f">
 <title>${title} · ${society.name}</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
@@ -65,15 +54,23 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <div class="brand"><a href="${home}">${society.name}</a></div>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">NA</span>
+    <span class="brand-copy"><a href="${home}">${society.name}</a><small>Society command centre · Pune</small></span>
+  </div>
+  ${user ? html`<div class="header-tools" aria-label="Display settings">
+    <button type="button" class="tool-btn" data-language-toggle aria-label="Switch language">मराठी</button>
+    <button type="button" class="tool-btn" data-theme-toggle aria-label="Switch colour theme">☼ Theme</button>
+  </div>` : ''}
   ${user ? navFor(user, path, csrf) : ''}
+  ${user ? html`<div class="nav-search-wrap"><input id="nav-search" type="search" placeholder="Find a page… (press /)" aria-label="Find a page" autocomplete="off"><span class="nav-search-hint">Type to filter navigation · Esc to clear</span></div>` : ''}
 </header>
 <main id="main">
   ${flashBox(flash)}
   ${body}
 </main>
 <footer class="foot">
-  <p>Your data stays on this society's own server. Figures tagged <span class="badge tone-warn">verify</span> rely on rules that a chartered accountant or advocate must confirm before anyone acts on them.</p>
+  <p data-en="Your data stays on this society's own server. Figures tagged verify rely on rules that a chartered accountant or advocate must confirm before anyone acts on them." data-mr="आपला डेटा सोसायटीच्या सर्व्हरवर सुरक्षित राहतो. ‘तपासा’ अशी खूण असलेले नियम वापरण्यापूर्वी सनदी लेखापाल किंवा वकिलांकडून पडताळा.">Your data stays on this society's own server. Figures tagged <span class="badge tone-warn">verify</span> rely on rules that a chartered accountant or advocate must confirm before anyone acts on them.</p>
 </footer>
 </body>
 </html>`;
