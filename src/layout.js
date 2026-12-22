@@ -31,6 +31,7 @@ const ADMIN_NAV = [
   ['/admin/requests', 'Service desk', 'तक्रार निवारण', 'admin.view'],
   ['/admin/work-orders', 'Work orders', 'दुरुस्ती कामे', 'admin.view'],
   ['/admin/assets', 'Assets & AMC', 'मालमत्ता व AMC', 'admin.view'],
+  ['/admin/inventory', 'Stores & inventory', 'साठा व इन्व्हेंटरी', 'admin.view'],
   ['/admin/asset-lifecycle', 'Asset lifecycle intelligence', 'मालमत्ता जीवनचक्र बुद्धिमत्ता', 'admin.view'],
   ['/admin/vendors', 'Vendors', 'पुरवठादार', 'admin.view'],
   ['/admin/procurement', 'Procurement intelligence', 'खरेदी व पुरवठा बुद्धिमत्ता', 'admin.view'],
