@@ -94,7 +94,7 @@ function migrationPage(r) {
 function stage(r) {
   requireUser(r,'maintenance.manage');
   const entity=String(r.fields.entity||'').toUpperCase(),spec=SPECS[entity],file=r.files.csv;
-  if(!spec) throw new UserError('Choose Vendors or Assets.');
+  if(!spec) throw new UserError('Choose Flats, Vendors or Assets.');
   if(!file?.data?.length) throw new UserError('Choose a CSV file.');
   if(file.data.length>MAX_BYTES) throw new HttpError(413,'CSV exceeds 2 MB.');
   const filename=String(file.filename||'register.csv').replace(/[\\/]/g,'').slice(0,100);
@@ -113,7 +113,10 @@ function stage(r) {
     if(entity==='FLATS'){
       item.wing=text(item.wing,20).toUpperCase(); item.number=text(item.number,20).toUpperCase();
       item.floor=String(item.floor??'').trim(); item.carpet_sqft=String(item.carpet_sqft??'').trim();
-      if(!item.wing||!item.number)errors.push('Row '+(i+1)+': wing and flat number are required.');
+      // Keep the composite identity unambiguous and prevent control characters or separators.
+      const flatPart=/^[A-Z0-9][A-Z0-9._/-]{0,19}$/;
+      if(!flatPart.test(item.wing))errors.push('Row '+(i+1)+': wing must start with a letter/number and use only letters, numbers, dot, underscore, slash or hyphen (max 20 characters).');
+      if(!flatPart.test(item.number))errors.push('Row '+(i+1)+': flat number must start with a letter/number and use only letters, numbers, dot, underscore, slash or hyphen (max 20 characters).');
       if(item.floor && (!/^-?\d{1,3}$/.test(item.floor)||Number(item.floor)<-20||Number(item.floor)>200))errors.push('Row '+(i+1)+': floor must be a whole number between -20 and 200.');
       if(item.carpet_sqft && (!/^\d{1,6}(\.\d{1,2})?$/.test(item.carpet_sqft)||Number(item.carpet_sqft)<=0||Number(item.carpet_sqft)>100000))errors.push('Row '+(i+1)+': carpet area must be greater than 0 and no more than 100000 sq ft.');
       item.occupancy=(item.occupancy||'OWNER_OCCUPIED').toUpperCase();

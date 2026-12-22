@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -630,7 +630,7 @@ CREATE INDEX IF NOT EXISTS contract_obligations_contract_idx ON contract_obligat
 CREATE TABLE IF NOT EXISTS migration_batches (
   id INTEGER PRIMARY KEY,
   batch_ref TEXT NOT NULL UNIQUE,
-  entity TEXT NOT NULL CHECK (entity IN ('VENDORS','ASSETS')),
+  entity TEXT NOT NULL CHECK (entity IN ('VENDORS','ASSETS','FLATS')),
   filename TEXT NOT NULL,
   sha256 TEXT NOT NULL,
   payload_json TEXT NOT NULL,
@@ -725,6 +725,33 @@ export function migrate(db) {
   const voucherColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
   if (!voucherColumns.includes('expense_category')) {
     db.exec("ALTER TABLE vouchers ADD COLUMN expense_category TEXT NOT NULL DEFAULT 'OTHER'");
+  }
+  // Flat-register imports were added after the original migration-batch table was created.
+  // Rebuild the table so existing databases accept FLATS batches without losing history.
+  const migrationBatchSql = one(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'migration_batches'")?.sql ?? '';
+  if (migrationBatchSql && !migrationBatchSql.includes("'FLATS'")) {
+    db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE migration_batches_v19 (
+        id INTEGER PRIMARY KEY,
+        batch_ref TEXT NOT NULL UNIQUE,
+        entity TEXT NOT NULL CHECK (entity IN ('VENDORS','ASSETS','FLATS')),
+        filename TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        preview_json TEXT NOT NULL,
+        created_ids_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'PREVIEWED' CHECK (status IN ('PREVIEWED','APPLIED','ROLLED_BACK')),
+        created_by INTEGER NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        applied_at TEXT,
+        rolled_back_at TEXT
+      );
+      INSERT INTO migration_batches_v19 (id,batch_ref,entity,filename,sha256,payload_json,preview_json,created_ids_json,status,created_by,created_at,applied_at,rolled_back_at)
+        SELECT id,batch_ref,entity,filename,sha256,payload_json,preview_json,created_ids_json,status,created_by,created_at,applied_at,rolled_back_at FROM migration_batches;
+      DROP TABLE migration_batches;
+      ALTER TABLE migration_batches_v19 RENAME TO migration_batches;
+      CREATE INDEX migration_batches_status_idx ON migration_batches(status, created_at);
+    COMMIT;`);
   }
   const approvalSql = one(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approvals'")?.sql ?? '';
   if (!approvalSql.includes('VOUCHER_PAYMENT')) {
