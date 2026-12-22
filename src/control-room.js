@@ -21,7 +21,7 @@ function controlRoomPage(r) {
   const meetingsWithoutQuorum = one(db,'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
   const openAgendaItems = one(db,"SELECT COUNT(*) AS n FROM meeting_agenda_items WHERE status='OPEN'").n;
   const closePeriodCount = one(db,'SELECT COUNT(*) AS n FROM financial_close_periods').n;
-  const unreviewedClosePeriods = one(db,\"SELECT COUNT(*) AS n FROM financial_close_periods WHERE status!='REVIEWED'\").n;
+  const unreviewedClosePeriods = one(db,"SELECT COUNT(*) AS n FROM financial_close_periods WHERE status!='REVIEWED'").n;
 
   const payments = one(db, `SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise),0) AS gross,
     COALESCE(SUM(unallocated_paise),0) AS unallocated
