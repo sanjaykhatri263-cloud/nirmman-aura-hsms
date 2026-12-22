@@ -496,7 +496,15 @@ function vouchersPage(r) {
   const startYear = Number(fy.slice(0, 4));
   const fyFrom = `${startYear}-${pad(m)}-01`;
   const fyTo = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
-  const vouchers = many(db, 'SELECT * FROM vouchers WHERE paid_on >= ? AND paid_on <= ? ORDER BY paid_on, id', fyFrom, fyTo);
+  const workOrders = many(db, `SELECT w.id,w.title,w.status,v.name AS vendor_name FROM work_orders w LEFT JOIN vendors v ON v.id=w.vendor_id WHERE w.status!='CANCELLED' ORDER BY w.id DESC LIMIT 300`);
+  const requestedWorkOrderRaw = String(r.url.searchParams.get('work_order_id') ?? '').trim();
+  if (requestedWorkOrderRaw && !/^\d+$/.test(requestedWorkOrderRaw)) throw new UserError('Choose a valid maintenance work order.');
+  const requestedWorkOrderId = requestedWorkOrderRaw ? Number(requestedWorkOrderRaw) : null;
+  const requestedWorkOrder = requestedWorkOrderId ? workOrders.find(w => w.id === requestedWorkOrderId) : null;
+  if (requestedWorkOrderId && !requestedWorkOrder) throw new HttpError(404, 'Maintenance work order not found or cancelled.');
+  const vouchers = many(db, `SELECT v.*,l.work_order_id,w.title AS work_order_title FROM vouchers v
+    LEFT JOIN voucher_work_order_links l ON l.voucher_id=v.id LEFT JOIN work_orders w ON w.id=l.work_order_id
+    WHERE v.paid_on >= ? AND v.paid_on <= ? ORDER BY v.paid_on, v.id`, fyFrom, fyTo);
   const summary = quarterlySummary(vouchers.filter((v) => v.status === 'APPROVED'), fy);
   const sections = Object.keys(rules.tds.sections);
   const expenseCategories = expenseCategoryRows(db);
@@ -528,6 +536,7 @@ function vouchersPage(r) {
               ${field({ label: 'Gross amount in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
               ${field({ label: 'Expense category', name: 'expense_category', type: 'select', options: expenseCategories.map((x) => ({ value: x.code, label: x.label })) })}
               ${field({ label: 'Or add a new category', name: 'new_expense_category', placeholder: 'e.g. Fire safety inspection', help: 'If filled, this creates a new category and uses it for this voucher.' })}
+              ${field({ label: 'Related maintenance work order (optional)', name: 'work_order_id', type: 'select', value: requestedWorkOrderId ?? '', options: [{ value: '', label: 'Not linked to a work order' }, ...workOrders.map(w => ({ value: w.id, label: `#${w.id} · ${w.title} · ${w.status}` }))], help: 'Link this voucher to the job it relates to. This does not mark the invoice as paid or approve it.' })}
               ${field({ label: 'What it was for', name: 'description', required: true })}
               ${field({ label: 'Invoice number', name: 'invoice_no', autocomplete: 'off' })}
               ${field({ label: 'Payment date entered in voucher', name: 'paid_on', type: 'date', required: true, value: today })}
@@ -535,14 +544,16 @@ function vouchersPage(r) {
           })}`
         : ''}
 
+      ${requestedWorkOrder ? html`<p class="notice">Creating a voucher linked to work order #${requestedWorkOrder.id}: <strong>${requestedWorkOrder.title}</strong>. The voucher still requires independent approval.</p>` : ''}
       <h2>Vouchers in ${fy}</h2>
       ${table(
-        [{ label: 'Voucher' }, { label: 'Status' }, { label: 'Date' }, { label: 'Vendor' }, { label: 'Section' }, { label: 'Amount', align: 'right' }, { label: 'TDS', align: 'right' }, { label: 'Net', align: 'right' }, { label: 'For' }],
+        [{ label: 'Voucher' }, { label: 'Status' }, { label: 'Date' }, { label: 'Vendor' }, { label: 'Work order' }, { label: 'Section' }, { label: 'Amount', align: 'right' }, { label: 'TDS', align: 'right' }, { label: 'Net', align: 'right' }, { label: 'For' }],
         vouchers.map((v) => [
           v.voucher_no,
           badge(v.status === 'APPROVED' ? 'Approved' : v.status === 'PENDING_APPROVAL' ? 'Awaiting approval' : 'Rejected', v.status === 'APPROVED' ? 'good' : v.status === 'PENDING_APPROVAL' ? 'warn' : 'muted'),
           fmtDate(v.paid_on),
           v.vendor_name,
+          v.work_order_id ? html`<a href="/admin/work-orders">#${v.work_order_id} · ${v.work_order_title || 'Maintenance job'}</a>` : '—',
           v.tds_section ?? '—',
           inr(v.gross_paise),
           inr(v.tds_paise),
@@ -671,6 +682,12 @@ function saveVoucher(r) {
   const mode = text(r.fields.mode, 10);
   if (!PAYMENT_MODES.includes(mode)) throw new UserError('Choose how it was paid.');
   const invoice = text(r.fields.invoice_no, 60) || null;
+  const workOrderRaw = String(r.fields.work_order_id ?? '').trim();
+  if (workOrderRaw && !/^\d+$/.test(workOrderRaw)) throw new UserError('Choose a valid maintenance work order.');
+  const workOrderId = workOrderRaw ? Number(workOrderRaw) : null;
+  const linkedWorkOrder = workOrderId ? one(db, 'SELECT w.id,w.status,v.name AS assigned_vendor FROM work_orders w LEFT JOIN vendors v ON v.id=w.vendor_id WHERE w.id=?', workOrderId) : null;
+  if (workOrderId && (!linkedWorkOrder || linkedWorkOrder.status === 'CANCELLED')) throw new UserError('Choose an existing work order that has not been cancelled.');
+  if (linkedWorkOrder?.assigned_vendor && linkedWorkOrder.assigned_vendor.trim().toLowerCase() !== vendor.trim().toLowerCase()) throw new UserError('The voucher vendor must match the vendor assigned to the selected work order.');
   const selectedCategory = text(r.fields.expense_category, 30);
   const newCategory = text(r.fields.new_expense_category, 80);
   if (!selectedCategory && !newCategory) throw new UserError('Choose an expense category or enter a new one.');
@@ -717,13 +734,14 @@ function saveVoucher(r) {
       r.user.id,
       new Date().toISOString(),
     );
+    if (workOrderId) run(db, 'INSERT INTO voucher_work_order_links (voucher_id,work_order_id,linked_by,created_at) VALUES (?,?,?,?)', lastId, workOrderId, r.user.id, new Date().toISOString());
     requestApproval(db, { kind: 'VOUCHER_PAYMENT', refId: lastId, amountPaise: gross, reason: `Voucher ${voucherNo}: ${description}`, makerId: r.user.id });
     appendAudit(db, {
       actorId: r.user.id,
       action: 'VOUCHER_SUBMITTED_FOR_APPROVAL',
       entity: 'vouchers',
       entityId: lastId,
-      payload: { voucherNo, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise },
+      payload: { voucherNo, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise, workOrderId },
     });
   });
   flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Submitted ${voucherNo} for approval. A different authorised officer must review it.`);
@@ -810,13 +828,14 @@ const EXPORTS = {
   },
   vouchers: {
     label: 'Vouchers and TDS',
-    headers: ['Voucher', 'Status', 'Date', 'Vendor', 'Payee type', 'TDS section', 'Amount (Rs)', 'TDS (Rs)', 'Net (Rs)', 'Mode', 'Invoice', 'For'],
+    headers: ['Voucher', 'Status', 'Date', 'Vendor', 'Work order', 'Payee type', 'TDS section', 'Amount (Rs)', 'TDS (Rs)', 'Net (Rs)', 'Mode', 'Invoice', 'For'],
     rows: (db) =>
-      many(db, 'SELECT * FROM vouchers ORDER BY id').map((v) => [
+      many(db, 'SELECT v.*, l.work_order_id FROM vouchers v LEFT JOIN voucher_work_order_links l ON l.voucher_id=v.id ORDER BY v.id').map((v) => [
         v.voucher_no,
         v.status,
         v.paid_on,
         v.vendor_name,
+        v.work_order_id ?? '',
         v.payee_type,
         v.tds_section ?? '',
         paiseToRupeesText(v.gross_paise),
