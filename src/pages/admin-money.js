@@ -669,7 +669,7 @@ function saveVoucher(r) {
   const { db, rules } = r.c;
   const m = rules.fy_start_month ?? 4;
   const vendorIdRaw = String(r.fields.vendor_id ?? '').trim();
-  if (vendorIdRaw && !/^\\d+$/.test(vendorIdRaw)) throw new UserError('Choose a valid registered vendor.');
+  if (vendorIdRaw && !/^[0-9]+$/.test(vendorIdRaw)) throw new UserError('Choose a valid registered vendor.');
   const vendorId = vendorIdRaw ? Number(vendorIdRaw) : null;
   const registeredVendor = vendorId ? one(db, 'SELECT id,name FROM vendors WHERE id=? AND active=1', vendorId) : null;
   if (vendorId && !registeredVendor) throw new UserError('Choose an active vendor from the register.');
