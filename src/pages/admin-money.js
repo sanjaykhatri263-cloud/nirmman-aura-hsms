@@ -818,7 +818,7 @@ const EXPORTS = {
         v.invoice_no ?? '',
         v.description,
       ]),
-  },,
+  },
   monthly_mis: {
     label: 'Monthly MIS · bills, receipts and vendor spend',
     headers: ['Month', 'Bills raised (Rs)', 'Cleared receipts (Rs)', 'Vendor vouchers (Rs)', 'Bills raised (count)', 'Receipts (count)', 'Vouchers (count)'],
