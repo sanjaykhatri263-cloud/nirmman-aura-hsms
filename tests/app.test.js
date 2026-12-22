@@ -688,6 +688,61 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/finance')).status, 403);
   });
 
+  test('vendor vouchers require independent approval and stay out of approved spend until decided', async () => {
+    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    const page = await chair.get('/admin/vouchers');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /second-officer approval/i);
+    const submitted = await chair.post('/admin/vouchers', {
+      _csrf: csrfOf(page.text),
+      vendor_name: 'Demo Security Services',
+      payee_type: 'OTHER',
+      tds_section: '',
+      gross: '1234.56',
+      expense_category: 'SECURITY',
+      new_expense_category: '',
+      description: 'Monthly security service invoice',
+      invoice_no: 'SEC-2026-001',
+      paid_on: istDate(),
+      mode: 'NEFT',
+    });
+    assert.equal(submitted.status, 303);
+    const voucher = one(app.c.db, "SELECT * FROM vouchers WHERE vendor_name = 'Demo Security Services' ORDER BY id DESC LIMIT 1");
+    assert.ok(voucher);
+    assert.equal(voucher.status, 'PENDING_APPROVAL');
+    const approval = one(app.c.db, "SELECT * FROM approvals WHERE kind = 'VOUCHER_PAYMENT' AND ref_id = ?", voucher.id);
+    assert.ok(approval);
+    assert.equal(approval.status, 'PENDING');
+    assert.equal(approval.maker_id, voucher.created_by);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'VOUCHER_SUBMITTED_FOR_APPROVAL' AND entity_id = ?", String(voucher.id)));
+
+    const before = one(app.c.db, "SELECT COALESCE(SUM(gross_paise),0) AS total FROM vouchers WHERE status = 'APPROVED'").total;
+    assert.equal(one(app.c.db, "SELECT status FROM vouchers WHERE id = ?", voucher.id).status, 'PENDING_APPROVAL');
+    const queue = await chair.get('/admin/approvals');
+    assert.match(queue.text, /Demo Security Services/);
+    const selfDecision = await chair.post(`/admin/approvals/${approval.id}/decide`, {
+      _csrf: csrfOf(queue.text), decision: 'APPROVED', note: 'Self approval attempt',
+    });
+    assert.equal(selfDecision.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM approvals WHERE id = ?', approval.id).status, 'PENDING');
+    assert.equal(one(app.c.db, 'SELECT status FROM vouchers WHERE id = ?', voucher.id).status, 'PENDING_APPROVAL');
+    assert.equal(one(app.c.db, "SELECT COALESCE(SUM(gross_paise),0) AS total FROM vouchers WHERE status = 'APPROVED'").total, before);
+
+    assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
+    const review = await treasurer.get('/admin/approvals');
+    assert.match(review.text, /Demo Security Services/);
+    const approved = await treasurer.post(`/admin/approvals/${approval.id}/decide`, {
+      _csrf: csrfOf(review.text), decision: 'APPROVED', note: 'Invoice and amount reviewed',
+    });
+    assert.equal(approved.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM approvals WHERE id = ?', approval.id).status, 'APPROVED');
+    const finalVoucher = one(app.c.db, 'SELECT status FROM vouchers WHERE id = ?', voucher.id);
+    assert.equal(finalVoucher.status, 'APPROVED');
+    assert.equal(one(app.c.db, 'SELECT checker_id FROM approvals WHERE id = ?', approval.id).checker_id, one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id);
+    assert.equal(one(app.c.db, "SELECT COALESCE(SUM(gross_paise),0) AS total FROM vouchers WHERE status = 'APPROVED'").total, before + voucher.gross_paise);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('vendor CSV imports are permissioned, deduplicated and audited', async () => {
     const page = await chair.get('/admin/data-import');
     assert.equal(page.status, 200);
