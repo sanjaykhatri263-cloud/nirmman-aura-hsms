@@ -25,6 +25,7 @@ import { assetLifecycleRoutes } from './asset-lifecycle.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
+import { memberLedgerStatementRoutes } from './member-ledger-statements.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
 import { memberRoutes } from './pages/member.js';
 import { publicRoutes } from './pages/public.js';
@@ -112,6 +113,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
+  memberLedgerStatementRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });
 
