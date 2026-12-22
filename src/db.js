@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -461,6 +461,46 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   issued_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS purchase_orders_vendor_idx ON purchase_orders(vendor_id, issued_at);
+
+CREATE TABLE IF NOT EXISTS purchase_order_deliveries (
+  id INTEGER PRIMARY KEY,
+  delivery_ref TEXT NOT NULL UNIQUE,
+  purchase_order_id INTEGER NOT NULL REFERENCES purchase_orders(id),
+  delivered_on TEXT NOT NULL,
+  received_paise INTEGER NOT NULL CHECK (received_paise > 0),
+  accepted_paise INTEGER NOT NULL DEFAULT 0 CHECK (accepted_paise >= 0),
+  rejected_paise INTEGER NOT NULL DEFAULT 0 CHECK (rejected_paise >= 0),
+  status TEXT NOT NULL DEFAULT 'RECEIVED' CHECK (status IN ('RECEIVED','ACCEPTED','PARTIALLY_ACCEPTED','REJECTED')),
+  delivery_note TEXT NOT NULL,
+  evidence_reference TEXT NOT NULL,
+  received_by INTEGER NOT NULL REFERENCES users(id),
+  inspected_by INTEGER REFERENCES users(id),
+  inspected_at TEXT,
+  inspection_note TEXT,
+  created_at TEXT NOT NULL,
+  CHECK (accepted_paise + rejected_paise <= received_paise)
+);
+CREATE INDEX IF NOT EXISTS po_deliveries_order_idx ON purchase_order_deliveries(purchase_order_id,delivered_on);
+
+CREATE TABLE IF NOT EXISTS vendor_invoices (
+  id INTEGER PRIMARY KEY,
+  purchase_order_id INTEGER NOT NULL REFERENCES purchase_orders(id),
+  vendor_id INTEGER NOT NULL REFERENCES vendors(id),
+  invoice_ref TEXT NOT NULL,
+  invoice_date TEXT NOT NULL,
+  base_paise INTEGER NOT NULL CHECK (base_paise > 0),
+  tax_paise INTEGER NOT NULL DEFAULT 0 CHECK (tax_paise >= 0),
+  total_paise INTEGER NOT NULL CHECK (total_paise > 0),
+  evidence_reference TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING_REVIEW' CHECK (status IN ('PENDING_REVIEW','VERIFIED','DISPUTED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  review_note TEXT,
+  UNIQUE(vendor_id,invoice_ref)
+);
+CREATE INDEX IF NOT EXISTS vendor_invoices_po_idx ON vendor_invoices(purchase_order_id,status,invoice_date);
 
 CREATE TABLE IF NOT EXISTS service_contracts (
   id INTEGER PRIMARY KEY,
