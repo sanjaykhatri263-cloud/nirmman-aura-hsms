@@ -497,6 +497,7 @@ function vouchersPage(r) {
   const fyFrom = `${startYear}-${pad(m)}-01`;
   const fyTo = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
   const workOrders = many(db, `SELECT w.id,w.title,w.status,v.name AS vendor_name FROM work_orders w LEFT JOIN vendors v ON v.id=w.vendor_id WHERE w.status!='CANCELLED' ORDER BY w.id DESC LIMIT 300`);
+  const registeredVendors = many(db, 'SELECT id,name,category FROM vendors WHERE active=1 ORDER BY name COLLATE NOCASE');
   const requestedWorkOrderRaw = String(r.url.searchParams.get('work_order_id') ?? '').trim();
   if (requestedWorkOrderRaw && !/^\d+$/.test(requestedWorkOrderRaw)) throw new UserError('Choose a valid maintenance work order.');
   const requestedWorkOrderId = requestedWorkOrderRaw ? Number(requestedWorkOrderRaw) : null;
@@ -530,7 +531,8 @@ function vouchersPage(r) {
             csrf: r.csrf,
             submit: 'Submit for second-officer approval',
             body: html`
-              ${field({ label: 'Vendor name', name: 'vendor_name', required: true, autocomplete: 'off' })}
+              ${field({ label: 'Registered vendor (recommended)', name: 'vendor_id', type: 'select', options: [{ value: '', label: 'Not in register / one-off payee' }, ...registeredVendors.map(v => ({ value: v.id, label: v.name+' · '+v.category }))], help: 'Linking a registered vendor improves vendor history and avoids name-based matching.' })}
+              ${field({ label: 'Vendor name (for unregistered payees)', name: 'vendor_name', autocomplete: 'off', help: 'Required only when you choose Not in register / one-off payee.' })}
               ${field({ label: 'Vendor is', name: 'payee_type', type: 'select', required: true, options: [{ value: 'INDIVIDUAL_HUF', label: 'An individual or HUF' }, { value: 'OTHER', label: 'A company, firm or other' }] })}
               ${field({ label: 'TDS section', name: 'tds_section', type: 'select', options: [{ value: '', label: 'No TDS' }, ...sections.map((s) => ({ value: s, label: sectionLabel(s) }))] })}
               ${field({ label: 'Gross amount in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
@@ -666,8 +668,14 @@ function saveVoucher(r) {
   requireUser(r, 'voucher.manage');
   const { db, rules } = r.c;
   const m = rules.fy_start_month ?? 4;
-  const vendor = text(r.fields.vendor_name, 120);
-  if (vendor.length < 2) throw new UserError('Enter the vendor name.');
+  const vendorIdRaw = String(r.fields.vendor_id ?? '').trim();
+  if (vendorIdRaw && !/^\\d+$/.test(vendorIdRaw)) throw new UserError('Choose a valid registered vendor.');
+  const vendorId = vendorIdRaw ? Number(vendorIdRaw) : null;
+  const registeredVendor = vendorId ? one(db, 'SELECT id,name FROM vendors WHERE id=? AND active=1', vendorId) : null;
+  if (vendorId && !registeredVendor) throw new UserError('Choose an active vendor from the register.');
+  const enteredVendorName = text(r.fields.vendor_name, 120);
+  const vendor = registeredVendor?.name ?? enteredVendorName;
+  if (vendor.length < 2) throw new UserError('Choose a registered vendor or enter the name of the unregistered payee.');
   const payeeType = text(r.fields.payee_type, 20);
   if (!['INDIVIDUAL_HUF', 'OTHER'].includes(payeeType)) throw new UserError('Choose what kind of payee this is.');
   const section = text(r.fields.tds_section, 30);
@@ -703,13 +711,9 @@ function saveVoucher(r) {
     let tds = { tdsPaise: 0, netPaise: gross, reason: 'No TDS section chosen' };
     if (section) {
       // Earlier payments to the same vendor in the same section and year count towards the thresholds.
-      const prior = many(
-        db,
-        "SELECT gross_paise FROM vouchers WHERE tds_section = ? AND vendor_name = ? COLLATE NOCASE AND paid_on >= ? AND paid_on <= ? AND status IN ('APPROVED','PENDING_APPROVAL')",
-        section,
-        vendor,
-        fyFrom,
-        fyTo,
+      const prior = (vendorId
+        ? many(db, "SELECT gross_paise FROM vouchers WHERE tds_section = ? AND (vendor_id = ? OR (vendor_id IS NULL AND vendor_name = ? COLLATE NOCASE)) AND paid_on >= ? AND paid_on <= ? AND status IN ('APPROVED','PENDING_APPROVAL')", section, vendorId, vendor, fyFrom, fyTo)
+        : many(db, "SELECT gross_paise FROM vouchers WHERE tds_section = ? AND vendor_id IS NULL AND vendor_name = ? COLLATE NOCASE AND paid_on >= ? AND paid_on <= ? AND status IN ('APPROVED','PENDING_APPROVAL')", section, vendor, fyFrom, fyTo)
       ).reduce((sum, v) => sum + v.gross_paise, 0);
       tds = computeTds({ section, grossPaise: gross, payeeType, cumulativeBeforePaise: prior, tdsRules: rules.tds });
     }
@@ -717,10 +721,11 @@ function saveVoucher(r) {
     voucherNo = `VCH/${fy}/${String(seq).padStart(4, '0')}`;
     const { lastId } = run(
       db,
-      `INSERT INTO vouchers (voucher_no, vendor_name, payee_type, tds_section, gross_paise, tds_paise, net_paise, description, invoice_no, paid_on, mode, expense_category, status, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?)`,
+      `INSERT INTO vouchers (voucher_no, vendor_name, vendor_id, payee_type, tds_section, gross_paise, tds_paise, net_paise, description, invoice_no, paid_on, mode, expense_category, status, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?)`,
       voucherNo,
       vendor,
+      vendorId,
       payeeType,
       section || null,
       gross,
@@ -741,7 +746,7 @@ function saveVoucher(r) {
       action: 'VOUCHER_SUBMITTED_FOR_APPROVAL',
       entity: 'vouchers',
       entityId: lastId,
-      payload: { voucherNo, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise, workOrderId },
+      payload: { voucherNo, vendorId, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise, workOrderId },
     });
   });
   flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Submitted ${voucherNo} for approval. A different authorised officer must review it.`);
