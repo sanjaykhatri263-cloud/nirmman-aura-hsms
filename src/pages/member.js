@@ -571,8 +571,8 @@ function requestsPage(r) {
       })}
       <h2>Your requests</h2>
       ${table(
-        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }],
-        mine.map((q) => [fmtDate(q.created_at.slice(0, 10)), labelOf(REQUEST_LABEL, q.kind), badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')]),
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Latest office update' }],
+        mine.map((q) => [fmtDate(q.created_at.slice(0, 10)), labelOf(REQUEST_LABEL, q.kind), badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn'), html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`]),
         { empty: 'No requests yet.' },
       )}`,
   });
@@ -614,7 +614,7 @@ function exportData(r) {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
-  const requests = many(db, 'SELECT kind, body, status, created_at FROM member_requests WHERE user_id = ? ORDER BY id', r.user.id);
+  const requests = many(db, 'SELECT kind, body, status, progress_note, updated_at, created_at FROM member_requests WHERE user_id = ? ORDER BY id', r.user.id);
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
