@@ -555,7 +555,10 @@ function noticesPage(r) {
 
 function requestsPage(r) {
   needFlat(r);
-  const mine = many(r.c.db, 'SELECT * FROM member_requests WHERE user_id = ? ORDER BY id DESC LIMIT 50', r.user.id);
+  const mine = many(r.c.db, `SELECT q.*,
+    (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
+    (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
+    FROM member_requests q WHERE q.user_id = ? ORDER BY q.id DESC LIMIT 50`, r.user.id);
   render(r, {
     title: 'Requests',
     body: html`
@@ -571,8 +574,8 @@ function requestsPage(r) {
       })}
       <h2>Your requests</h2>
       ${table(
-        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Latest office update' }],
-        mine.map((q) => [fmtDate(q.created_at.slice(0, 10)), labelOf(REQUEST_LABEL, q.kind), badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn'), html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`]),
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }],
+        mine.map((q) => [fmtDate(q.created_at.slice(0, 10)), labelOf(REQUEST_LABEL, q.kind), badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn'), q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked', html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`]),
         { empty: 'No requests yet.' },
       )}`,
   });
@@ -614,7 +617,10 @@ function exportData(r) {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
-  const requests = many(db, 'SELECT kind, body, status, progress_note, updated_at, created_at FROM member_requests WHERE user_id = ? ORDER BY id', r.user.id);
+  const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at,
+    (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
+    (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
+    FROM member_requests q WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
