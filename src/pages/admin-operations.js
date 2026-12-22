@@ -326,10 +326,10 @@ function tasksCommandPage(r) {
   const soon = new Date(`${today}T00:00:00Z`);
   soon.setUTCDate(soon.getUTCDate() + 7);
   const soonOn = soon.toISOString().slice(0, 10);
-  const actions = many(r.c.db, `SELECT id, title, assigned_to AS owner, due_on, status, 'Committee action' AS kind
-    FROM committee_actions WHERE status IN ('OPEN','IN_PROGRESS') ORDER BY due_on IS NULL, due_on LIMIT 300`);
-  const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(v.name, 'Vendor / internal team') AS owner, w.due_on, w.status, 'Work order' AS kind
-    FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id WHERE w.status IN ('OPEN','IN_PROGRESS') ORDER BY w.due_on IS NULL, w.due_on LIMIT 300`);
+  const actions = many(r.c.db, `SELECT a.id, a.title, COALESCE(u.name, a.assigned_to) AS owner, a.assignee_user_id, a.due_on, a.status, 'Committee action' AS kind
+    FROM committee_actions a LEFT JOIN users u ON u.id = a.assignee_user_id WHERE a.status IN ('OPEN','IN_PROGRESS') ORDER BY a.due_on IS NULL, a.due_on LIMIT 300`);
+  const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(u.name, v.name, 'Unassigned') AS owner, w.assignee_user_id, w.due_on, w.status, 'Work order' AS kind
+    FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id WHERE w.status IN ('OPEN','IN_PROGRESS') ORDER BY w.due_on IS NULL, w.due_on LIMIT 300`);
   const all = [...actions, ...jobs].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   const dueSoon = all.filter((x) => x.due_on && x.due_on >= today && x.due_on <= soonOn);
@@ -344,14 +344,38 @@ function tasksCommandPage(r) {
     </section>
     <h2>Priority follow-up queue</h2>
     ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.due_on ? fmtDate(x.due_on) : 'No date', x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
-    <p><a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
-    <p class="muted">This queue is a live view of existing registers. It does not assign staff accounts or send automatic reminders yet.</p>
+    <p><a href="/admin/my-work">My assigned work queue</a> · <a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
+    <p class="muted">Assignments are linked to registered active committee officers. Vendors remain separate from internal accountability. Automatic reminders and escalation delivery are a later phase.</p>
+  `});
+}
+
+
+function myWorkPage(r) {
+  requireUser(r, 'admin.view');
+  const today = istDate();
+  const actions = many(r.c.db, `SELECT a.id, a.title, a.assigned_to AS owner, a.due_on, a.status, 'Committee action' AS kind
+    FROM committee_actions a WHERE a.assignee_user_id = ? AND a.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
+  const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(v.name, 'Internal team') AS vendor, w.due_on, w.status, 'Work order' AS kind
+    FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id WHERE w.assignee_user_id = ? AND w.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
+  const all = [...actions, ...jobs].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const overdue = all.filter((x) => x.due_on && x.due_on < today);
+  render(r, { title: 'My work queue', body: html`
+    <h1>My assigned work</h1>
+    <p class="muted">Your personal queue of committee actions and maintenance jobs. Update the relevant register when work starts or is completed.</p>
+    <section class="grid-cards task-kpis">
+      ${card('Assigned to me', String(all.length), 'Open and in progress')}
+      ${card('Overdue', String(overdue.length), 'Needs immediate attention', overdue.length ? 'bad' : 'good')}
+      ${card('Due soon', String(all.filter(x => x.due_on && x.due_on >= today && x.due_on <= addDays(today, 7)).length), 'Next seven days')}
+    </section>
+    ${table([{label:'Task'},{label:'Type'},{label:'Vendor / owner'},{label:'Due date'},{label:'Status'}], all.map(x => [x.title,x.kind,x.vendor || x.owner || 'Committee',x.due_on ? fmtDate(x.due_on) : 'No date',x.due_on && x.due_on < today ? badge('Overdue','bad') : badge(label(x.status),toneFor(x.status))]), {empty:'Nothing assigned to you right now. New assignments will appear here.'})}
+    <p><a href="/admin/tasks">Back to all tasks</a> · <a href="/admin/actions">Update committee actions</a> · <a href="/admin/work-orders">Update work orders</a></p>
   `});
 }
 
 export function adminOperationsRoutes(router) {
   router
     .get('/admin/tasks', tasksCommandPage)
+    .get('/admin/my-work', myWorkPage)
     .get('/admin/vendors', vendorsPage)
     .post('/admin/vendors', createVendor, { back: '/admin/vendors' })
     .get('/admin/assets', assetsPage)
