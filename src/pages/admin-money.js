@@ -498,13 +498,22 @@ function vouchersPage(r) {
   const fyTo = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
   const workOrders = many(db, `SELECT w.id,w.title,w.status,v.name AS vendor_name FROM work_orders w LEFT JOIN vendors v ON v.id=w.vendor_id WHERE w.status!='CANCELLED' ORDER BY w.id DESC LIMIT 300`);
   const registeredVendors = many(db, 'SELECT id,name,category FROM vendors WHERE active=1 ORDER BY name COLLATE NOCASE');
+  const verifiedInvoices = many(db,`SELECT i.id,i.invoice_ref,i.invoice_date,i.total_paise,v.name vendor_name,
+      i.total_paise-COALESCE(SUM(CASE WHEN p.status IN ('PENDING_APPROVAL','APPROVED') THEN l.allocated_paise ELSE 0 END),0) remaining_paise
+    FROM vendor_invoices i JOIN vendors v ON v.id=i.vendor_id
+    LEFT JOIN vendor_invoice_voucher_links l ON l.vendor_invoice_id=i.id
+    LEFT JOIN vouchers p ON p.id=l.voucher_id
+    WHERE i.status='VERIFIED'
+    GROUP BY i.id HAVING remaining_paise>0
+    ORDER BY i.invoice_date DESC,i.id DESC LIMIT 200`);
   const requestedWorkOrderRaw = String(r.url.searchParams.get('work_order_id') ?? '').trim();
   if (requestedWorkOrderRaw && !/^\d+$/.test(requestedWorkOrderRaw)) throw new UserError('Choose a valid maintenance work order.');
   const requestedWorkOrderId = requestedWorkOrderRaw ? Number(requestedWorkOrderRaw) : null;
   const requestedWorkOrder = requestedWorkOrderId ? workOrders.find(w => w.id === requestedWorkOrderId) : null;
   if (requestedWorkOrderId && !requestedWorkOrder) throw new HttpError(404, 'Maintenance work order not found or cancelled.');
-  const vouchers = many(db, `SELECT v.*,l.work_order_id,w.title AS work_order_title FROM vouchers v
+  const vouchers = many(db, `SELECT v.*,l.work_order_id,w.title AS work_order_title,vi.invoice_ref AS linked_invoice_ref FROM vouchers v
     LEFT JOIN voucher_work_order_links l ON l.voucher_id=v.id LEFT JOIN work_orders w ON w.id=l.work_order_id
+    LEFT JOIN vendor_invoice_voucher_links vil ON vil.voucher_id=v.id LEFT JOIN vendor_invoices vi ON vi.id=vil.vendor_invoice_id
     WHERE v.paid_on >= ? AND v.paid_on <= ? ORDER BY v.paid_on, v.id`, fyFrom, fyTo);
   const summary = quarterlySummary(vouchers.filter((v) => v.status === 'APPROVED'), fy);
   const sections = Object.keys(rules.tds.sections);
@@ -533,6 +542,7 @@ function vouchersPage(r) {
             body: html`
               ${field({ label: 'Registered vendor (recommended)', name: 'vendor_id', type: 'select', options: [{ value: '', label: 'Not in register / one-off payee' }, ...registeredVendors.map(v => ({ value: v.id, label: v.name+' · '+v.category }))], help: 'Linking a registered vendor improves vendor history and avoids name-based matching.' })}
               ${field({ label: 'Vendor name (for unregistered payees)', name: 'vendor_name', autocomplete: 'off', help: 'Required only when you choose Not in register / one-off payee.' })}
+              ${field({ label: 'Verified supplier invoice (optional)', name: 'vendor_invoice_id', type: 'select', options: [{ value: '', label: 'No verified invoice link' }, ...verifiedInvoices.map(i => ({ value: i.id, label: i.invoice_ref+' · '+i.vendor_name+' · remaining '+inr(i.remaining_paise) }))], help: 'Link a verified invoice. The voucher amount reserves part of its balance while awaiting approval; a rejected voucher releases it.' })}
               ${field({ label: 'Vendor is', name: 'payee_type', type: 'select', required: true, options: [{ value: 'INDIVIDUAL_HUF', label: 'An individual or HUF' }, { value: 'OTHER', label: 'A company, firm or other' }] })}
               ${field({ label: 'TDS section', name: 'tds_section', type: 'select', options: [{ value: '', label: 'No TDS' }, ...sections.map((s) => ({ value: s, label: sectionLabel(s) }))] })}
               ${field({ label: 'Gross amount in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
@@ -549,12 +559,13 @@ function vouchersPage(r) {
       ${requestedWorkOrder ? html`<p class="notice">Creating a voucher linked to work order #${requestedWorkOrder.id}: <strong>${requestedWorkOrder.title}</strong>. The voucher still requires independent approval.</p>` : ''}
       <h2>Vouchers in ${fy}</h2>
       ${table(
-        [{ label: 'Voucher' }, { label: 'Status' }, { label: 'Date' }, { label: 'Vendor' }, { label: 'Work order' }, { label: 'Section' }, { label: 'Amount', align: 'right' }, { label: 'TDS', align: 'right' }, { label: 'Net', align: 'right' }, { label: 'For' }],
+        [{ label: 'Voucher' }, { label: 'Status' }, { label: 'Date' }, { label: 'Vendor' }, { label: 'Verified invoice' }, { label: 'Work order' }, { label: 'Section' }, { label: 'Amount', align: 'right' }, { label: 'TDS', align: 'right' }, { label: 'Net', align: 'right' }, { label: 'For' }],
         vouchers.map((v) => [
           v.voucher_no,
           badge(v.status === 'APPROVED' ? 'Approved' : v.status === 'PENDING_APPROVAL' ? 'Awaiting approval' : 'Rejected', v.status === 'APPROVED' ? 'good' : v.status === 'PENDING_APPROVAL' ? 'warn' : 'muted'),
           fmtDate(v.paid_on),
           v.vendor_name,
+          v.linked_invoice_ref ?? '—',
           v.work_order_id ? html`<a href="/admin/work-orders">#${v.work_order_id} · ${v.work_order_title || 'Maintenance job'}</a>` : '—',
           v.tds_section ?? '—',
           inr(v.gross_paise),
