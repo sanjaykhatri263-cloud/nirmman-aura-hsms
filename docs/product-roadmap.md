@@ -184,3 +184,16 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Every receipt, inspection, invoice capture and invoice decision is recorded in the hash-chained audit log. No payment or accounting voucher is created.
 - Schema version 14 adds delivery and invoice tables with constraints, uniqueness and lookup indexes.
 - This phase does not prove legal title transfer, tax correctness, vendor payment, or statutory procurement compliance. Quantity, scope, GST, contract clauses, supporting originals and bank execution require separate verification.
+
+
+## AGM & governance engine — phase 1
+
+- Added structured agenda items with sequence, presenter, allotted time, discussion/outcome note and controlled completed/deferred states.
+- Added attendance against active registered user accounts, with present, online and absent states. The dashboard reports attendance against a quorum threshold entered for that meeting by an authorised officer.
+- Quorum thresholds require a source reference. The system does not infer statutory quorum, voting rights, proxy rules, notice periods or member eligibility.
+- Added resolution book with unique references, exact motion wording, proposer/seconder, vote counts, abstentions, computed passed/rejected outcome and a deferred disposition when no vote is recorded.
+- Formal voting is blocked unless a quorum threshold is configured, the recorded attendance reaches it, and proposer/seconder are distinct attendees marked present or online. Vote counts cannot exceed recorded attendance.
+- A resolution can create a linked, assigned committee action with a due date. This connects meeting decisions to the existing accountable work queue.
+- Governance setup, agenda outcomes, attendance and resolutions are written to the hash-chained audit log. Permissions restrict governance mutations to Chairman and Secretary.
+- Schema version 15 adds agenda, attendance and resolution records, meeting quorum/reference fields and a resolution link on committee actions.
+- This is a workflow and evidence register, not a statutory minute book or legal opinion. Notice, quorum, voting entitlement, proxies, signatures, procedure and resolution wording must be checked against the applicable Act, Rules, registered bye-laws and authorised professional advice.

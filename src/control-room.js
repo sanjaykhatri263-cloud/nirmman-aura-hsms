@@ -17,6 +17,9 @@ function controlRoomPage(r) {
   const expiredContracts = one(db, "SELECT COUNT(*) AS n FROM service_contracts WHERE status='ACTIVE' AND end_on<?", today).n;
   const expiringContracts = one(db, "SELECT COUNT(*) AS n FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=?", today, addDays(today,60)).n;
   const overdueContractObligations = one(db, "SELECT COUNT(*) AS n FROM contract_obligations WHERE status IN ('OPEN','IN_PROGRESS') AND due_on<?", today).n;
+  const meetingCount = one(db,'SELECT COUNT(*) AS n FROM committee_meetings').n;
+  const meetingsWithoutQuorum = one(db,'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
+  const openAgendaItems = one(db,"SELECT COUNT(*) AS n FROM meeting_agenda_items WHERE status='OPEN'").n;
 
   const payments = one(db, `SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise),0) AS gross,
     COALESCE(SUM(unallocated_paise),0) AS unallocated
@@ -71,6 +74,8 @@ function controlRoomPage(r) {
     { name: 'Contract end-date control', count: expiredContracts, detail: 'Active agreements whose recorded end date has passed. Confirm extension, replacement or termination using signed evidence.', href: '/admin/contracts', state: expiredContracts ? 'ACTION' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Contract renewal window', count: expiringContracts, detail: 'Active agreements ending within 60 days; check notice terms and procurement lead time.', href: '/admin/contracts', state: expiringContracts ? 'REVIEW' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Contract obligation delivery', count: overdueContractObligations, detail: 'Open or in-progress deliverables past their due dates.', href: '/admin/contracts', state: overdueContractObligations ? 'ACTION' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
+    { name: 'Meeting quorum configuration', count: meetingsWithoutQuorum, detail: 'Meetings without a recorded quorum threshold and source reference. No statutory threshold is inferred.', href: '/admin/governance', state: meetingsWithoutQuorum ? 'REVIEW' : (meetingCount ? 'CLEAR' : 'NOT_STARTED') },
+    { name: 'Open agenda items', count: openAgendaItems, detail: 'Agenda items awaiting a recorded outcome or deferral.', href: '/admin/governance', state: openAgendaItems ? 'REVIEW' : (meetingCount ? 'CLEAR' : 'NOT_STARTED') },
   ];
 
   const statusBadge = (state) => state === 'CLEAR' ? badge('Clear on recorded data', 'good')

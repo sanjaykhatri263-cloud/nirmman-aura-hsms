@@ -1034,6 +1034,169 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/control-room')).status, 403);
   });
 
+  test('AGM governance records agenda, attendance, quorum, votes and linked follow-up', async () => {
+    const meetingsPage = await chair.get('/admin/meetings');
+    const created = await chair.post('/admin/meetings', {
+      _csrf: csrfOf(meetingsPage.text), title: 'Demo AGM Governance Test', meeting_type: 'AGM',
+      meeting_on: '2026-12-20', minutes: 'Synthetic meeting record for integration testing.',
+    });
+    assert.equal(created.status, 303);
+    const meeting = one(app.c.db, 'SELECT * FROM committee_meetings WHERE title=?', 'Demo AGM Governance Test');
+    assert.ok(meeting);
+    const chairmanId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const treasurerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
+    const actionOwnerId = treasurerId;
+
+    let page = await chair.get('/admin/governance');
+    const configured = await chair.post('/admin/governance/meeting-settings', {
+      _csrf: csrfOf(page.text), meeting_id: String(meeting.id), quorum_required: '2',
+      notice_reference: 'DOC-DEMO-AGM-NOTICE-01',
+    });
+    assert.equal(configured.status, 303);
+    for (const userId of [chairmanId, treasurerId]) {
+      page = await chair.get('/admin/governance');
+      const attendance = await chair.post('/admin/governance/attendance', {
+        _csrf: csrfOf(page.text), meeting_id: String(meeting.id), user_id: String(userId), attendance_status: 'PRESENT',
+      });
+      assert.equal(attendance.status, 303);
+    }
+    page = await chair.get('/admin/governance');
+    const agendaCreated = await chair.post('/admin/governance/agenda', {
+      _csrf: csrfOf(page.text), meeting_id: String(meeting.id), title: 'Approve annual lift AMC',
+      presenter: 'Secretary', allotted_minutes: '15',
+    });
+    assert.equal(agendaCreated.status, 303);
+    const agenda = one(app.c.db, 'SELECT * FROM meeting_agenda_items WHERE meeting_id=?', meeting.id);
+    assert.ok(agenda);
+    page = await chair.get('/admin/governance');
+    const agendaUpdated = await chair.post('/admin/governance/agenda/' + agenda.id, {
+      _csrf: csrfOf(page.text), status: 'COMPLETED', discussion_note: 'Proposal discussed and put to vote.',
+    });
+    assert.equal(agendaUpdated.status, 303);
+
+    page = await chair.get('/admin/governance');
+    const resolution = await chair.post('/admin/governance/resolutions', {
+      _csrf: csrfOf(page.text), meeting_id: String(meeting.id), agenda_item_id: String(agenda.id),
+      title: 'Lift AMC approval', motion_text: 'Approve the annual lift AMC as per the comparative statement.',
+      decision_type: 'VOTE', proposer_user_id: String(chairmanId), seconder_user_id: String(treasurerId),
+      votes_for: '2', votes_against: '0', abstentions: '0', evidence_reference: 'DOC-DEMO-AGM-MINUTES-01',
+      action_title: 'Issue signed lift AMC', action_details: 'Complete execution and file the signed copy.',
+      action_owner_id: String(actionOwnerId), action_due_on: '2027-01-15',
+    });
+    assert.equal(resolution.status, 303);
+    const record = one(app.c.db, 'SELECT * FROM meeting_resolutions WHERE meeting_id=?', meeting.id);
+    assert.ok(record);
+    assert.equal(record.outcome, 'PASSED');
+    const linkedAction = one(app.c.db, 'SELECT * FROM committee_actions WHERE resolution_id=?', record.id);
+    assert.ok(linkedAction);
+    assert.equal(linkedAction.assignee_user_id, actionOwnerId);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEETING_RESOLUTION_RECORDED' AND entity_id=?", String(record.id)));
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+    assert.equal((await member.get('/admin/governance')).status, 403);
+
+    const deferred = await chair.post('/admin/meetings', {
+      _csrf: csrfOf((await chair.get('/admin/meetings')).text), title: 'Demo Deferred Meeting',
+      meeting_type: 'SGM', meeting_on: '2026-12-21', minutes: 'No quorum synthetic example.',
+    });
+    assert.equal(deferred.status, 303);
+    const deferredMeeting = one(app.c.db, 'SELECT * FROM committee_meetings WHERE title=?', 'Demo Deferred Meeting');
+    page = await chair.get('/admin/governance');
+    await chair.post('/admin/governance/meeting-settings', {
+      _csrf: csrfOf(page.text), meeting_id: String(deferredMeeting.id), quorum_required: '3',
+      notice_reference: 'DOC-DEMO-SGM-NOTICE-01',
+    });
+    const deferredPage = await chair.get('/admin/governance');
+    const deferredRecord = await chair.post('/admin/governance/resolutions', {
+      _csrf: csrfOf(deferredPage.text), meeting_id: String(deferredMeeting.id), title: 'Deferred item',
+      motion_text: 'Item could not be put to a formal vote because the entered quorum was not reached.',
+      decision_type: 'DEFERRED', proposer_user_id: '', seconder_user_id: '',
+      votes_for: '0', votes_against: '0', abstentions: '0', evidence_reference: 'DOC-DEMO-SGM-MINUTES-01',
+    });
+    assert.equal(deferredRecord.status, 303);
+    assert.equal(one(app.c.db, 'SELECT outcome FROM meeting_resolutions WHERE meeting_id=?', deferredMeeting.id).outcome, 'DEFERRED');
+  });
+
+  test('AGM governance records agenda, attendance, quorum, votes and linked follow-up', async () => {
+    const meetingsPage = await chair.get('/admin/meetings');
+    const created = await chair.post('/admin/meetings', {
+      _csrf: csrfOf(meetingsPage.text), title: 'Demo AGM Governance Test', meeting_type: 'AGM',
+      meeting_on: '2026-12-20', minutes: 'Synthetic meeting record for integration testing.',
+    });
+    assert.equal(created.status, 303);
+    const meeting = one(app.c.db, 'SELECT * FROM committee_meetings WHERE title=?', 'Demo AGM Governance Test');
+    assert.ok(meeting);
+    const chairmanId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const treasurerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
+
+    let page = await chair.get('/admin/governance');
+    const configured = await chair.post('/admin/governance/meeting-settings', {
+      _csrf: csrfOf(page.text), meeting_id: String(meeting.id), quorum_required: '2',
+      notice_reference: 'DOC-DEMO-AGM-NOTICE-01',
+    });
+    assert.equal(configured.status, 303);
+    for (const userId of [chairmanId, treasurerId]) {
+      page = await chair.get('/admin/governance');
+      const attendance = await chair.post('/admin/governance/attendance', {
+        _csrf: csrfOf(page.text), meeting_id: String(meeting.id), user_id: String(userId), attendance_status: 'PRESENT',
+      });
+      assert.equal(attendance.status, 303);
+    }
+    page = await chair.get('/admin/governance');
+    const agendaCreated = await chair.post('/admin/governance/agenda', {
+      _csrf: csrfOf(page.text), meeting_id: String(meeting.id), title: 'Approve annual lift AMC',
+      presenter: 'Secretary', allotted_minutes: '15',
+    });
+    assert.equal(agendaCreated.status, 303);
+    const agenda = one(app.c.db, 'SELECT * FROM meeting_agenda_items WHERE meeting_id=?', meeting.id);
+    assert.ok(agenda);
+    page = await chair.get('/admin/governance');
+    const agendaUpdated = await chair.post('/admin/governance/agenda/' + agenda.id, {
+      _csrf: csrfOf(page.text), status: 'COMPLETED', discussion_note: 'Proposal discussed and put to vote.',
+    });
+    assert.equal(agendaUpdated.status, 303);
+
+    page = await chair.get('/admin/governance');
+    const resolution = await chair.post('/admin/governance/resolutions', {
+      _csrf: csrfOf(page.text), meeting_id: String(meeting.id), agenda_item_id: String(agenda.id),
+      title: 'Lift AMC approval', motion_text: 'Approve the annual lift AMC as per the comparative statement.',
+      decision_type: 'VOTE', proposer_user_id: String(chairmanId), seconder_user_id: String(treasurerId),
+      votes_for: '2', votes_against: '0', abstentions: '0', evidence_reference: 'DOC-DEMO-AGM-MINUTES-01',
+      action_title: 'Issue signed lift AMC', action_details: 'Complete execution and file the signed copy.',
+      action_owner_id: String(treasurerId), action_due_on: '2027-01-15',
+    });
+    assert.equal(resolution.status, 303);
+    const record = one(app.c.db, 'SELECT * FROM meeting_resolutions WHERE meeting_id=?', meeting.id);
+    assert.ok(record);
+    assert.equal(record.outcome, 'PASSED');
+    const linkedAction = one(app.c.db, 'SELECT * FROM committee_actions WHERE resolution_id=?', record.id);
+    assert.ok(linkedAction);
+    assert.equal(linkedAction.assignee_user_id, treasurerId);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEETING_RESOLUTION_RECORDED' AND entity_id=?", String(record.id)));
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+    assert.equal((await member.get('/admin/governance')).status, 403);
+
+    const deferred = await chair.post('/admin/meetings', {
+      _csrf: csrfOf((await chair.get('/admin/meetings')).text), title: 'Demo Deferred Meeting',
+      meeting_type: 'SGM', meeting_on: '2026-12-21', minutes: 'No quorum synthetic example.',
+    });
+    assert.equal(deferred.status, 303);
+    const deferredMeeting = one(app.c.db, 'SELECT * FROM committee_meetings WHERE title=?', 'Demo Deferred Meeting');
+    page = await chair.get('/admin/governance');
+    await chair.post('/admin/governance/meeting-settings', {
+      _csrf: csrfOf(page.text), meeting_id: String(deferredMeeting.id), quorum_required: '3',
+      notice_reference: 'DOC-DEMO-SGM-NOTICE-01',
+    });
+    const deferredPage = await chair.get('/admin/governance');
+    const deferredRecord = await chair.post('/admin/governance/resolutions', {
+      _csrf: csrfOf(deferredPage.text), meeting_id: String(deferredMeeting.id), title: 'Deferred item',
+      motion_text: 'Item could not be put to a formal vote because the entered quorum was not reached.',
+      decision_type: 'DEFERRED', proposer_user_id: '', seconder_user_id: '',
+      votes_for: '0', votes_against: '0', abstentions: '0', evidence_reference: 'DOC-DEMO-SGM-MINUTES-01',
+    });
+    assert.equal(deferredRecord.status, 303);
+    assert.equal(one(app.c.db, 'SELECT outcome FROM meeting_resolutions WHERE meeting_id=?', deferredMeeting.id).outcome, 'DEFERRED');
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
