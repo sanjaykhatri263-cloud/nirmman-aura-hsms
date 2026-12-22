@@ -1,0 +1,106 @@
+import { addDays, istDate } from './dates.js';
+import { many, one } from './db.js';
+import { badge, card, fmtDate, html, table } from './html.js';
+import { render, requireUser } from './pages/common.js';
+
+/**
+ * A plain-language daily brief assembled from existing operational registers.
+ * It is deliberately read-only: it prioritises work but never changes a record.
+ */
+function dailyBriefPage(r) {
+  requireUser(r, 'admin.view');
+  const db = r.c.db;
+  const today = istDate();
+  const weekEnd = addDays(today, 7);
+
+  const actions = many(db, `SELECT a.id, a.title, COALESCE(u.name, a.assigned_to, 'Unassigned') AS owner,
+      a.assignee_user_id, a.due_on, a.status, 'Committee action' AS kind
+    FROM committee_actions a
+    LEFT JOIN users u ON u.id = a.assignee_user_id
+    WHERE a.status IN ('OPEN','IN_PROGRESS')`);
+  const jobs = many(db, `SELECT w.id, w.title, COALESCE(u.name, v.name, 'Unassigned') AS owner,
+      w.assignee_user_id, w.due_on, w.status, w.priority, 'Work order' AS kind
+    FROM work_orders w
+    LEFT JOIN vendors v ON v.id = w.vendor_id
+    LEFT JOIN users u ON u.id = w.assignee_user_id
+    WHERE w.status IN ('OPEN','IN_PROGRESS')`);
+
+  const all = [...actions, ...jobs].map((item) => ({
+    ...item,
+    overdue: Boolean(item.due_on && item.due_on < today),
+    dueSoon: Boolean(item.due_on && item.due_on >= today && item.due_on <= weekEnd),
+    unassigned: !item.assignee_user_id,
+    href: item.kind === 'Work order' ? '/admin/work-orders' : '/admin/actions',
+  })).sort((a, b) => {
+    const rank = (x) => x.overdue ? 0 : x.unassigned ? 1 : x.dueSoon ? 2 : 3;
+    return rank(a) - rank(b) || (a.due_on || '9999').localeCompare(b.due_on || '9999');
+  });
+
+  const overdue = all.filter((x) => x.overdue);
+  const unassigned = all.filter((x) => x.unassigned);
+  const dueSoon = all.filter((x) => x.dueSoon);
+  const roleGuidance = {
+    CHAIRMAN: ['Review overdue commitments and unblock escalations.', 'प्रलंबित कामांचा आढावा घ्या आणि अडथळे दूर करा.'],
+    SECRETARY: ['Coordinate owners, member communication and committee follow-ups.', 'जबाबदार व्यक्ती, सभासद संवाद आणि समितीचा पाठपुरावा समन्वित करा.'],
+    TREASURER: ['Check work that may affect approvals, vendor commitments or budgets.', 'मंजुरी, पुरवठादार बांधिलकी किंवा अंदाजपत्रकावर परिणाम करणाऱ्या कामांची तपासणी करा.'],
+    AUDITOR: ['Review overdue items and check that closure evidence is recorded.', 'प्रलंबित बाबी तपासा आणि काम पूर्ण झाल्याचा पुरावा नोंदवला आहे का ते पाहा.'],
+  };
+  const guidance = roleGuidance[r.user.role] ?? ['Start with the highest-priority item and ask the responsible office bearer for an update.', 'सर्वाधिक प्राधान्याच्या कामापासून सुरुवात करा आणि जबाबदार पदाधिकाऱ्याकडून माहिती घ्या.']);
+
+  const focusRows = all.slice(0, 12).map((x) => [
+    html`<a href="${x.href}">${x.title}</a>`,
+    x.kind,
+    x.owner,
+    x.due_on ? fmtDate(x.due_on) : 'Date not set',
+    x.overdue ? badge('Overdue', 'bad') : x.unassigned ? badge('Assign owner', 'warn') : x.dueSoon ? badge('Due soon', 'warn') : badge('Open', 'info'),
+  ]);
+
+  render(r, { title: 'Today · Guided operations', body: html`
+    <section class="workspace-panel">
+      <div class="workspace-heading">
+        <div>
+          <span class="workspace-kicker" data-en="YOUR DAILY BRIEF" data-mr="तुमचा दैनिक आढावा">YOUR DAILY BRIEF</span>
+          <h1 data-en="What needs attention today?" data-mr="आज कोणत्या बाबींवर लक्ष द्यायचे?">What needs attention today?</h1>
+          <p class="muted" data-en="A simple starting point for committee work. The system brings existing open tasks together and suggests where to begin." data-mr="समितीच्या कामासाठी सोपी सुरुवात. प्रणाली सध्या सुरू असलेली कामे एकत्र आणते आणि कुठून सुरुवात करावी हे सुचवते.">A simple starting point for committee work. The system brings existing open tasks together and suggests where to begin.</p>
+        </div>
+        <span class="workspace-role">${r.user.role}</span>
+      </div>
+      <p><strong data-en="Your role's focus" data-mr="तुमच्या भूमिकेचे प्राधान्य">Your role's focus</strong><br><span data-en="${guidance[0]}" data-mr="${guidance[1]}">${guidance[0]}</span></p>
+      <p class="muted">As of ${fmtDate(today)} · Live from the existing registers</p>
+    </section>
+
+    <section class="grid-cards task-kpis" aria-label="Daily work summary">
+      ${card('Open tasks', String(all.length), 'Committee actions + work orders', all.length ? 'info' : 'good')}
+      ${card('Overdue', String(overdue.length), 'Past their target date', overdue.length ? 'bad' : 'good')}
+      ${card('Need an owner', String(unassigned.length), 'Assignment is missing', unassigned.length ? 'warn' : 'good')}
+      ${card('Due in 7 days', String(dueSoon.length), 'Upcoming commitments', dueSoon.length ? 'warn' : 'good')}
+    </section>
+
+    <h2 data-en="Start here · Priority queue" data-mr="येथून सुरुवात करा · प्राधान्य यादी">Start here · Priority queue</h2>
+    <p class="muted" data-en="Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record." data-mr="प्रथम मुदत संपलेली कामे, त्यानंतर जबाबदार व्यक्ती नसलेली आणि जवळ येणारी कामे दिसतात. नोंद तपासण्यासाठी किंवा बदलण्यासाठी संबंधित नोंदवही उघडा.">Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record.</p>
+    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date' }, { label: 'Next signal' }], focusRows, { empty: 'No open committee actions or work orders are recorded. Check preventive maintenance and upcoming compliance separately.' })}
+
+    <h2 data-en="A simple 4-step routine" data-mr="सोपे ४ टप्प्यांचे नियोजन">A simple 4-step routine</h2>
+    <section class="grid-cards">
+      ${card('1 · Review', 'Read the issue', 'Confirm what is actually pending before acting.')}
+      ${card('2 · Own', 'Name one responsible person', 'Use the relevant action or work-order register.')}
+      ${card('3 · Date', 'Set a realistic due date', 'Agree a target and communicate it to the owner.')}
+      ${card('4 · Prove', 'Record closure evidence', 'Add a work note or evidence reference before closing.')}
+    </section>
+
+    <h2 data-en="Go directly to a register" data-mr="थेट नोंदवही उघडा">Go directly to a register</h2>
+    <div class="workspace-links">
+      <a class="workspace-link" href="/admin/tasks"><span data-en="All tasks" data-mr="सर्व कामे">All tasks</span><span>↗</span></a>
+      <a class="workspace-link" href="/admin/my-work"><span data-en="My assigned work" data-mr="माझी नेमलेली कामे">My assigned work</span><span>↗</span></a>
+      <a class="workspace-link" href="/admin/requests"><span data-en="Member service desk" data-mr="सभासद सेवा केंद्र">Member service desk</span><span>↗</span></a>
+      <a class="workspace-link" href="/admin/compliance"><span data-en="Compliance calendar" data-mr="अनुपालन दिनदर्शिका">Compliance calendar</span><span>↗</span></a>
+      <a class="workspace-link" href="/admin/digital-twin"><span data-en="Society Digital Twin" data-mr="सोसायटी डिजिटल ट्विन">Society Digital Twin</span><span>↗</span></a>
+      <a class="workspace-link" href="/admin/intelligence"><span data-en="Intelligence radar" data-mr="इंटेलिजन्स रडार">Intelligence radar</span><span>↗</span></a>
+    </div>
+    <p class="muted" data-en="This is a prioritisation aid, not an automatic instruction. Counts only reflect records entered in HSMS; an empty queue does not prove that no real-world work is pending. No record is changed by opening this page." data-mr="हे प्राधान्य ठरवण्यासाठीचे सहाय्यक साधन आहे; स्वयंचलित आदेश नाही. संख्या HSMS मध्ये नोंदवलेल्या माहितीवर आधारित आहेत. यादी रिकामी असणे म्हणजे प्रत्यक्षात कोणतेही काम बाकी नाही असे सिद्ध होत नाही. हे पृष्ठ उघडल्याने कोणतीही नोंद बदलत नाही.">This is a prioritisation aid, not an automatic instruction. Counts only reflect records entered in HSMS; an empty queue does not prove that no real-world work is pending. No record is changed by opening this page.</p>
+  `});
+}
+
+export function guidedOperationsRoutes(router) {
+  router.get('/admin/today', dailyBriefPage);
+}
