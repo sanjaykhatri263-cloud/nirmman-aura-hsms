@@ -129,17 +129,17 @@ function addQuote(r) {
   const deliveryRaw=String(r.fields.delivery_days??'').trim(), delivery=deliveryRaw?parseCount(deliveryRaw):null;
   const valid=optionalDate(r.fields.validity_until,'Quote validity date');
   const terms=text(r.fields.terms,2000), evidence=text(r.fields.evidence_reference,240);
-  if(!request||!vendor||!quoteRef||!amount||amount<=0||tax<0||(deliveryRaw&&(!delivery||delivery>3650))) throw new UserError('Check the open requirement, active vendor, quote reference and amounts.');
+  if(!request||!vendor||!quoteRef||!evidence||!amount||amount<=0||tax<0||(deliveryRaw&&(!delivery||delivery>3650))) throw new UserError('Check the open requirement, active vendor, quote reference and amounts.');
   transaction(r.c.db,()=>{
     const saved=run(r.c.db,`INSERT INTO procurement_quotes (request_id,vendor_id,quote_ref,amount_paise,tax_paise,delivery_days,validity_until,terms,evidence_reference,submitted_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-      requestId,vendorId,quoteRef,amount,tax,delivery,valid,terms||null,evidence||null,r.user.id,new Date().toISOString());
+      requestId,vendorId,quoteRef,amount,tax,delivery,valid,terms||null,evidence,r.user.id,new Date().toISOString());
     appendAudit(r.c.db,{actorId:r.user.id,action:'PROCUREMENT_QUOTE_RECORDED',entity:'procurement_quotes',entityId:saved.lastId,payload:{request_id:requestId,vendor_id:vendorId,total_paise:amount+tax}});
   });
   flashRedirect(r,'/admin/procurement','ok','Vendor quotation recorded.');
 }
 
 function saveDeclaration(r) {
-  requireUser(r,'procurement.manage');
+  requireUser(r,'procurement.declare');
   const requestId=idParam(r.params.id), hasConflict=String(r.fields.has_conflict??'');
   const note=text(r.fields.declaration_note,1200);
   if(!['0','1'].includes(hasConflict)||!note) throw new UserError('Select a conflict status and enter the declaration.');
@@ -163,6 +163,8 @@ function awardRequest(r) {
   const officerCount=one(r.c.db,"SELECT COUNT(*) AS n FROM users WHERE active=1 AND role!='MEMBER'").n;
   const declaredCount=one(r.c.db,'SELECT COUNT(*) AS n FROM procurement_declarations d JOIN users u ON u.id=d.user_id WHERE d.request_id=? AND u.active=1 AND u.role!=\'MEMBER\'',requestId).n;
   const conflict=one(r.c.db,'SELECT has_conflict FROM procurement_declarations WHERE request_id=? AND user_id=?',requestId,r.user.id);
+  if(request.created_by===r.user.id) throw new UserError('The requirement maker cannot approve its award; a different authorised officer must decide.');
+  if(quote.validity_until && quote.validity_until < new Date().toISOString().slice(0,10)) throw new UserError('The selected quotation has expired; obtain a current offer before award.');
   const quoteCount=one(r.c.db,'SELECT COUNT(DISTINCT vendor_id) AS n FROM procurement_quotes WHERE request_id=?',requestId).n;
   if(quoteCount<2) throw new UserError('At least two distinct vendor quotations are required before award.');
   if(declaredCount<officerCount) throw new UserError('Every active committee officer must record a conflict-of-interest declaration first.');
