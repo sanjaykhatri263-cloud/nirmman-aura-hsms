@@ -16,7 +16,7 @@ test('schema v31 adds member request feedback while preserving legacy migration 
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,30);
+  assert.equal(one(db,'PRAGMA user_version').user_version,31);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='contract_service_visits'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='purchase_delivery_inventory_links'"));
@@ -33,7 +33,7 @@ test('schema v31 adds member request feedback while preserving legacy migration 
   migrate(db);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,30);
+  assert.equal(one(db,'PRAGMA user_version').user_version,31);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
