@@ -412,6 +412,22 @@ describe('society app', () => {
     assert.equal(closed.location, '/admin/requests');
     assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'DONE');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)));
+    const progressRequest = one(app.c.db, "SELECT id FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
+    run(app.c.db, "UPDATE member_requests SET status = 'OPEN' WHERE id = ?", progressRequest.id);
+    const progressPage = await chair.get('/admin/requests');
+    const progressSave = await chair.post(`/admin/requests/${progressRequest.id}/update`, {
+      _csrf: csrfOf(progressPage.text),
+      progress_note: 'The ownership and area records are being checked against the filed agreement.',
+    });
+    assert.equal(progressSave.status, 303);
+    assert.equal(one(app.c.db, 'SELECT progress_note FROM member_requests WHERE id = ?', progressRequest.id).progress_note,
+      'The ownership and area records are being checked against the filed agreement.');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_PROGRESS_UPDATED' AND entity_id = ?", String(progressRequest.id)));
+    const memberStatus = await member.get('/me/requests');
+    assert.match(memberStatus.text, /The ownership and area records are being checked/);
+    assert.match(memberStatus.text, /Latest office update/);
+    const memberExport = await member.get('/me/export.json');
+    assert.match(memberExport.text, /progress_note/);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
   });
 
