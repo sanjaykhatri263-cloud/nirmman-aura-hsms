@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -241,6 +241,14 @@ CREATE TABLE IF NOT EXISTS vouchers (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS expense_categories (
+  code TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS expense_budgets (
   id INTEGER PRIMARY KEY,
   financial_year TEXT NOT NULL,
@@ -373,6 +381,10 @@ export function migrate(db) {
     db.exec("ALTER TABLE vouchers ADD COLUMN expense_category TEXT NOT NULL DEFAULT 'OTHER'");
   }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
+  const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
+  const now = new Date().toISOString();
+  for (const [code, label] of defaults) insertCategory.run(code, label, now);
 }
 
 /**
