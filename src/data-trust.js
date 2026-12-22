@@ -105,6 +105,38 @@ export function dataTrustFindings(db, today) {
   if (duplicateRefs.length) add('REVIEW','DUPLICATE_PAYMENT_REFERENCE','Bank or cheque reference appears on multiple receipts',
     duplicateRefs.map(x => x.reference+' · '+x.receipts).join('; '), '/admin/payments', duplicateRefs.length);
 
+  // Ownership is a separate evidence register. These checks never infer legal title or
+  // change billing/member access; they only surface records that need human source review.
+  const ownershipShareOverages = many(db, `
+    SELECT f.id,f.wing,f.number,ROUND(SUM(o.ownership_share_percent),2) AS recorded_share,
+           COUNT(*) AS entries
+      FROM flats f JOIN flat_ownership o ON o.flat_id=f.id
+     WHERE f.active=1 AND o.effective_from<=?
+       AND (o.effective_to IS NULL OR o.effective_to>=?)
+       AND o.ownership_share_percent IS NOT NULL
+     GROUP BY f.id
+    HAVING SUM(o.ownership_share_percent)>100.0001
+     ORDER BY recorded_share DESC LIMIT 100
+  `, today, today);
+  if (ownershipShareOverages.length) add('HIGH','OWNERSHIP_SHARE_OVER_100',
+    'Recorded current ownership shares exceed 100%',
+    ownershipShareOverages.map(x => x.wing+'-'+x.number+' · '+x.recorded_share+'% across '+x.entries+' entries').join('; '),
+    '/admin/ownership', ownershipShareOverages.length);
+
+  const ownershipEvidenceReview = many(db, `
+    SELECT o.id,o.owner_name,o.verification_status,f.wing,f.number
+      FROM flat_ownership o JOIN flats f ON f.id=o.flat_id
+     WHERE f.active=1 AND o.effective_from<=?
+       AND (o.effective_to IS NULL OR o.effective_to>=?)
+       AND o.verification_status IN ('UNVERIFIED','REJECTED')
+     ORDER BY CASE o.verification_status WHEN 'REJECTED' THEN 0 ELSE 1 END,
+              f.wing,f.number,o.owner_name LIMIT 200
+  `, today, today);
+  if (ownershipEvidenceReview.length) add('REVIEW','OWNERSHIP_EVIDENCE_REVIEW',
+    'Current ownership entries need source-evidence review',
+    ownershipEvidenceReview.map(x => x.wing+'-'+x.number+' · '+x.owner_name+' ('+x.verification_status+')').join('; '),
+    '/admin/ownership', ownershipEvidenceReview.length);
+
   const rank = { HIGH: 0, REVIEW: 1, INFO: 2 };
   findings.sort((a,b) => rank[a.severity]-rank[b.severity] || a.title.localeCompare(b.title));
   return findings;
@@ -151,7 +183,7 @@ function dataTrustPage(r) {
     <h2>Exceptions and next actions</h2>
     ${table([{label:'Priority'},{label:'What needs attention'},{label:'Next step'}],rows,{empty:'No exceptions were found by the current checks. This is not a certification that all source records are complete.'})}
     <h2>Coverage</h2>
-    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Ownership evidence, opening balances and source-document completeness remain separate review tasks.</p>
+    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Current ownership share totals and unverified/rejected ownership evidence are now included; missing ownership entries, opening balances and source-document completeness remain separate review tasks.</p>
     <p><a href="/admin/flats">Flats</a> · <a href="/admin/users">Members</a> · <a href="/admin/billing">Bills</a> · <a href="/admin/payments">Receipts</a> · <a href="/admin/bank-reconciliation">Bank reconciliation</a></p>
   `});
 }

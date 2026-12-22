@@ -43,6 +43,26 @@ test('detects a flat-to-receipt cross-link and an unlinked occupied register',()
   assert.ok(codes.includes('CROSS_FLAT_ALLOCATION'));
 });
 
+test('ownership share overages and unverified evidence appear in the trust radar',()=>{
+  setup();
+  const a=flat('B','201');
+  const creator=member('Office Bearer',a);
+  run(db,`INSERT INTO flat_ownership
+    (flat_id,owner_name,relation,ownership_share_percent,effective_from,verification_status,created_by,created_at)
+    VALUES (?,?,'OWNER',60,'2020-01-01','UNVERIFIED',?,'2026-04-01T00:00:00.000Z')`,a,'Owner One',creator);
+  run(db,`INSERT INTO flat_ownership
+    (flat_id,owner_name,relation,ownership_share_percent,effective_from,verification_status,created_by,created_at)
+    VALUES (?,?,'CO_OWNER',50,'2020-01-01','REJECTED',?,'2026-04-01T00:00:00.000Z')`,a,'Owner Two',creator);
+  const findings=dataTrustFindings(db,'2026-12-22');
+  const overage=findings.find(x=>x.code==='OWNERSHIP_SHARE_OVER_100');
+  const evidence=findings.find(x=>x.code==='OWNERSHIP_EVIDENCE_REVIEW');
+  assert.equal(overage?.severity,'HIGH');
+  assert.equal(overage?.count,1);
+  assert.equal(evidence?.severity,'REVIEW');
+  assert.equal(evidence?.count,2);
+  assert.equal(overage?.href,'/admin/ownership');
+});
+
 test('detects receipt arithmetic mismatch and active member without a flat',()=>{
   setup();
   const a=flat('A','101'); member('Demo Member',a); member('Unlinked Demo',null);
