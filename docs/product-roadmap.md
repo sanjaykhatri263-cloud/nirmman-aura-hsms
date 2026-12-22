@@ -93,3 +93,12 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - A successful import runs in one database transaction and appends an audit event containing the operator, source filename, row counts, parser version and SHA-256 file fingerprint. The uploaded file itself is not retained.
 - Added a monthly MIS CSV export combining bill issue activity, cleared receipts and recorded vendor vouchers by month. It is an operational activity summary, not a cash-flow statement or audited financial statement; receipts and bills may differ in timing and allocation.
 - This first upload workflow intentionally supports vendors only. Member, bank, payment and voucher migrations require dedicated field mapping, reconciliation, maker-checker approval and rollback design before enabling bulk writes.
+
+
+## Delivered audit assurance and corrective-action workflow
+
+- Added an audit observation register with numbered references, severity, control area, source reference, accountable committee owner and target date.
+- Management response captures the explanation, corrective action, evidence reference, revised owner and due date.
+- Closure requires a response, action and evidence reference, and a different user from the original finding creator. Every create, response and closure is recorded in the hash-chained audit log.
+- Permissions separate observation creation, management updates and closure verification. Auditor role can raise findings and read records but cannot change management responses; auditor or chairman may verify closure, subject to creator-separation.
+- This is an internal assurance workflow. It does not establish statutory audit independence or replace an appointed auditor's professional judgement.
