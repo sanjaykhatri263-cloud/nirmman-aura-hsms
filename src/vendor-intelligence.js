@@ -34,7 +34,7 @@ export function vendorIntelligenceSnapshot(db, asOf=new Date().toISOString().sli
       AND x.status='APPROVED' AND x.paid_on BETWEEN ? AND ?) name_matched_voucher_gross_paise_365
     FROM vendors v ORDER BY v.active DESC,v.name COLLATE NOCASE`,
     since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,
-    since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,since,asOf,asOf,asOf,asOf,asOf,
+    since,asOf,since,asOf,since,asOf,since,asOf,asOf,asOf,asOf,asOf,
     since,asOf,since,asOf,since,asOf,since,asOf);
   const summary={
     vendors:rows.length,
