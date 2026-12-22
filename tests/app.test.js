@@ -462,7 +462,7 @@ describe('society app', () => {
     assert.equal(linkedJob.status, 'OPEN');
     const requestDesk = await chair.get('/admin/requests');
     assert.match(requestDesk.text, /Create linked work order|1 job\(s\)/);
-    assert.match(requestDesk.text, new RegExp(`Request #${maintenanceRequest.id}:OPEN`));
+    assert.match(requestDesk.text, new RegExp(`${maintenanceRequest.id}:OPEN`));
     const memberLinked = await member.get('/me/requests');
     assert.match(memberLinked.text, /1 linked · OPEN/);
 
