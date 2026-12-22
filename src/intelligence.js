@@ -27,6 +27,7 @@ function intelligencePage(r) {
   const openObservations = many(db, "SELECT id, reference_no, title, severity, due_on, status FROM audit_observations WHERE status NOT IN ('CLOSED','REJECTED') ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END, due_on LIMIT 100");
   const agedRequests = one(db, "SELECT COUNT(*) AS n FROM member_requests WHERE status = 'OPEN' AND date(created_at) <= date(?, '-7 day')", today).n;
   const unscheduledAssets = one(db, "SELECT COUNT(*) AS n FROM assets WHERE status != 'RETIRED' AND next_service_on IS NULL").n;
+  const assetsWithoutHistory = one(db, "SELECT COUNT(*) AS n FROM assets a WHERE a.status!='RETIRED' AND NOT EXISTS (SELECT 1 FROM asset_service_events e WHERE e.asset_id=a.id)").n;
   const expiringContracts = many(db, "SELECT id,contract_no,title,end_on,notice_days FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=? ORDER BY end_on LIMIT 100", today, addDays(today,60));
   const expiredContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on<? ORDER BY end_on LIMIT 100", today);
   const overdueContractObligations = many(db, "SELECT o.id,o.title,o.due_on,c.contract_no,c.title contract_title FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id WHERE o.status IN ('OPEN','IN_PROGRESS') AND o.due_on<? ORDER BY o.due_on LIMIT 100", today);
@@ -54,6 +55,7 @@ function intelligencePage(r) {
   add('ATTENTION', 'Member services', 'Member requests are open for more than seven days', 'Review ageing requests and assign a clear next action.', agedRequests, '/admin/requests');
   add('ATTENTION', 'Audit & assurance', 'High-severity audit observations remain open', 'Confirm management response, corrective action and independent verification.', openObservations.filter(x => x.severity === 'HIGH').length, '/admin/assurance');
   add('ATTENTION', 'Facilities', 'Active assets have no next service date', 'Add the maintenance interval or next due date to avoid a blind spot.', unscheduledAssets, '/admin/assets');
+  add('ATTENTION', 'Asset lifecycle', 'Active assets have no recorded service history', 'Build an evidence-backed baseline by recording completed inspections and maintenance visits.', assetsWithoutHistory, '/admin/asset-lifecycle');
   add('HIGH', 'Contract continuity', 'Active contracts have passed their recorded end date', 'Verify whether the agreement was extended, replaced or terminated; update status only against documentary evidence.', expiredContracts.length, '/admin/contracts');
   add('HIGH', 'Contract performance', 'Contract obligations are overdue', 'Contact the accountable officer, review vendor delivery and attach service evidence or a documented waiver.', overdueContractObligations.length, '/admin/contracts');
   add('ATTENTION', 'Contract renewal', 'Contracts enter their 60-day renewal window', 'Review notice clauses, performance history, budget and procurement lead time before the recorded notice deadline.', expiringContracts.length, '/admin/contracts');
@@ -113,6 +115,7 @@ function intelligencePage(r) {
         <h2>Data quality & early warning</h2>
         <div class="signal-grid">
           <article class="signal-card"><span class="signal-domain">ASSET REGISTER</span><div class="signal-count">${unscheduledAssets}</div><h3>Assets without service dates</h3><p>Missing schedules reduce preventive-maintenance visibility.</p><a href="/admin/assets">Improve asset records ↗</a></article>
+          <article class="signal-card"><span class="signal-domain">SERVICE HISTORY</span><div class="signal-count">${assetsWithoutHistory}</div><h3>Assets with no recorded service history</h3><p>Historical records improve lifecycle visibility and maintenance planning.</p><a href="/admin/asset-lifecycle">Open lifecycle intelligence ↗</a></article>
           <article class="signal-card"><span class="signal-domain">WARRANTY RADAR</span><div class="signal-count">${warrantySoon.length}</div><h3>Warranties expiring soon</h3><p>Thirty-day forward look from ${fmtDate(today)}.</p><a href="/admin/assets">Review warranties ↗</a></article>
           <article class="signal-card"><span class="signal-domain">MEMBER EXPERIENCE</span><div class="signal-count">${agedRequests}</div><h3>Ageing service requests</h3><p>Open requests older than seven calendar days.</p><a href="/admin/requests">Clear the service queue ↗</a></article>
         </div>
