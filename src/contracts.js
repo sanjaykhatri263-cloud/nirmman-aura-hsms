@@ -248,5 +248,6 @@ export function contractRoutes(router){
     .post('/admin/contracts',createContract,{back:'/admin/contracts'})
     .post('/admin/contracts/:id/status',updateContractStatus,{back:'/admin/contracts'})
     .post('/admin/contracts/obligations',createObligation,{back:'/admin/contracts'})
-    .post('/admin/contracts/obligations/:id',updateObligation,{back:'/admin/contracts'})\n    .post('/admin/contracts/service-visits',createServiceVisit,{back:'/admin/contracts'});
+    .post('/admin/contracts/obligations/:id',updateObligation,{back:'/admin/contracts'})
+    .post('/admin/contracts/service-visits',createServiceVisit,{back:'/admin/contracts'});
 }
