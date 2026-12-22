@@ -98,4 +98,51 @@
       }
     });
   }
+
+  const scenarioLab = document.querySelector('[data-scenario-lab]');
+  if (scenarioLab) {
+    const scenarioInput = (name) => scenarioLab.querySelector('[data-scenario-input="' + name + '"]');
+    const scenarioOutput = (name) => scenarioLab.querySelector('[data-scenario-output="' + name + '"]');
+    const scenarioBar = (name) => scenarioLab.querySelector('[data-scenario-bar="' + name + '"]');
+    const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+    const numeric = (name) => Number(scenarioInput(name)?.value ?? 0) || 0;
+    const show = (name, value) => { const node = scenarioOutput(name); if (node) node.textContent = value; };
+    const calculateScenario = () => {
+      const charge = Math.max(0, Math.min(100000, numeric('charge')));
+      const flats = Math.max(0, Math.min(10000, Math.floor(numeric('flats'))));
+      const realization = Math.max(0, Math.min(100, numeric('realization')));
+      const baseline = Math.max(0, Math.min(1000000000, numeric('cost')));
+      const uplift = Math.max(-50, Math.min(200, numeric('uplift')));
+      const other = Math.max(0, Math.min(1000000000, numeric('other')));
+      const receipts = charge * flats * 12 * realization / 100;
+      const projectedCost = baseline * (1 + uplift / 100);
+      const balance = receipts + other - projectedCost;
+      const denominator = flats * 12 * realization / 100;
+      const breakEven = denominator > 0 ? Math.max(0, (projectedCost - other) / denominator) : null;
+      const perFlat = flats > 0 ? projectedCost / (flats * 12) : null;
+      show('receipts', money.format(receipts));
+      show('cost', money.format(projectedCost));
+      show('other', money.format(other));
+      show('balance', money.format(balance));
+      show('breakEven', breakEven === null ? 'Enter contributing flats and a positive collection rate' : money.format(breakEven));
+      show('perFlat', perFlat === null ? '—' : money.format(perFlat));
+      const maximum = Math.max(receipts, projectedCost, 1);
+      for (const name of ['receipts', 'cost']) {
+        const bar = scenarioBar(name);
+        if (bar) bar.style.width = Math.max(0, Math.min(100, (name === 'receipts' ? receipts : projectedCost) / maximum * 100)) + '%';
+      }
+      const status = scenarioLab.querySelector('[data-scenario-status]');
+      if (status) {
+        status.textContent = balance >= 0
+          ? 'Projected annual surplus: ' + money.format(balance)
+          : 'Projected annual funding gap: ' + money.format(Math.abs(balance));
+        status.dataset.tone = balance >= 0 ? 'good' : 'warn';
+      }
+    };
+    scenarioLab.addEventListener('input', (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.matches('[data-scenario-input]')) calculateScenario();
+    });
+    calculateScenario();
+  }
+
 })();
