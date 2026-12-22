@@ -885,7 +885,7 @@ describe('society app', () => {
   test('procurement requires comparable quotes, officer declarations and independent award', async () => {
     const page = await chair.get('/admin/procurement');
     assert.equal(page.status, 200);
-    assert.match(page.text, /Procurement &amp; Contract Intelligence/);
+    assert.match(page.text, /Procurement & Contract Intelligence/);
     const now = new Date().toISOString();
     const v1 = run(app.c.db, "INSERT INTO vendors (name,category,active,created_at) VALUES (?,?,1,?)", 'Procurement Vendor Alpha', 'Electrical', now).lastId;
     const v2 = run(app.c.db, "INSERT INTO vendors (name,category,active,created_at) VALUES (?,?,1,?)", 'Procurement Vendor Beta', 'Electrical', now).lastId;
