@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -145,7 +145,7 @@ CREATE TABLE IF NOT EXISTS deposits (
 
 CREATE TABLE IF NOT EXISTS approvals (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('INTEREST_WAIVER','DEPOSIT_REFUND','BILL_VOID','PAYMENT_REVERSAL')),
+  kind TEXT NOT NULL CHECK (kind IN ('INTEREST_WAIVER','DEPOSIT_REFUND','BILL_VOID','PAYMENT_REVERSAL','VOUCHER_PAYMENT')),
   ref_id INTEGER NOT NULL,
   amount_paise INTEGER NOT NULL DEFAULT 0,
   reason TEXT NOT NULL,
@@ -237,6 +237,7 @@ CREATE TABLE IF NOT EXISTS vouchers (
   paid_on TEXT NOT NULL,
   mode TEXT NOT NULL,
   expense_category TEXT NOT NULL DEFAULT 'OTHER',
+  status TEXT NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING_APPROVAL','APPROVED','REJECTED')),
   created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL
 );
@@ -407,6 +408,27 @@ export function migrate(db) {
   if (!voucherColumns.includes('expense_category')) {
     db.exec("ALTER TABLE vouchers ADD COLUMN expense_category TEXT NOT NULL DEFAULT 'OTHER'");
   }
+  const approvalSql = one(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approvals'")?.sql ?? '';
+  if (!approvalSql.includes('VOUCHER_PAYMENT')) {
+    db.exec(`CREATE TABLE approvals_v9 (
+      id INTEGER PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('INTEREST_WAIVER','DEPOSIT_REFUND','BILL_VOID','PAYMENT_REVERSAL','VOUCHER_PAYMENT')),
+      ref_id INTEGER NOT NULL,
+      amount_paise INTEGER NOT NULL DEFAULT 0,
+      reason TEXT NOT NULL,
+      maker_id INTEGER NOT NULL REFERENCES users(id),
+      checker_id INTEGER REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+      created_at TEXT NOT NULL,
+      decided_at TEXT
+    );
+    INSERT INTO approvals_v9 (id, kind, ref_id, amount_paise, reason, maker_id, checker_id, status, created_at, decided_at)
+      SELECT id, kind, ref_id, amount_paise, reason, maker_id, checker_id, status, created_at, decided_at FROM approvals;
+    DROP TABLE approvals;
+    ALTER TABLE approvals_v9 RENAME TO approvals;`);
+  }
+  const voucherStatusColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
+  if (!voucherStatusColumns.includes('status')) db.exec("ALTER TABLE vouchers ADD COLUMN status TEXT NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING_APPROVAL','APPROVED','REJECTED'))");
   const workOrderColumns = db.prepare('PRAGMA table_info(work_orders)').all().map((column) => column.name);
   if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
