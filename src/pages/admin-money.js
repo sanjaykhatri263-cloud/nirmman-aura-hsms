@@ -47,11 +47,11 @@ function expenseCategoryRows(db) {
 }
 
 function categoryCode(label) {
-  return String(label ?? '').trim().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+  return String(label ?? '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
 }
 
 function saveExpenseCategory(db, label, actorId) {
-  const clean = text(label, 80).replace(/\\s+/g, ' ').trim();
+  const clean = text(label, 80).trim().replace(/\s+/g, ' ');
   if (clean.length < 3) throw new UserError('Enter an expense category name with at least 3 characters.');
   const code = categoryCode(clean);
   if (!code || code.length < 2) throw new UserError('Use letters or numbers for the category name.');
@@ -61,6 +61,7 @@ function saveExpenseCategory(db, label, actorId) {
   appendAudit(db, { actorId, action: 'EXPENSE_CATEGORY_CREATED', entity: 'expense_categories', entityId: code, payload: { label: clean } });
   return code;
 }
+
 function reasonForm(r, action, submit, label, confirm) {
   return form({
     action,
@@ -520,7 +521,7 @@ function vouchersPage(r) {
               ${field({ label: 'Vendor is', name: 'payee_type', type: 'select', required: true, options: [{ value: 'INDIVIDUAL_HUF', label: 'An individual or HUF' }, { value: 'OTHER', label: 'A company, firm or other' }] })}
               ${field({ label: 'TDS section', name: 'tds_section', type: 'select', options: [{ value: '', label: 'No TDS' }, ...sections.map((s) => ({ value: s, label: sectionLabel(s) }))] })}
               ${field({ label: 'Amount paid in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
-              ${field({ label: 'Expense category', name: 'expense_category', type: 'select', required: true, options: expenseCategories.map((x) => ({ value: x.code, label: x.label })) })}
+              ${field({ label: 'Expense category', name: 'expense_category', type: 'select', options: expenseCategories.map((x) => ({ value: x.code, label: x.label })) })}
               ${field({ label: 'Or add a new category', name: 'new_expense_category', placeholder: 'e.g. Fire safety inspection', help: 'If filled, this creates a new category and uses it for this voucher.' })}
               ${field({ label: 'What it was for', name: 'description', required: true })}
               ${field({ label: 'Invoice number', name: 'invoice_no', autocomplete: 'off' })}
