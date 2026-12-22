@@ -1038,7 +1038,7 @@ body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier=
 .scenario-meter span {display:block;height:100%;width:0;border-radius:inherit;background:var(--accent);transition:width .25s ease}
 .scenario-balance {border-color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 20%,transparent)}
 .scenario-balance small {font-weight:750}
-.scenario-balance small[data-tone="warn"] {color:var(--danger)}
+.scenario-balance small[data-tone="warn"] {color:var(--bad)}
 .scenario-balance small[data-tone="good"] {color:var(--accent)}
 .scenario-break-even {display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
 .scenario-break-even>div {display:grid;gap:5px;padding:15px;border-radius:12px;background:var(--surface-raised);border:1px solid var(--line)}
