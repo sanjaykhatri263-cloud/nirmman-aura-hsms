@@ -1247,6 +1247,33 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('member migration stages verified-flat contacts as inactive accounts only', async () => {
+    const flat = run(app.c.db, "INSERT INTO flats (wing,number,active) VALUES ('Z','901',1)").lastId;
+    const page = await chair.get('/admin/migration');
+    const form = new FormData();
+    form.append('_csrf', csrfOf(page.text));
+    form.append('entity', 'MEMBERS');
+    form.append('csv', new Blob(['wing,number,name,email,phone,relation\r\nZ,901,Demo Imported Member,imported.member@example.invalid,9000000099,OWNER\r\n'], { type: 'text/csv' }), 'members.csv');
+    const staged = await chair.upload('/admin/migration/stage', form);
+    assert.equal(staged.status, 303);
+    const batch = one(app.c.db, "SELECT * FROM migration_batches WHERE entity='MEMBERS' ORDER BY id DESC LIMIT 1");
+    const stagePage = await chair.get('/admin/migration');
+    assert.ok(batch, stagePage.text);
+    assert.equal(JSON.parse(batch.preview_json).newRows, 1);
+    const preview = await chair.get('/admin/migration');
+    const applied = await chair.post('/admin/migration/' + batch.id + '/apply', { _csrf: csrfOf(preview.text) });
+    assert.equal(applied.status, 303);
+    const account = one(app.c.db, "SELECT * FROM users WHERE email='imported.member@example.invalid'");
+    assert.ok(account);
+    assert.equal(account.role, 'MEMBER');
+    assert.equal(account.active, 0);
+    assert.equal(account.flat_id, flat);
+    assert.equal(account.relation, 'OWNER');
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM sessions WHERE user_id=?', account.id).n, 0);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MIGRATION_BATCH_APPLIED' AND entity_id=?", batch.batch_ref));
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
