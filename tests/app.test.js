@@ -1315,6 +1315,16 @@ describe('society app', () => {
     assert.equal(dossier.status, 200);
     assert.match(dossier.text, /Verified historical opening balances/);
     assert.match(dossier.text, /12,500\.00/);
+    const statement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
+    assert.equal(statement.status, 200);
+    assert.match(statement.text, /Running maintenance statement/);
+    assert.match(statement.text, /Historical receivable/);
+    assert.match(statement.text, /12,500\.00/);
+    const csv = await chair.get('/admin/member-ledger/flat/' + flatId('A','304') + '/export');
+    assert.equal(csv.status, 200);
+    assert.match(csv.headers['content-type'], /text\\/csv/);
+    assert.match(csv.text, /Opening snapshot/);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
   test('signing out ends the session', async () => {
