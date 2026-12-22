@@ -50,6 +50,8 @@ export const POLICY = {
   'financial.close.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
   'financial.close.review': ['CHAIRMAN', 'AUDITOR'],
   'financial.close.reopen': ['CHAIRMAN'],
+  'ledger.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
+  'ledger.review': ['CHAIRMAN', 'AUDITOR'],
 };
 
 export function can(user, action) {

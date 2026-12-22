@@ -651,7 +651,7 @@ describe('society app', () => {
       '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
       '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
       '/admin/vendors', '/admin/assets', '/admin/work-orders', '/admin/meetings', '/admin/actions',
-      '/admin/finance', '/admin/exports', '/admin/backup', '/admin/audit', '/admin/intelligence', '/admin/bank-reconciliation',
+      '/admin/finance', '/admin/member-ledger', '/admin/exports', '/admin/backup', '/admin/audit', '/admin/intelligence', '/admin/bank-reconciliation',
     ];
     for (const path of pages) {
       assert.equal((await chair.get(path)).status, 200, path);
@@ -1272,6 +1272,49 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM sessions WHERE user_id=?', account.id).n, 0);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MIGRATION_BATCH_APPLIED' AND entity_id=?", batch.batch_ref));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
+  test('opening balances are evidence-only and require independent review', async () => {
+    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    const page = await chair.get('/admin/member-ledger');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Historical opening balances/);
+    const saved = await chair.post('/admin/member-ledger/opening-balances', {
+      _csrf: csrfOf(page.text), flat_id: String(flatId('A','304')), balance_type: 'RECEIVABLE',
+      amount: '12500.00', as_of_date: '2026-03-31',
+      evidence_reference: 'FY2025-26 signed flat-wise schedule',
+      note: 'Historical maintenance balance as per the signed closing schedule.',
+    });
+    assert.equal(saved.status, 303);
+    const record = one(app.c.db, "SELECT * FROM opening_balance_records WHERE evidence_reference='FY2025-26 signed flat-wise schedule'");
+    assert.ok(record);
+    assert.equal(record.status, 'PENDING');
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM payments WHERE flat_id=? AND amount_paise=1250000', flatId('A','304')).n, 0);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) n FROM bills WHERE flat_id=? AND period='2026-03'", flatId('A','304')).n, 0);
+    const selfPage = await chair.get('/admin/member-ledger');
+    const self = await chair.post('/admin/member-ledger/opening-balances/' + record.id + '/review', {
+      _csrf: csrfOf(selfPage.text), decision: 'APPROVED', review_note: 'Self review attempt',
+    });
+    assert.equal(self.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM opening_balance_records WHERE id=?', record.id).status, 'PENDING');
+
+    assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
+    const reviewPage = await auditor.get('/admin/member-ledger');
+    const approved = await auditor.post('/admin/member-ledger/opening-balances/' + record.id + '/review', {
+      _csrf: csrfOf(reviewPage.text), decision: 'APPROVED', review_note: 'Compared with signed year-end schedule.',
+    });
+    assert.equal(approved.status, 303);
+    const final = one(app.c.db, 'SELECT * FROM opening_balance_records WHERE id=?', record.id);
+    assert.equal(final.status, 'APPROVED');
+    assert.notEqual(final.created_by, final.reviewed_by);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='OPENING_BALANCE_APPROVED' AND entity_id=?", String(record.id)));
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM payments WHERE flat_id=? AND amount_paise=1250000', flatId('A','304')).n, 0);
+    assert.equal((await member.get('/admin/member-ledger')).status, 403);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+    const dossier = await chair.get('/admin/flats/' + flatId('A','304'));
+    assert.equal(dossier.status, 200);
+    assert.match(dossier.text, /Verified historical opening balances/);
+    assert.match(dossier.text, /12,500\.00/);
   });
 
   test('signing out ends the session', async () => {
