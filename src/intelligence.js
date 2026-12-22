@@ -30,6 +30,8 @@ function intelligencePage(r) {
   const expiringContracts = many(db, "SELECT id,contract_no,title,end_on,notice_days FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=? ORDER BY end_on LIMIT 100", today, addDays(today,60));
   const expiredContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on<? ORDER BY end_on LIMIT 100", today);
   const overdueContractObligations = many(db, "SELECT o.id,o.title,o.due_on,c.contract_no,c.title contract_title FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id WHERE o.status IN ('OPEN','IN_PROGRESS') AND o.due_on<? ORDER BY o.due_on LIMIT 100", today);
+  const meetingsWithoutQuorum = one(db, 'SELECT COUNT(*) AS n FROM committee_meetings WHERE quorum_required IS NULL').n;
+  const openAgendaItems = many(db, "SELECT g.id,g.title,m.title meeting_title,m.meeting_on FROM meeting_agenda_items g JOIN committee_meetings m ON m.id=g.meeting_id WHERE g.status='OPEN' ORDER BY m.meeting_on DESC,g.item_no LIMIT 100");
   const budgetOverruns = many(db, `SELECT b.category, c.label, b.budget_paise, COALESCE(v.actual,0) AS actual
     FROM expense_budgets b LEFT JOIN expense_categories c ON c.code = b.category
     LEFT JOIN (SELECT expense_category, SUM(gross_paise) AS actual FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category) v
@@ -54,6 +56,8 @@ function intelligencePage(r) {
   add('HIGH', 'Contract continuity', 'Active contracts have passed their recorded end date', 'Verify whether the agreement was extended, replaced or terminated; update status only against documentary evidence.', expiredContracts.length, '/admin/contracts');
   add('HIGH', 'Contract performance', 'Contract obligations are overdue', 'Contact the accountable officer, review vendor delivery and attach service evidence or a documented waiver.', overdueContractObligations.length, '/admin/contracts');
   add('ATTENTION', 'Contract renewal', 'Contracts enter their 60-day renewal window', 'Review notice clauses, performance history, budget and procurement lead time before the recorded notice deadline.', expiringContracts.length, '/admin/contracts');
+  add('ATTENTION', 'Governance', 'Meetings have no recorded quorum threshold', 'Enter the threshold from the applicable approved rules and record its source reference; the system does not infer statutory quorum.', meetingsWithoutQuorum, '/admin/governance');
+  add('ATTENTION', 'Governance', 'Agenda items remain open', 'Record discussion outcomes, defer items transparently or convert decisions into linked follow-up actions.', openAgendaItems.length, '/admin/governance');
   add('INFO', 'Asset lifecycle', 'Warranties expire within 30 days', 'Review renewal options and schedule vendor inspection before expiry.', warrantySoon.length, '/admin/assets');
 
   const priority = { CRITICAL: 0, HIGH: 1, ATTENTION: 2, INFO: 3 };
@@ -68,6 +72,7 @@ function intelligencePage(r) {
     ...openObservations.filter(x => ['CRITICAL','HIGH'].includes(x.severity)).map(x => ['Audit', `${x.reference_no} · ${x.title}`, x.due_on ? fmtDate(x.due_on) : 'No due date', badge(x.severity, x.severity === 'CRITICAL' ? 'bad' : 'warn'), html`<a href="/admin/assurance/${x.id}">Review finding ↗</a>`]),
     ...expiredContracts.map(x => ['Contract expiry', `${x.contract_no} · ${x.title}`, fmtDate(x.end_on), badge('Past end date','bad'), html`<a href="/admin/contracts">Review contract ↗</a>`]),
     ...overdueContractObligations.map(x => ['Contract obligation', `${x.contract_no} · ${x.title}`, fmtDate(x.due_on), badge('Overdue','bad'), html`<a href="/admin/contracts">Review obligation ↗</a>`]),
+    ...openAgendaItems.map(x => ['Agenda item', `${x.meeting_title} · ${x.title}`, fmtDate(x.meeting_on), badge('Open','warn'), html`<a href="/admin/governance">Review agenda ↗</a>`]),
   ].slice(0, 100);
 
   render(r, {
