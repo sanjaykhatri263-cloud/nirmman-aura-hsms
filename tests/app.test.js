@@ -882,6 +882,68 @@ describe('society app', () => {
     assert.equal(res.raw.subarray(0, 4).toString('latin1'), '%PDF');
   });
 
+  test('procurement requires comparable quotes, officer declarations and independent award', async () => {
+    const page = await chair.get('/admin/procurement');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Procurement &amp; Contract Intelligence/);
+    const now = new Date().toISOString();
+    const v1 = run(app.c.db, "INSERT INTO vendors (name,category,active,created_at) VALUES (?,?,1,?)", 'Procurement Vendor Alpha', 'Electrical', now).lastId;
+    const v2 = run(app.c.db, "INSERT INTO vendors (name,category,active,created_at) VALUES (?,?,1,?)", 'Procurement Vendor Beta', 'Electrical', now).lastId;
+    const created = await chair.post('/admin/procurement/requests', {
+      _csrf: csrfOf(page.text), title: 'Demo fire pump AMC', scope: 'Annual preventive maintenance and emergency response', budget: '50000',
+    });
+    assert.equal(created.status, 303);
+    const request = one(app.c.db, "SELECT * FROM procurement_requests WHERE title = ?", 'Demo fire pump AMC');
+    assert.ok(request);
+    const quotePage = await chair.get('/admin/procurement');
+    for (const [vendorId, quoteRef, amount] of [[v1,'ALPHA-2026','30000'],[v2,'BETA-2026','32000']]) {
+      const added = await chair.post('/admin/procurement/quotes', {
+        _csrf: csrfOf(quotePage.text), request_id: String(request.id), vendor_id: String(vendorId),
+        quote_ref: quoteRef, amount, tax: '0', delivery_days: '15', terms: 'Demo quote', evidence_reference: 'DOC-DEMO',
+      });
+      assert.equal(added.status, 303);
+    }
+    const quoteRows = one(app.c.db, 'SELECT COUNT(*) AS n FROM procurement_quotes WHERE request_id = ?', request.id);
+    assert.equal(quoteRows.n, 2);
+    const officers = [
+      ['chair', 'chair@example.invalid'],
+      ['treasurer', 'treasurer@example.invalid'],
+      ['auditor', 'auditor@example.invalid'],
+    ];
+    for (const [client, email] of officers) {
+      const officerClient = client === 'chair' ? chair : client === 'treasurer' ? treasurer : auditor;
+      const current = await officerClient.get('/admin/procurement');
+      const declared = await officerClient.post(`/admin/procurement/${request.id}/declaration`, {
+        _csrf: csrfOf(current.text), has_conflict: '0', declaration_note: 'No actual, potential or perceived conflict for this requirement.',
+      });
+      assert.equal(declared.status, 303, email);
+    }
+    const treasurerPage = await treasurer.get('/admin/procurement');
+    const winner = one(app.c.db, "SELECT id FROM procurement_quotes WHERE request_id = ? AND quote_ref = 'ALPHA-2026'", request.id);
+    const award = await treasurer.post(`/admin/procurement/${request.id}/award`, {
+      _csrf: csrfOf(treasurerPage.text), quote_id: String(winner.id),
+      award_note: 'Lowest compliant total offer in the demo comparison.',
+      resolution_reference: 'Demo committee minutes 2026/01',
+    });
+    assert.equal(award.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM procurement_requests WHERE id = ?', request.id).status, 'AWARDED');
+    const po = one(app.c.db, 'SELECT * FROM purchase_orders WHERE request_id = ?', request.id);
+    assert.ok(po);
+    assert.equal(po.vendor_id, v1);
+    assert.equal(po.approved_amount_paise, 3000000);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'PROCUREMENT_AWARD_APPROVED' AND entity_id = ?", String(po.id)));
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+    assert.equal((await member.get('/admin/procurement')).status, 403);
+  });
+
+  test('executive control room is read-only and role protected', async () => {
+    const page = await chair.get('/admin/control-room');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Executive Control Room/);
+    assert.match(page.text, /Audit hash chain/);
+    assert.equal((await member.get('/admin/control-room')).status, 403);
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
