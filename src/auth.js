@@ -38,6 +38,7 @@ export const POLICY = {
   'audit.verify': ['CHAIRMAN', 'AUDITOR'],
   'export.view': ['CHAIRMAN', 'TREASURER', 'AUDITOR'],
   'voucher.manage': ['CHAIRMAN', 'TREASURER'],
+  'bank.reconcile': ['CHAIRMAN', 'TREASURER'],
   'maintenance.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
 };
 

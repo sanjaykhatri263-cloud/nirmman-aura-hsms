@@ -23,6 +23,7 @@ function intelligencePage(r) {
   const warrantySoon = many(db, "SELECT id, name, warranty_until FROM assets WHERE status != 'RETIRED' AND warranty_until >= ? AND warranty_until <= ? ORDER BY warranty_until LIMIT 100", today, horizon);
   const complianceDue = many(db, "SELECT id, title, due_on, status FROM compliance_items WHERE status = 'OPEN' AND due_on < ? ORDER BY due_on LIMIT 100", today);
   const pendingApprovals = one(db, "SELECT COUNT(*) AS n FROM approvals WHERE status = 'PENDING'").n;
+  const agedBankLines = one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL AND transaction_on <= date(?, '-3 day')", today).n;
   const openObservations = many(db, "SELECT id, reference_no, title, severity, due_on, status FROM audit_observations WHERE status NOT IN ('CLOSED','REJECTED') ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END, due_on LIMIT 100");
   const agedRequests = one(db, "SELECT COUNT(*) AS n FROM member_requests WHERE status = 'OPEN' AND date(created_at) <= date(?, '-7 day')", today).n;
   const unscheduledAssets = one(db, "SELECT COUNT(*) AS n FROM assets WHERE status != 'RETIRED' AND next_service_on IS NULL").n;
@@ -43,6 +44,7 @@ function intelligencePage(r) {
   add('HIGH', 'Operations', 'Work orders are overdue', 'Escalate with the assigned officer and vendor; record the service outcome.', overdueWork.length, '/admin/work-orders');
   add('HIGH', 'Finance', 'Expense categories exceed approved budgets', 'Compare invoices, approvals and coding before treating the variance as final.', budgetOverruns.length, '/admin/finance');
   add('ATTENTION', 'Approvals', 'Approvals are waiting for a second officer', 'The requester must not approve their own request.', pendingApprovals, '/admin/approvals');
+  add('HIGH', 'Finance controls', 'Bank statement lines remain unmatched for over three days', 'Compare the statement reference, amount, receipt or approved voucher. Do not force a match when evidence differs.', agedBankLines, '/admin/bank-reconciliation');
   add('ATTENTION', 'Member services', 'Member requests are open for more than seven days', 'Review ageing requests and assign a clear next action.', agedRequests, '/admin/requests');
   add('ATTENTION', 'Audit & assurance', 'High-severity audit observations remain open', 'Confirm management response, corrective action and independent verification.', openObservations.filter(x => x.severity === 'HIGH').length, '/admin/assurance');
   add('ATTENTION', 'Facilities', 'Active assets have no next service date', 'Add the maintenance interval or next due date to avoid a blind spot.', unscheduledAssets, '/admin/assets');

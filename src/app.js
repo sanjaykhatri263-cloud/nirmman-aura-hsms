@@ -13,6 +13,7 @@ import { adminAssuranceRoutes } from './assurance.js';
 import { adminMoneyRoutes } from './pages/admin-money.js';
 import { adminOperationsRoutes } from './pages/admin-operations.js';
 import { adminIntelligenceRoutes } from './intelligence.js';
+import { adminBankReconciliationRoutes } from './bank-reconciliation.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
 import { memberRoutes } from './pages/member.js';
 import { publicRoutes } from './pages/public.js';
@@ -88,6 +89,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   adminAssuranceRoutes(router);
   adminOperationsRoutes(router);
   adminIntelligenceRoutes(router);
+  adminBankReconciliationRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });
 
