@@ -1,4 +1,5 @@
 import { many, one } from './db.js';
+import { istDate } from './dates.js';
 import { badge, card, fmtDate, html, inr, table } from './html.js';
 import { requireUser, render } from './pages/common.js';
 
@@ -112,7 +113,7 @@ export function dataTrustFindings(db, today) {
 function dataTrustPage(r) {
   requireUser(r,'admin.view');
   const db=r.c.db;
-  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  const today=istDate();
   const findings=dataTrustFindings(db,today);
   const counts={
     flats:one(db,'SELECT COUNT(*) n FROM flats WHERE active=1').n,
