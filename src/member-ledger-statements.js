@@ -42,9 +42,10 @@ function buildStatement(db, flatId) {
   if(duplicate.length) issues.push('Multiple approved opening entries exist for '+duplicate.join(', ')+'. Confirm they are distinct components.');
   if(missing.length) issues.push('The latest opening snapshot omits '+missing.join(', ')+'. Missing categories are unknown, not zero.');
   const st=statementFor(db,flatId,istDate());
+  const currentAdvance=payments.filter(p=>p.status==='CLEARED').reduce((sum,p)=>sum+p.unallocated_paise,0);
   const deposits=many(db,'SELECT * FROM deposits WHERE flat_id=? ORDER BY received_on DESC,id DESC',flatId);
   const other=many(db,"SELECT * FROM payments WHERE flat_id=? AND purpose='OTHER' AND status='CLEARED' ORDER BY received_on DESC,id DESC",flatId);
-  return {flat,cutoff,opening,openingNet,missing,rows,issues,st,deposits,other,running,openingEvidence};
+  return {flat,cutoff,opening,openingNet,missing,rows,issues,st,deposits,other,running,openingEvidence,currentAdvance};
 }
 
 function statementPage(r){
@@ -57,7 +58,7 @@ function statementPage(r){
     <section class="grid-cards">
       ${card(d.cutoff?'Net maintenance position since approved snapshot':'Recorded maintenance position',inr(d.running),d.cutoff?'Opening date: '+fmtDate(d.cutoff):'No approved historical starting balance',d.running>0?'warn':'good')}
       ${card('Outstanding bills',inr(d.st.totals.outstandingPaise),'Open and part-paid bills')}
-      ${card('Unallocated maintenance advance',inr(d.st.totals.advancePaise),'Credit not yet applied to bills')}
+      ${card('Unallocated maintenance advance',inr(d.currentAdvance),'New credit since the opening snapshot')}
       ${card('Deposits currently held',inr(d.st.totals.depositsHeldPaise),'Separate liability; never offset')}
     </section>
     <section class="notice">
