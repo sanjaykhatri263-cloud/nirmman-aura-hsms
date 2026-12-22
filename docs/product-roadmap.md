@@ -131,3 +131,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Chairman and Treasurer can import and match; Auditor and other authorised office roles can inspect the reconciliation view without changing it.
 - Unmatched statement lines older than three days feed the Society Intelligence Radar.
 - The workbench does not reconcile opening/closing balances, create missing ledger transactions, or certify a complete bank reconciliation. Reference, date, payee and supporting evidence still require human review.
+
+
+## Delivered executive control room — cross-module assurance
+
+- Added a read-only `/admin/control-room` view for authorised office roles.
+- Recomputes the audit hash chain and surfaces receipt allocation and bill allocation equation mismatches, unmatched bank statement lines, voucher-to-vendor directory gaps, preventive-maintenance schedule gaps and operational queues.
+- Separates a clean rule result from a register that has not started / has no source data; an empty register is not presented as proof of control effectiveness.
+- Shows current approved voucher value and pending maker-checker count, unallocated cleared receipt value, unmatched statement debits/credits and data coverage context.
+- Every check links back to its authoritative register. Opening the page is read-only and does not alter ledger records.
+- Limitations are explicit: no opening/closing bank balance reconciliation, statutory audit opinion, completeness certification, or automatic financial correction. Exact vendor-name matching is only a review prompt.
