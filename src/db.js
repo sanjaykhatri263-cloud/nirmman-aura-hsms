@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -155,6 +155,39 @@ CREATE TABLE IF NOT EXISTS approvals (
   created_at TEXT NOT NULL,
   decided_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS bank_statement_batches (
+  id INTEGER PRIMARY KEY,
+  account_label TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  sha256 TEXT NOT NULL UNIQUE,
+  row_count INTEGER NOT NULL,
+  inserted_count INTEGER NOT NULL,
+  duplicate_count INTEGER NOT NULL DEFAULT 0,
+  imported_by INTEGER NOT NULL REFERENCES users(id),
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bank_statement_lines (
+  id INTEGER PRIMARY KEY,
+  batch_id INTEGER NOT NULL REFERENCES bank_statement_batches(id),
+  account_label TEXT NOT NULL,
+  transaction_on TEXT NOT NULL,
+  description TEXT NOT NULL,
+  reference TEXT,
+  debit_paise INTEGER NOT NULL DEFAULT 0 CHECK (debit_paise >= 0),
+  credit_paise INTEGER NOT NULL DEFAULT 0 CHECK (credit_paise >= 0),
+  fingerprint TEXT NOT NULL UNIQUE,
+  match_type TEXT CHECK (match_type IN ('PAYMENT','VOUCHER')),
+  match_id INTEGER,
+  matched_by INTEGER REFERENCES users(id),
+  matched_at TEXT,
+  created_at TEXT NOT NULL,
+  CHECK ((debit_paise > 0 AND credit_paise = 0) OR (credit_paise > 0 AND debit_paise = 0)),
+  CHECK ((match_type IS NULL AND match_id IS NULL) OR (match_type IS NOT NULL AND match_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS bank_statement_lines_unmatched_idx ON bank_statement_lines (match_type, transaction_on);
+CREATE UNIQUE INDEX IF NOT EXISTS bank_statement_payment_match_idx ON bank_statement_lines (match_id) WHERE match_type = 'PAYMENT';
+CREATE UNIQUE INDEX IF NOT EXISTS bank_statement_voucher_match_idx ON bank_statement_lines (match_id) WHERE match_type = 'VOUCHER';
 
 CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
 
