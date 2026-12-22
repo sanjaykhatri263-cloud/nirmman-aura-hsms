@@ -811,7 +811,7 @@ describe('society app', () => {
     const imported = await chair.upload('/admin/bank-reconciliation/import', upload);
     assert.equal(imported.status, 303);
     const batch = one(app.c.db, 'SELECT * FROM bank_statement_batches WHERE filename = ?', 'bank-statement.csv');
-    assert.ok(batch, staged.text);
+    assert.ok(batch);
     assert.equal(batch.row_count, 3);
     assert.equal(batch.inserted_count, 3);
 
@@ -1257,7 +1257,7 @@ describe('society app', () => {
     const staged = await chair.upload('/admin/migration/stage', form);
     assert.equal(staged.status, 303);
     const batch = one(app.c.db, "SELECT * FROM migration_batches WHERE entity='MEMBERS' ORDER BY id DESC LIMIT 1");
-    assert.ok(batch);
+    assert.ok(batch, staged.text);
     assert.equal(JSON.parse(batch.preview_json).newRows, 1);
     const preview = await chair.get('/admin/migration');
     const applied = await chair.post('/admin/migration/' + batch.id + '/apply', { _csrf: csrfOf(preview.text) });
