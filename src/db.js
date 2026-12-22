@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 26;
+export const SCHEMA_VERSION = 27;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -655,6 +655,26 @@ CREATE TABLE IF NOT EXISTS contract_obligations (
 );
 CREATE INDEX IF NOT EXISTS contract_obligations_due_idx ON contract_obligations(status,due_on);
 CREATE INDEX IF NOT EXISTS contract_obligations_contract_idx ON contract_obligations(contract_id,status);
+
+CREATE TABLE IF NOT EXISTS contract_service_visits (
+  id INTEGER PRIMARY KEY,
+  contract_id INTEGER NOT NULL REFERENCES service_contracts(id),
+  obligation_id INTEGER REFERENCES contract_obligations(id),
+  service_on TEXT NOT NULL,
+  visit_type TEXT NOT NULL CHECK (visit_type IN ('PREVENTIVE','BREAKDOWN','INSPECTION','STATUTORY','OTHER')),
+  result TEXT NOT NULL CHECK (result IN ('COMPLETED','PARTIAL','FAILED','RESCHEDULED')),
+  engineer_name TEXT,
+  work_order_id INTEGER REFERENCES work_orders(id),
+  asset_service_event_id INTEGER UNIQUE REFERENCES asset_service_events(id),
+  outcome_note TEXT NOT NULL CHECK (length(trim(outcome_note)) >= 10),
+  recommendation TEXT,
+  evidence_reference TEXT NOT NULL CHECK (length(trim(evidence_reference)) >= 3),
+  recorded_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contract_service_visits_contract_date_idx ON contract_service_visits(contract_id,service_on DESC);
+CREATE INDEX IF NOT EXISTS contract_service_visits_obligation_idx ON contract_service_visits(obligation_id,service_on DESC);
+CREATE INDEX IF NOT EXISTS contract_service_visits_work_order_idx ON contract_service_visits(work_order_id);
 
 CREATE TABLE IF NOT EXISTS migration_batches (
   id INTEGER PRIMARY KEY,
