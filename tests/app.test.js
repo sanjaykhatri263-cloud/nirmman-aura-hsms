@@ -811,7 +811,7 @@ describe('society app', () => {
     const imported = await chair.upload('/admin/bank-reconciliation/import', upload);
     assert.equal(imported.status, 303);
     const batch = one(app.c.db, 'SELECT * FROM bank_statement_batches WHERE filename = ?', 'bank-statement.csv');
-    assert.ok(batch);
+    assert.ok(batch, staged.text);
     assert.equal(batch.row_count, 3);
     assert.equal(batch.inserted_count, 3);
 
