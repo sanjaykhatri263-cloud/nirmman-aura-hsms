@@ -92,6 +92,10 @@ function overview(r) {
   const depositsHeld = one(db, "SELECT COALESCE(SUM(amount_paise), 0) AS v FROM deposits WHERE status = 'HELD'").v;
   const pendingApprovals = one(db, "SELECT COUNT(*) AS n FROM approvals WHERE status = 'PENDING'").n;
   const docsWaiting = one(db, "SELECT COUNT(*) AS n FROM documents WHERE status = 'UPLOADED'").n;
+  const openRequests = one(db, "SELECT COUNT(*) AS n FROM member_requests WHERE status = 'OPEN'").n;
+  const openWorkOrders = one(db, "SELECT COUNT(*) AS n FROM work_orders WHERE status IN ('OPEN', 'IN_PROGRESS')").n;
+  const overdueActions = one(db, "SELECT COUNT(*) AS n FROM committee_actions WHERE status != 'DONE' AND due_on < ?", today).n;
+  const serviceDue = one(db, "SELECT COUNT(*) AS n FROM assets WHERE next_service_on IS NOT NULL AND next_service_on <= ?", addDays(today, 30)).n;
   const members = one(db, "SELECT COUNT(*) AS n FROM users WHERE active = 1 AND role = 'MEMBER'").n;
   const flats = one(db, 'SELECT COUNT(*) AS n FROM flats WHERE active = 1').n;
   const alerts = complianceAlerts(db, today, 30).slice(0, 12);
@@ -126,6 +130,15 @@ function overview(r) {
         ${card('Documents to check', String(docsWaiting), 'Uploaded by members or the office', docsWaiting > 0 ? 'warn' : '')}
         ${card('Flats and members', `${flats} · ${members}`, 'Active flats · active member logins')}
       </section>
+
+      <h2>Operations pulse</h2>
+      <section class="grid-cards" aria-label="Committee operations">
+        ${card('Open member requests', String(openRequests), 'Service desk', openRequests ? 'warn' : 'good')}
+        ${card('Active work orders', String(openWorkOrders), 'Repairs and maintenance', openWorkOrders ? 'warn' : 'good')}
+        ${card('Overdue committee actions', String(overdueActions), 'Follow-up required', overdueActions ? 'bad' : 'good')}
+        ${card('Asset services due', String(serviceDue), 'Overdue or due in 30 days', serviceDue ? 'warn' : 'good')}
+      </section>
+      <p><a href="/admin/requests">Open service desk</a> · <a href="/admin/work-orders">Work orders</a> · <a href="/admin/actions">Committee actions</a> · <a href="/admin/assets">Asset register</a> · <a href="/admin/finance">Finance insights</a></p>
 
       <h2>Compliance: due or overdue within 30 days</h2>
       ${table(
