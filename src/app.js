@@ -26,6 +26,7 @@ import { financialCloseRoutes } from './financial-close.js';
 import { assetLifecycleRoutes } from './asset-lifecycle.js';
 import { inventoryRoutes } from './inventory.js';
 import { assetCostReliabilityRoutes } from './asset-cost-reliability.js';
+import { vendorIntelligenceRoutes } from './vendor-intelligence.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
@@ -120,6 +121,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   assetLifecycleRoutes(router);
   inventoryRoutes(router);
   assetCostReliabilityRoutes(router);
+  vendorIntelligenceRoutes(router);
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
