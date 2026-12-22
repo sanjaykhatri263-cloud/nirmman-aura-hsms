@@ -11,6 +11,7 @@ const MEMBER_NAV = [
 ];
 const ADMIN_NAV = [
   ['/admin', 'Overview', 'आढावा', 'admin.view'],
+  ['/admin/intelligence', 'Intelligence radar', 'सोसायटी इंटेलिजन्स', 'admin.view'],
   ['/admin/flats', 'Flats', 'सदनिका', 'admin.view'],
   ['/admin/users', 'Users', 'सभासद', 'user.manage'],
   ['/admin/billing', 'Billing', 'बिलिंग', 'admin.view'],

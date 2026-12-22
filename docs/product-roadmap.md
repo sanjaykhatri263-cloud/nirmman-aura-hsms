@@ -102,3 +102,12 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Closure requires a response, action and evidence reference, and a different user from the original finding creator. Every create, response and closure is recorded in the hash-chained audit log.
 - Permissions separate observation creation, management updates and closure verification. Auditor role can raise findings and read records but cannot change management responses; auditor or chairman may verify closure, subject to creator-separation.
 - This is an internal assurance workflow. It does not establish statutory audit independence or replace an appointed auditor's professional judgement.
+
+
+## Delivered cross-functional Society Intelligence Radar
+
+- Added a read-only /admin/intelligence command view that derives transparent control signals across committee actions, work orders, asset servicing, warranties, compliance, approvals, audit observations, member requests and approved-budget variance.
+- Each signal carries a severity, count, plain-language explanation and link to the authoritative source register. A compact exception register provides record-level drill-through.
+- Added data-quality warnings for assets without a next-service date and member requests older than seven days.
+- Rules are explicit and deterministic; the page does not make autonomous decisions, label people, or claim that an alert proves wrongdoing or statutory non-compliance.
+- Budget signals use recorded voucher entries only; they are not bank reconciliation. The radar is only as complete as the data entered and must be reviewed by committee members.

@@ -985,3 +985,24 @@ tbody tr:hover {background:color-mix(in srgb,var(--accent) 5%,transparent)}
 
 /* Personal accountability queue */
 .my-work-queue { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%); }
+
+
+/* Society Intelligence Radar */
+.page-heading { margin: 1.25rem 0 1.5rem; }
+.eyebrow { color: var(--muted, #8ba2b8); font-size: .72rem; font-weight: 800; letter-spacing: .16em; }
+.panel { margin: 1.25rem 0; padding: clamp(1rem, 2.5vw, 1.5rem); border: 1px solid var(--line, rgba(130,170,200,.18)); border-radius: 1.15rem; background: var(--surface, rgba(12,27,45,.72)); box-shadow: 0 12px 34px rgba(0,0,0,.12); }
+.signal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: .9rem; margin-top: 1rem; }
+.signal-card { position: relative; display: flex; flex-direction: column; gap: .55rem; min-width: 0; padding: 1rem; border: 1px solid var(--line, rgba(130,170,200,.18)); border-radius: .9rem; background: linear-gradient(145deg, rgba(28,52,77,.58), rgba(10,23,40,.4)); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.signal-card:hover { transform: translateY(-3px); border-color: rgba(65,220,225,.48); box-shadow: 0 12px 28px rgba(0,0,0,.18); }
+.signal-critical { border-color: rgba(255,90,110,.58); }
+.signal-high { border-color: rgba(255,166,75,.45); }
+.signal-attention { border-color: rgba(83,190,255,.35); }
+.signal-top { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+.signal-domain { font-size:.68rem; font-weight:800; letter-spacing:.11em; color:var(--muted,#8ba2b8); text-transform:uppercase; }
+.signal-count { font-size:2rem; line-height:1; font-weight:850; letter-spacing:-.05em; color:var(--text,#edf6ff); }
+.signal-card h3 { margin:.1rem 0; font-size:1rem; }
+.signal-card p { margin:0; color:var(--muted,#9bb0c4); font-size:.88rem; line-height:1.5; }
+.signal-link, .signal-card > a { margin-top:auto; padding-top:.35rem; color:var(--accent,#50dce2); font-size:.85rem; font-weight:750; text-decoration:none; }
+.signal-link:hover, .signal-card > a:hover { text-decoration:underline; }
+.empty-state { padding:1rem; border:1px dashed var(--line,rgba(130,170,200,.25)); border-radius:.8rem; color:var(--muted,#9bb0c4); }
+@media (prefers-reduced-motion: reduce) { .signal-card { transition:none; } .signal-card:hover { transform:none; } }
