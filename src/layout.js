@@ -29,6 +29,7 @@ const ADMIN_NAV = [
   ['/admin/notices', 'Notices', 'सूचना', 'admin.view'],
   ['/admin/finance', 'Finance insights', 'आर्थिक विश्लेषण', 'admin.view'],
   ['/admin/vouchers', 'Vouchers', 'व्हाउचर्स', 'voucher.manage'],
+  ['/admin/bank-reconciliation', 'Bank reconciliation', 'बँक ताळमेळ', 'admin.view'],
   ['/admin/exports', 'Exports & MIS', 'अहवाल व MIS', 'export.view'],
   ['/admin/data-import', 'Data import', 'डेटा अपलोड', 'maintenance.manage'],
   ['/admin/backup', 'Backup', 'बॅकअप', 'backup.run'],
