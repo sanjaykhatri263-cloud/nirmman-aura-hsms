@@ -1,0 +1,161 @@
+import { many, one } from './db.js';
+import { istDate } from './dates.js';
+import { badge, card, fmtDate, html, inr, table } from './html.js';
+import { requireUser, render } from './pages/common.js';
+
+/**
+ * Cross-register integrity checks. Findings are deliberately advisory: the system never
+ * changes a bill, receipt, allocation, deposit or member record automatically.
+ */
+export function dataTrustFindings(db, today) {
+  const findings = [];
+  const add = (severity, code, title, detail, href, count = 1) =>
+    findings.push({ severity, code, title, detail, href, count });
+
+  const unlinkedMembers = many(db, `
+    SELECT u.id,u.name,u.flat_id,f.wing,f.number,f.active
+      FROM users u LEFT JOIN flats f ON f.id=u.flat_id
+     WHERE u.active=1 AND u.role='MEMBER' AND (u.flat_id IS NULL OR f.active=0)
+     ORDER BY u.name LIMIT 100
+  `);
+  if (unlinkedMembers.length) add('HIGH','MEMBER_FLAT_LINK', 'Active member login is not linked to an active flat',
+    unlinkedMembers.map(x => x.name).join(', '), '/admin/users', unlinkedMembers.length);
+
+  const flatsWithoutLogin = many(db, `
+    SELECT f.id,f.wing,f.number,f.occupancy FROM flats f
+     WHERE f.active=1 AND NOT EXISTS (
+       SELECT 1 FROM users u WHERE u.flat_id=f.id AND u.active=1 AND u.role='MEMBER'
+     ) ORDER BY f.wing,f.number LIMIT 100
+  `);
+  if (flatsWithoutLogin.length) add('INFO','FLAT_NO_LOGIN','Active flats without a linked member login',
+    flatsWithoutLogin.map(x => x.wing+'-'+x.number+' ('+x.occupancy+')').join(', '), '/admin/flats', flatsWithoutLogin.length);
+
+  const overpaidBills = many(db, `
+    SELECT b.id,b.bill_no,b.total_paise,b.paid_paise,f.wing,f.number
+      FROM bills b JOIN flats f ON f.id=b.flat_id
+     WHERE b.status!='VOID' AND (b.paid_paise<0 OR b.paid_paise>b.total_paise)
+     ORDER BY b.id DESC LIMIT 100
+  `);
+  if (overpaidBills.length) add('HIGH','BILL_OVERPAID','Bill paid amount is outside its total',
+    overpaidBills.map(x => x.bill_no+' · '+x.wing+'-'+x.number+' · paid '+inr(x.paid_paise)+' / total '+inr(x.total_paise)).join('; '),
+    '/admin/billing', overpaidBills.length);
+
+  const billAllocationGaps = many(db, `
+    SELECT b.id,b.bill_no,b.paid_paise,COALESCE(SUM(a.amount_paise),0) allocated,
+           f.wing,f.number
+      FROM bills b JOIN flats f ON f.id=b.flat_id
+      LEFT JOIN allocations a ON a.bill_id=b.id
+     WHERE b.status!='VOID'
+     GROUP BY b.id
+    HAVING b.paid_paise != COALESCE(SUM(a.amount_paise),0)
+     ORDER BY b.id DESC LIMIT 100
+  `);
+  if (billAllocationGaps.length) add('REVIEW','BILL_ALLOCATION_GAP','Bill balance and receipt allocations differ',
+    billAllocationGaps.map(x => x.bill_no+' · '+x.wing+'-'+x.number+' · bill paid '+inr(x.paid_paise)+' / allocated '+inr(x.allocated)).join('; '),
+    '/admin/billing', billAllocationGaps.length);
+
+  const paymentGaps = many(db, `
+    SELECT p.id,p.receipt_no,p.amount_paise,p.unallocated_paise,
+           COALESCE(SUM(a.amount_paise),0) allocated,p.status
+      FROM payments p LEFT JOIN allocations a ON a.payment_id=p.id
+     GROUP BY p.id
+    HAVING p.amount_paise != p.unallocated_paise + COALESCE(SUM(a.amount_paise),0)
+     ORDER BY p.id DESC LIMIT 100
+  `);
+  if (paymentGaps.length) add('HIGH','PAYMENT_ALLOCATION_GAP','Receipt amount does not equal allocated plus unallocated',
+    paymentGaps.map(x => x.receipt_no+' · receipt '+inr(x.amount_paise)+' / allocated '+inr(x.allocated)+' / unallocated '+inr(x.unallocated_paise)).join('; '),
+    '/admin/payments', paymentGaps.length);
+
+  const invalidAllocations = many(db, `
+    SELECT p.receipt_no,b.bill_no,p.status
+      FROM allocations a JOIN payments p ON p.id=a.payment_id
+      JOIN bills b ON b.id=a.bill_id
+     WHERE p.flat_id != b.flat_id OR p.status='BOUNCED'
+     ORDER BY a.id DESC LIMIT 100
+  `);
+  if (invalidAllocations.length) add('HIGH','CROSS_FLAT_ALLOCATION','Receipt allocation is linked to another flat or a reversed receipt',
+    invalidAllocations.map(x => x.receipt_no+' → '+x.bill_no+' ('+x.status+')').join('; '),
+    '/admin/payments', invalidAllocations.length);
+
+  const unmatchedBank = many(db, `
+    SELECT l.id,l.transaction_on,l.description,l.debit_paise,l.credit_paise,l.reference
+      FROM bank_statement_lines l WHERE l.match_type IS NULL AND l.transaction_on < ?
+     ORDER BY l.transaction_on LIMIT 100
+  `, today);
+  if (unmatchedBank.length) add('REVIEW','BANK_UNMATCHED','Older bank statement lines still need a match',
+    unmatchedBank.map(x => fmtDate(x.transaction_on)+' · '+x.description+' · '+inr(x.debit_paise||x.credit_paise)).join('; '),
+    '/admin/bank-reconciliation', unmatchedBank.length);
+
+  const orphanDeposits = many(db, `
+    SELECT d.id,d.kind,d.amount_paise,d.received_on,f.wing,f.number
+      FROM deposits d JOIN flats f ON f.id=d.flat_id
+     WHERE d.payment_id IS NULL AND d.status IN ('HELD','REFUND_PENDING')
+     ORDER BY d.received_on DESC LIMIT 100
+  `);
+  if (orphanDeposits.length) add('REVIEW','DEPOSIT_NO_RECEIPT_LINK','Held deposits have no linked receipt record',
+    orphanDeposits.map(x => x.wing+'-'+x.number+' · '+x.kind+' · '+inr(x.amount_paise)+' · '+fmtDate(x.received_on)).join('; '),
+    '/admin/deposits', orphanDeposits.length);
+
+  const duplicateRefs = many(db, `
+    SELECT reference,COUNT(*) AS n,GROUP_CONCAT(receipt_no,', ') AS receipts
+      FROM payments WHERE reference IS NOT NULL AND TRIM(reference)!=''
+     GROUP BY reference COLLATE NOCASE HAVING COUNT(*)>1
+     ORDER BY n DESC LIMIT 50
+  `);
+  if (duplicateRefs.length) add('REVIEW','DUPLICATE_PAYMENT_REFERENCE','Bank or cheque reference appears on multiple receipts',
+    duplicateRefs.map(x => x.reference+' · '+x.receipts).join('; '), '/admin/payments', duplicateRefs.length);
+
+  const rank = { HIGH: 0, REVIEW: 1, INFO: 2 };
+  findings.sort((a,b) => rank[a.severity]-rank[b.severity] || a.title.localeCompare(b.title));
+  return findings;
+}
+
+function dataTrustPage(r) {
+  requireUser(r,'admin.view');
+  const db=r.c.db;
+  const today=istDate();
+  const findings=dataTrustFindings(db,today);
+  const counts={
+    flats:one(db,'SELECT COUNT(*) n FROM flats WHERE active=1').n,
+    members:one(db,"SELECT COUNT(*) n FROM users WHERE active=1 AND role='MEMBER'").n,
+    bills:one(db,"SELECT COUNT(*) n FROM bills WHERE status!='VOID'").n,
+    receipts:one(db,'SELECT COUNT(*) n FROM payments').n,
+  };
+  const high=findings.filter(x=>x.severity==='HIGH').reduce((s,x)=>s+x.count,0);
+  const review=findings.filter(x=>x.severity==='REVIEW').reduce((s,x)=>s+x.count,0);
+  const info=findings.filter(x=>x.severity==='INFO').reduce((s,x)=>s+x.count,0);
+  const rows=findings.map(x=>[
+    badge(x.severity==='HIGH'?'Action required':x.severity==='REVIEW'?'Review':'Information',x.severity==='HIGH'?'bad':x.severity==='REVIEW'?'warn':'info'),
+    html`<strong>${x.title}</strong><p class="muted">${x.detail}</p><small>${x.count} record(s) flagged · ${x.code}</small>`,
+    html`<a href="${x.href}">Open records ↗</a>`,
+  ]);
+  render(r,{title:'Society data trust',body:html`
+    <section class="page-heading">
+      <p class="eyebrow" data-en="DATA QUALITY · RECONCILIATION · EVIDENCE" data-mr="डेटा गुणवत्ता · ताळमेळ · पुरावे">DATA QUALITY · RECONCILIATION · EVIDENCE</p>
+      <h1 data-en="Society Data Trust" data-mr="सोसायटी डेटा विश्वास">Society Data Trust</h1>
+      <p class="muted" data-en="One place to spot records that do not agree across flats, members, bills, receipts, deposits and bank statements." data-mr="सदनिका, सभासद, बिले, पावत्या, ठेवी आणि बँक स्टेटमेंटमधील विसंगती एकाच ठिकाणी पाहा.">One place to spot records that do not agree across flats, members, bills, receipts, deposits and bank statements.</p>
+    </section>
+    <section class="grid-cards" aria-label="Data trust summary">
+      ${card('Active flats',String(counts.flats),'Home register')}
+      ${card('Active member logins',String(counts.members),'Linked people')}
+      ${card('Bills reviewed',String(counts.bills),'Non-void bills')}
+      ${card('Receipts reviewed',String(counts.receipts),'All recorded receipts')}
+      ${card('Action required',String(high),'High-risk integrity checks',high?'bad':'good')}
+      ${card('Review signals',String(review),'Needs human verification',review?'warn':'good')}
+    </section>
+    <section class="notice">
+      <h2>How to use this page</h2>
+      <p>Start with <strong>Action required</strong>, open the source register, compare the original document and bank evidence, then correct the source record through its normal workflow. Do not create a balancing entry just to clear an alert.</p>
+      <p class="muted">The checks are conservative signals, not proof of fraud or accounting error. Historical opening balances may not have matching allocation rows. Confirm every exception before changing records.</p>
+    </section>
+    <h2>Exceptions and next actions</h2>
+    ${table([{label:'Priority'},{label:'What needs attention'},{label:'Next step'}],rows,{empty:'No exceptions were found by the current checks. This is not a certification that all source records are complete.'})}
+    <h2>Coverage</h2>
+    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Ownership evidence, opening balances and source-document completeness remain separate review tasks.</p>
+    <p><a href="/admin/flats">Flats</a> · <a href="/admin/users">Members</a> · <a href="/admin/billing">Bills</a> · <a href="/admin/payments">Receipts</a> · <a href="/admin/bank-reconciliation">Bank reconciliation</a></p>
+  `});
+}
+
+export function dataTrustRoutes(router) {
+  router.get('/admin/data-trust',dataTrustPage);
+}

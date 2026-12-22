@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { openDatabase, migrate, run } from '../src/db.js';
+import { dataTrustFindings } from '../src/data-trust.js';
+
+let db;
+function setup() {
+  db=openDatabase(':memory:');
+  migrate(db);
+  return db;
+}
+afterEach(()=>{ if(db){db.close();db=null;} });
+
+function flat(wing,number) {
+  return run(db,'INSERT INTO flats (wing,number,carpet_sqft,occupancy,active) VALUES (?,?,500,\'OWNER_OCCUPIED\',1)',wing,number).lastId;
+}
+function member(name,flatId) {
+  return run(db,"INSERT INTO users (name,role,relation,flat_id,active,created_at) VALUES (?,'MEMBER','OWNER',?,1,'2026-01-01T00:00:00.000Z')",name,flatId).lastId;
+}
+function bill(flatId,number,paid=10000) {
+  return run(db,"INSERT INTO bills (bill_no,flat_id,period,issued_on,due_on,charges_paise,total_paise,paid_paise,status,created_at) VALUES (?,?,'2026-04','2026-04-01','2026-04-10',10000,10000,?,'PAID','2026-04-01T00:00:00.000Z')",'BILL-'+number,flatId,paid).lastId;
+}
+function payment(flatId,receipt='R-1',amount=10000,unallocated=0) {
+  return run(db,"INSERT INTO payments (receipt_no,flat_id,amount_paise,unallocated_paise,mode,received_on,purpose,status,created_at) VALUES (?,?,?,?,'UPI','2026-04-02','MAINTENANCE','CLEARED','2026-04-02T00:00:00.000Z')",receipt,flatId,amount,unallocated).lastId;
+}
+
+test('clean member, bill and receipt links produce no false positive',()=>{
+  setup();
+  const a=flat('A','101'); member('Demo Member',a);
+  const b=bill(a,'A101'); const p=payment(a);
+  run(db,'INSERT INTO allocations (payment_id,bill_id,amount_paise,allocated_on) VALUES (?,?,10000,?)',p,b,'2026-04-02');
+  assert.deepEqual(dataTrustFindings(db,'2026-12-22'),[]);
+});
+
+test('detects a flat-to-receipt cross-link and an unlinked occupied register',()=>{
+  setup();
+  const a=flat('A','101'); const b=flat('A','102');
+  member('Demo Member',a);
+  const billId=bill(a,'A101'); const paymentId=payment(b);
+  run(db,'INSERT INTO allocations (payment_id,bill_id,amount_paise,allocated_on) VALUES (?,?,10000,?)',paymentId,billId,'2026-04-02');
+  const codes=dataTrustFindings(db,'2026-12-22').map(x=>x.code);
+  assert.ok(codes.includes('FLAT_NO_LOGIN'));
+  assert.ok(codes.includes('CROSS_FLAT_ALLOCATION'));
+});
+
+test('detects receipt arithmetic mismatch and active member without a flat',()=>{
+  setup();
+  const a=flat('A','101'); member('Demo Member',a); member('Unlinked Demo',null);
+  payment(a,'R-2',10000,1000);
+  const codes=dataTrustFindings(db,'2026-12-22').map(x=>x.code);
+  assert.ok(codes.includes('MEMBER_FLAT_LINK'));
+  assert.ok(codes.includes('PAYMENT_ALLOCATION_GAP'));
+});
