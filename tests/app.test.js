@@ -635,7 +635,7 @@ describe('society app', () => {
       '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
       '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
       '/admin/vendors', '/admin/assets', '/admin/work-orders', '/admin/meetings', '/admin/actions',
-      '/admin/finance', '/admin/exports', '/admin/backup', '/admin/audit', '/admin/intelligence',
+      '/admin/finance', '/admin/exports', '/admin/backup', '/admin/audit', '/admin/intelligence', '/admin/bank-reconciliation',
     ];
     for (const path of pages) {
       assert.equal((await chair.get(path)).status, 200, path);
