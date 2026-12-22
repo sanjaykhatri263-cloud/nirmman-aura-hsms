@@ -147,7 +147,7 @@ function reviewOpeningBalance(r) {
     if (!row) throw new UserError('Opening balance record not found.');
     if (row.status!=='PENDING') throw new UserError('This record has already been reviewed.');
     if (row.created_by===r.user.id) throw new UserError('A person cannot review their own opening-balance submission.');
-    run(db,'UPDATE opening_balance_records SET status=?,reviewed_by=?,reviewed_at=?,review_note=? WHERE id=? AND status=\\'PENDING\\'',decision,r.user.id,new Date().toISOString(),note,id);
+    run(db,'UPDATE opening_balance_records SET status=?,reviewed_by=?,reviewed_at=?,review_note=? WHERE id=? AND status=?',decision,r.user.id,new Date().toISOString(),note,id,'PENDING');
     appendAudit(db,{actorId:r.user.id,action:decision==='APPROVED'?'OPENING_BALANCE_APPROVED':'OPENING_BALANCE_REJECTED',entity:'opening_balance_records',entityId:id,payload:{decision,reviewNote:note}});
   });
   flashRedirect(r,'/admin/member-ledger','ok',decision==='APPROVED'?'Opening balance approved as a historical evidence record. No receipt or bill was created.':'Opening balance rejected. No live financial record was changed.');
