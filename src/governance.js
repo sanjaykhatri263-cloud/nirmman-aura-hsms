@@ -53,8 +53,8 @@ function governancePage(r){
     </section>
     <section class="panel">
       <h2>Agenda planner</h2>
-      ${table([{label:'Meeting'},{label:'Item'},{label:'Presenter'},{label:'Time'},{label:'Status'},{label:'Discussion / decision note'}],
-        agendas.map(g=>[meetings.find(m=>m.id===g.meeting_id)?.title||'Meeting',String(g.item_no)+'. '+g.title,g.presenter||'—',g.allotted_minutes?g.allotted_minutes+' min':'—',badge(g.status,g.status==='COMPLETED'?'good':g.status==='DEFERRED'?'muted':'warn'),g.discussion_note||'—']),
+      ${table([{label:'Meeting'},{label:'Item'},{label:'Presenter'},{label:'Time'},{label:'Status'},{label:'Discussion / decision note'},{label:'Update'}],
+        agendas.map(g=>[meetings.find(m=>m.id===g.meeting_id)?.title||'Meeting',String(g.item_no)+'. '+g.title,g.presenter||'—',g.allotted_minutes?g.allotted_minutes+' min':'—',badge(g.status,g.status==='COMPLETED'?'good':g.status==='DEFERRED'?'muted':'warn'),g.discussion_note||'—',editable&&g.status==='OPEN'?form({action:'/admin/governance/agenda/'+g.id,csrf:r.csrf,submit:'Save outcome',body:html`${field({label:'Status',name:'status',type:'select',value:'COMPLETED',options:[{value:'COMPLETED',label:'Completed'},{value:'DEFERRED',label:'Deferred'},{value:'OPEN',label:'Keep open'}]})}${field({label:'Discussion / outcome note',name:'discussion_note',required:true})}`}):'—']),
         {empty:'No agenda items created yet.'})}
       ${editable?form({action:'/admin/governance/agenda',csrf:r.csrf,submit:'Add agenda item',body:html`
         ${field({label:'Meeting',name:'meeting_id',type:'select',required:true,options:[{value:'',label:'Choose meeting'},...meetings.map(m=>({value:m.id,label:fmtDate(m.meeting_on)+' · '+m.title}))]})}
