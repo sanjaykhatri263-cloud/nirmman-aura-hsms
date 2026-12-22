@@ -63,6 +63,25 @@ test('ownership share overages and unverified evidence appear in the trust radar
   assert.equal(overage?.href,'/admin/ownership');
 });
 
+test('detects overlapping owner history and missing current source references',()=>{
+  setup();
+  const a=flat('C','301');
+  const creator=member('Office Bearer',a);
+  run(db,`INSERT INTO flat_ownership
+    (flat_id,owner_name,relation,effective_from,effective_to,verification_status,created_by,created_at)
+    VALUES (?,'Same Owner','OWNER','2025-01-01','2026-01-01','VERIFIED',?,'2025-01-01T00:00:00.000Z')`,a,creator);
+  run(db,`INSERT INTO flat_ownership
+    (flat_id,owner_name,relation,effective_from,verification_status,created_by,created_at)
+    VALUES (?,'same owner','OWNER','2025-06-01','UNVERIFIED',?,'2025-06-01T00:00:00.000Z')`,a,creator);
+  const findings=dataTrustFindings(db,'2026-12-22');
+  const overlap=findings.find(x=>x.code==='OWNERSHIP_PERIOD_OVERLAP');
+  const evidence=findings.find(x=>x.code==='OWNERSHIP_EVIDENCE_REFERENCE_MISSING');
+  assert.equal(overlap?.severity,'REVIEW');
+  assert.equal(overlap?.count,1);
+  assert.equal(evidence?.severity,'REVIEW');
+  assert.equal(evidence?.count,1);
+});
+
 test('detects receipt arithmetic mismatch and active member without a flat',()=>{
   setup();
   const a=flat('A','101'); member('Demo Member',a); member('Unlinked Demo',null);
