@@ -560,7 +560,7 @@ describe('society app', () => {
     assert.equal(saved.status, 303);
     assert.equal(one(app.c.db, 'SELECT budget_paise FROM expense_budgets WHERE financial_year = ? AND category = ?', fy, 'WATER').budget_paise, 12000000);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'EXPENSE_BUDGET_UPDATED'"));
-    assert.equal((await member.get('/admin/finance')).status, 303);
+    assert.equal((await member.get('/admin/finance')).status, 403);
   });
 
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
