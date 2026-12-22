@@ -84,3 +84,12 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - The office overview now opens with a role-specific launchpad for Chairman, Secretary, Treasurer and Auditor.
 - Launchpad destinations are filtered using the same server-side permission policy as the underlying routes; this is navigation assistance, not a replacement for route authorization.
 - Auditor launch links are read-only destinations. Operational roles beyond the five currently supported roles remain planned until dedicated permissions, assignment queues and tests are delivered.
+
+
+## Delivered controlled data intake and monthly MIS export
+
+- Added a role-protected Data Import Centre for the vendor master with a downloadable CSV template and current-register export.
+- CSV intake validates the file type, UTF-8 content, exact column set, required values, email syntax, row widths and a 2 MB limit. Any invalid row aborts the batch; duplicate vendor names are skipped rather than overwritten.
+- A successful import runs in one database transaction and appends an audit event containing the operator, source filename, row counts, parser version and SHA-256 file fingerprint. The uploaded file itself is not retained.
+- Added a monthly MIS CSV export combining bill issue activity, cleared receipts and recorded vendor vouchers by month. It is an operational activity summary, not a cash-flow statement or audited financial statement; receipts and bills may differ in timing and allocation.
+- This first upload workflow intentionally supports vendors only. Member, bank, payment and voucher migrations require dedicated field mapping, reconciliation, maker-checker approval and rollback design before enabling bulk writes.
