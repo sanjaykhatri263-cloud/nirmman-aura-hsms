@@ -1132,13 +1132,32 @@ describe('society app', () => {
     assert.equal(scheduled.status, 303);
     const obligation = one(app.c.db, 'SELECT * FROM contract_obligations WHERE contract_id=?', contract.id);
     assert.ok(obligation);
-    const updatedPage = await chair.get('/admin/contracts');
-    const updated = await chair.post('/admin/contracts/obligations/' + obligation.id, {
-      _csrf: csrfOf(updatedPage.text), status: 'FULFILLED', evidence_reference: 'DOC-DEMO-INSPECTION-01',
+    const visitPage = await chair.get('/admin/contracts');
+    assert.match(visitPage.text, /Actual AMC &amp; contract service visits|Actual AMC & contract service visits/);
+    const visit = await chair.post('/admin/contracts/service-visits', {
+      _csrf: csrfOf(visitPage.text), contract_id: String(contract.id), obligation_id: String(obligation.id),
+      service_on: '2026-12-20', visit_type: 'PREVENTIVE', result: 'COMPLETED',
+      engineer_name: 'Demo engineer', work_order_id: '', outcome_note: 'Quarterly lift inspection completed; brake and door interlocks checked.',
+      recommendation: 'Review door roller wear during next preventive visit.', evidence_reference: 'DOC-DEMO-INSPECTION-01',
+      obligation_decision: 'FULFILLED',
     });
-    assert.equal(updated.status, 303);
+    assert.equal(visit.status, 303);
+    const savedVisit = one(app.c.db, 'SELECT * FROM contract_service_visits WHERE contract_id=?', contract.id);
+    assert.ok(savedVisit);
+    assert.equal(savedVisit.obligation_id, obligation.id);
+    assert.equal(savedVisit.result, 'COMPLETED');
     assert.equal(one(app.c.db, 'SELECT status FROM contract_obligations WHERE id=?', obligation.id).status, 'FULFILLED');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='CONTRACT_SERVICE_VISIT_RECORDED' AND entity_id=?", String(savedVisit.id)));
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='CONTRACT_OBLIGATION_UPDATED' AND entity_id=?", String(obligation.id)));
+    const visitsPage = await chair.get('/admin/contracts');
+    assert.match(visitsPage.text, /Quarterly lift inspection completed/);
+    const rejectedVisit = await chair.post('/admin/contracts/service-visits', {
+      _csrf: csrfOf(visitsPage.text), contract_id: String(contract.id), obligation_id: '', service_on: '2026-12-21',
+      visit_type: 'BREAKDOWN', result: 'PARTIAL', outcome_note: 'Partial visit, pump still leaking.', evidence_reference: 'DOC-DEMO-PARTIAL',
+      obligation_decision: 'FULFILLED',
+    });
+    assert.equal(rejectedVisit.status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM contract_service_visits WHERE contract_id=?', contract.id).n, 1);
     const statusPage = await chair.get('/admin/contracts');
     const statusChanged = await chair.post('/admin/contracts/' + contract.id + '/status', {
       _csrf: csrfOf(statusPage.text), status: 'TERMINATED', decision_reference: 'MINUTES-DEMO-2026-12',
