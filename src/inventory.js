@@ -31,6 +31,16 @@ function inventoryPage(r) {
     LEFT JOIN users u ON u.id=m.recorded_by ORDER BY m.created_at DESC,m.id DESC LIMIT 100`);
   const vendors = many(db, 'SELECT id,name FROM vendors WHERE active=1 ORDER BY name COLLATE NOCASE');
   const jobs = many(db, "SELECT id,title FROM work_orders WHERE status IN ('OPEN','IN_PROGRESS') ORDER BY id DESC LIMIT 200");
+  const acceptedDeliveries=many(db,`SELECT d.id,d.delivery_ref,d.delivered_on,d.accepted_paise,po.po_no,v.name vendor_name,
+      (SELECT COUNT(*) FROM purchase_delivery_inventory_links x WHERE x.purchase_order_delivery_id=d.id) linked_items
+    FROM purchase_order_deliveries d JOIN purchase_orders po ON po.id=d.purchase_order_id JOIN vendors v ON v.id=po.vendor_id
+    WHERE d.status IN ('ACCEPTED','PARTIALLY_ACCEPTED') AND d.accepted_paise>0
+    ORDER BY d.delivered_on DESC,d.id DESC LIMIT 200`);
+  const deliveryStockLinks=many(db,`SELECT x.*,d.delivery_ref,d.delivered_on,i.item_code,i.name item_name,i.unit,
+      m.quantity_delta_milli,m.movement_reference,m.evidence_reference,u.name recorder
+    FROM purchase_delivery_inventory_links x JOIN purchase_order_deliveries d ON d.id=x.purchase_order_delivery_id
+    JOIN inventory_items i ON i.id=x.item_id JOIN inventory_movements m ON m.id=x.movement_id
+    LEFT JOIN users u ON u.id=x.created_by ORDER BY x.created_at DESC,x.id DESC LIMIT 100`);
   const editable = can(r.user, 'maintenance.manage');
   const active = items.filter(x => x.active);
   const low = active.filter(x => x.on_hand_milli <= x.minimum_stock_milli);
@@ -47,6 +57,26 @@ function inventoryPage(r) {
       ${card('Reorder attention',String(low.length),'At or below minimum level',low.length?'warn':'good')}
       ${card('Recorded stock units',qty(totalUnits),'Mixed units; not a monetary valuation')}
       ${card('Movements recorded',String(movements.length),'Latest 100 shown')}
+    </section>
+    <section class="panel">
+      <h2>Accepted purchase delivery → stock receipt</h2>
+      <p class="muted">Use this only for itemised goods that have already been independently inspected and accepted. A service milestone is not a stock receipt. Record the actual quantity received for each inventory item; one delivery can contain multiple items, but the same delivery/item pair can be linked only once.</p>
+      ${table([{label:'Delivery / PO'},{label:'Vendor'},{label:'Accepted on'},{label:'Accepted value'},{label:'Items linked'}],
+        acceptedDeliveries.map(d=>[d.delivery_ref+' · '+d.po_no,d.vendor_name,fmtDate(d.delivered_on),inr(d.accepted_paise),String(d.linked_items)]),
+        {empty:'No independently accepted goods deliveries are available for stock receipt.'})}
+      ${editable?html`<h3>Receive accepted goods into stock</h3>
+        ${form({action:'/admin/inventory/accepted-delivery-receipts',csrf:r.csrf,submit:'Post accepted goods to stock ledger',body:html`
+          ${field({label:'Accepted delivery',name:'delivery_id',type:'select',required:true,options:[{value:'',label:'Choose accepted delivery'},...acceptedDeliveries.map(d=>({value:d.id,label:d.delivery_ref+' · '+d.po_no+' · '+d.vendor_name+' · '+inr(d.accepted_paise)+' accepted'}))]})}
+          ${field({label:'Inventory item / SKU',name:'item_id',type:'select',required:true,options:[{value:'',label:'Choose stock item'},...active.map(i=>({value:i.id,label:i.item_code+' · '+i.name+' ('+i.unit+')'}))]})}
+          ${field({label:'Accepted quantity received',name:'quantity',required:true,placeholder:'Actual quantity; up to 3 decimals'})}
+          ${field({label:'Stock movement reference',name:'movement_reference',required:true,placeholder:'e.g. DLV-2026-0042-LIFT-BELT'})}
+          ${field({label:'Inspection / delivery evidence reference',name:'evidence_reference',required:true,placeholder:'Accepted challan or inspection report reference'})}
+          ${field({label:'Receipt note',name:'note',type:'textarea',required:true,placeholder:'Describe item, accepted condition and store location.'})}
+        `})}` : ''}
+      <h3>Linked goods receipts</h3>
+      ${table([{label:'Delivery / date'},{label:'Item'},{label:'Quantity'},{label:'Movement reference'},{label:'Evidence'},{label:'Recorded by'}],
+        deliveryStockLinks.map(x=>[x.delivery_ref+' · '+fmtDate(x.delivered_on),x.item_code+' · '+x.item_name,(x.quantity_delta_milli>0?'+':'')+qty(x.quantity_delta_milli)+' '+x.unit,x.movement_reference,x.evidence_reference,x.recorder||'—']),
+        {empty:'No accepted delivery has been posted to inventory yet.'})}
     </section>
     <section class="panel">
       <h2>Stock register</h2>
@@ -89,8 +119,31 @@ function inventoryPage(r) {
         `})}
       </section>
     `:html`<p class="notice">You have read-only access to inventory. A maintenance officer can record stock movements.</p>`}
-    <p class="muted">Control boundary: this first release tracks quantities and references only. It does not book accounting expenses, create purchase orders, value inventory, certify invoices or automatically receive goods from a delivery.</p>
+    <p class="muted">Control boundary: this first release tracks quantities and references only. It does not book accounting expenses, value inventory or certify invoices. Accepted goods can be posted only through the evidence-backed delivery-to-stock workflow above.</p>
   `});
+}
+
+function receiveAcceptedDeliveryIntoStock(r) {
+  requireUser(r,'maintenance.manage');
+  const deliveryId=Number(r.fields.delivery_id),itemId=Number(r.fields.item_id);
+  if(!Number.isSafeInteger(deliveryId)||deliveryId<=0||!Number.isSafeInteger(itemId)||itemId<=0) throw new UserError('Choose an accepted delivery and an active inventory item.');
+  const delivery=one(r.c.db,`SELECT d.*,po.vendor_id,po.po_no,v.name vendor_name
+    FROM purchase_order_deliveries d JOIN purchase_orders po ON po.id=d.purchase_order_id
+    JOIN vendors v ON v.id=po.vendor_id WHERE d.id=? AND d.status IN ('ACCEPTED','PARTIALLY_ACCEPTED') AND d.accepted_paise>0`,deliveryId);
+  const item=one(r.c.db,'SELECT * FROM inventory_items WHERE id=? AND active=1',itemId);
+  const quantity=milli(r.fields.quantity),reference=text(r.fields.movement_reference,120),evidence=text(r.fields.evidence_reference,180),note=text(r.fields.note,1000);
+  if(!delivery||!item||quantity===null||quantity<=0||reference.length<3||evidence.length<3||note.length<5) throw new UserError('Check the accepted delivery, item, positive quantity, movement reference, evidence and receipt note.');
+  const now=new Date().toISOString();
+  transaction(r.c.db,()=>{
+    if(one(r.c.db,'SELECT id FROM purchase_delivery_inventory_links WHERE purchase_order_delivery_id=? AND item_id=?',deliveryId,itemId))
+      throw new UserError('This delivery and inventory item have already been posted. Use a new accepted delivery or a separately referenced adjustment for corrections.');
+    const saved=run(r.c.db,`INSERT INTO inventory_movements(item_id,movement_type,quantity_delta_milli,movement_reference,evidence_reference,vendor_id,work_order_id,note,recorded_by,created_at)
+      VALUES(?,'RECEIVE',?,?,?,?,NULL,?,?,?)`,itemId,quantity,reference,evidence,delivery.vendor_id,note,r.user.id,now);
+    const link=run(r.c.db,`INSERT INTO purchase_delivery_inventory_links(purchase_order_delivery_id,item_id,movement_id,created_by,created_at)
+      VALUES(?,?,?,?,?)`,deliveryId,itemId,saved.lastId,r.user.id,now);
+    appendAudit(r.c.db,{actorId:r.user.id,action:'INVENTORY_ACCEPTED_DELIVERY_RECEIVED',entity:'purchase_delivery_inventory_links',entityId:link.lastId,payload:{deliveryId,itemId,movementId:saved.lastId,quantityMilli:quantity,vendorId:delivery.vendor_id,poNo:delivery.po_no,evidenceReference:evidence}});
+  });
+  flashRedirect(r,'/admin/inventory','ok','Accepted goods delivery linked to the stock ledger. The item balance has been recalculated.');
 }
 
 function createItem(r) {
@@ -148,5 +201,6 @@ export function inventoryRoutes(router) {
   router
     .get('/admin/inventory',inventoryPage)
     .post('/admin/inventory/items',createItem,{back:'/admin/inventory'})
-    .post('/admin/inventory/movements',recordMovement,{back:'/admin/inventory'});
+    .post('/admin/inventory/movements',recordMovement,{back:'/admin/inventory'})
+    .post('/admin/inventory/accepted-delivery-receipts',receiveAcceptedDeliveryIntoStock,{back:'/admin/inventory'});
 }
