@@ -545,5 +545,7 @@ export function adminRoutes(router) {
     .get('/admin/users', usersPage)
     .post('/admin/users', createUser, { back: '/admin/users' })
     .post('/admin/users/:id/toggle', toggleUser, { back: '/admin/users' })
-    .get('/admin/audit', auditPage)\n    .get('/admin/requests', requestsPage)\n    .post('/admin/requests/:id/done', resolveRequest, { back: '/admin/requests' });
+    .get('/admin/audit', auditPage)
+    .get('/admin/requests', requestsPage)
+    .post('/admin/requests/:id/done', resolveRequest, { back: '/admin/requests' });
 }
