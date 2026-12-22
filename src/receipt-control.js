@@ -13,9 +13,9 @@ export function receiptControlSnapshot(db) {
            COALESCE(SUM(amount_paise),0) AS receipt_amount_paise,
            COALESCE(SUM((SELECT COALESCE(SUM(a.amount_paise),0) FROM allocations a WHERE a.payment_id=p.id)),0) AS allocated_paise,
            COALESCE(SUM(unallocated_paise),0) AS unallocated_paise,
-           SUM(CASE WHEN unallocated_paise>0 THEN 1 ELSE 0 END) AS unallocated_count,
-           SUM(CASE WHEN unallocated_paise>0 AND EXISTS(SELECT 1 FROM allocations a WHERE a.payment_id=p.id) THEN 1 ELSE 0 END) AS partial_count,
-           SUM(CASE WHEN unallocated_paise>0 AND NOT EXISTS(SELECT 1 FROM allocations a WHERE a.payment_id=p.id) THEN 1 ELSE 0 END) AS untouched_count
+           COALESCE(SUM(CASE WHEN unallocated_paise>0 THEN 1 ELSE 0 END),0) AS unallocated_count,
+           COALESCE(SUM(CASE WHEN unallocated_paise>0 AND EXISTS(SELECT 1 FROM allocations a WHERE a.payment_id=p.id) THEN 1 ELSE 0 END),0) AS partial_count,
+           COALESCE(SUM(CASE WHEN unallocated_paise>0 AND NOT EXISTS(SELECT 1 FROM allocations a WHERE a.payment_id=p.id) THEN 1 ELSE 0 END),0) AS untouched_count
       FROM payments p WHERE purpose='MAINTENANCE' AND status='CLEARED'
   `);
   const receipts = many(db, `
