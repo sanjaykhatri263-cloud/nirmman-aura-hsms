@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -298,6 +298,31 @@ CREATE TABLE IF NOT EXISTS work_orders (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS work_orders_status_due_idx ON work_orders (status, due_on);
+
+CREATE TABLE IF NOT EXISTS committee_meetings (
+  id INTEGER PRIMARY KEY,
+  meeting_type TEXT NOT NULL CHECK (meeting_type IN ('COMMITTEE','AGM','SGM','OTHER')),
+  title TEXT NOT NULL,
+  meeting_on TEXT NOT NULL,
+  minutes TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS committee_actions (
+  id INTEGER PRIMARY KEY,
+  meeting_id INTEGER REFERENCES committee_meetings(id),
+  title TEXT NOT NULL,
+  details TEXT NOT NULL,
+  assigned_to TEXT NOT NULL,
+  due_on TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','IN_PROGRESS','DONE','CANCELLED')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_on TEXT
+);
+CREATE INDEX IF NOT EXISTS committee_actions_status_due_idx ON committee_actions (status, due_on);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
