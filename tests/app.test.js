@@ -389,6 +389,16 @@ describe('society app', () => {
     assert.equal(page.status, 200);
     assert.match(page.text, /Society service desk/);
     assert.match(page.text, /The carpet area on my flat record looks wrong/);
+    assert.match(page.text, /Needs triage/);
+    const chairId = one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id;
+    const assigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(page.text), assignee_user_id: String(chairId) });
+    assert.equal(assigned.status, 303);
+    assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_ASSIGNED' AND entity_id = ?", String(request.id)));
+    const personalQueue = await chair.get('/admin/my-work');
+    assert.match(personalQueue.text, /The carpet area on my flat record looks wrong/);
+    const taskBoard = await chair.get('/admin/tasks');
+    assert.match(taskBoard.text, /The carpet area on my flat record looks wrong/);
     const closed = await chair.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(page.text) });
     assert.equal(closed.status, 303);
     assert.equal(closed.location, '/admin/requests');
