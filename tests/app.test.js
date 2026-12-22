@@ -547,6 +547,44 @@ describe('society app', () => {
     assert.equal(completed.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'COMPLETED');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_STATUS_CHANGED' AND entity_id = ?", String(job.id)));
+
+    const servicePrefill = await chair.get(`/admin/asset-lifecycle?work_order_id=${job.id}`);
+    assert.equal(servicePrefill.status, 200);
+    assert.match(servicePrefill.text, new RegExp(`Record service history for work order #${job.id}`));
+    assert.match(servicePrefill.text, /Repair \/ maintenance: Inspect lift vibration/);
+    const serviceSave = await chair.post('/admin/asset-lifecycle/events', {
+      _csrf: csrfOf(servicePrefill.text),
+      asset_id: String(asset.id),
+      service_on: '2026-12-22',
+      service_type: 'Repair / maintenance: Inspect lift vibration',
+      cost_rupees: '4250',
+      downtime_hours: '1.5',
+      next_service_on: '2027-03-22',
+      work_order_id: String(job.id),
+      evidence_reference: 'DEMO-SERVICE-REPORT-001',
+      notes: 'Motor mount adjusted and vibration checked.',
+    });
+    assert.equal(serviceSave.status, 303);
+    const serviceEvent = one(app.c.db, 'SELECT id,asset_id,work_order_id,cost_paise FROM asset_service_events WHERE work_order_id=?', job.id);
+    assert.equal(serviceEvent.asset_id, asset.id);
+    assert.equal(serviceEvent.cost_paise, 425000);
+    const duplicateService = await chair.post('/admin/asset-lifecycle/events', {
+      _csrf: csrfOf((await chair.get('/admin/asset-lifecycle')).text),
+      asset_id: String(asset.id),
+      service_on: '2026-12-22',
+      service_type: 'Duplicate entry',
+      cost_rupees: '4250',
+      downtime_hours: '0',
+      next_service_on: '',
+      work_order_id: String(job.id),
+      evidence_reference: 'DEMO-SERVICE-REPORT-001',
+      notes: '',
+    });
+    assert.equal(duplicateService.status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM asset_service_events WHERE work_order_id=?', job.id).n, 1);
+    const linkedJobHistory = await chair.get('/admin/work-orders');
+    assert.match(linkedJobHistory.text, new RegExp(`Recorded · #${serviceEvent.id}`));
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='ASSET_SERVICE_EVENT_RECORDED' AND entity_id=?", String(serviceEvent.id)));
   });
 
   test('members cannot access committee vendor and maintenance registers', async () => {
