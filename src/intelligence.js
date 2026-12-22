@@ -1,5 +1,6 @@
 import { addDays, fyOf, istDate } from './dates.js';
 import { many, one } from './db.js';
+import { dataTrustFindings } from './data-trust.js';
 import { badge, card, fmtDate, html, inr, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
 
@@ -44,6 +45,16 @@ function intelligencePage(r) {
   const add = (level, domain, title, detail, count, href) => {
     if (count > 0) signals.push({ level, domain, title, detail, count, href });
   };
+
+  // Bring cross-register integrity checks into the same prioritised command view.
+  // The Data Trust module remains the source of truth for its rules and explanations.
+  const dataTrust = dataTrustFindings(db, today);
+  for (const finding of dataTrust) {
+    const level = finding.severity === 'HIGH' ? 'HIGH' : finding.severity === 'REVIEW' ? 'ATTENTION' : 'INFO';
+    add(level, 'Data integrity', finding.title,
+      finding.detail + ' · ' + finding.code + '. Verify against the original source register before changing anything.',
+      finding.count, finding.href);
+  }
   add('CRITICAL', 'Audit & assurance', 'Critical audit observations remain open', 'Review the finding, owner, management response and evidence before closure.', openObservations.filter(x => x.severity === 'CRITICAL').length, '/admin/assurance');
   add('HIGH', 'Compliance', 'Compliance items are past their due date', 'Check applicability, filing status and supporting evidence with the responsible professional.', complianceDue.length, '/admin/compliance');
   add('HIGH', 'Facilities', 'Preventive maintenance is due or overdue', 'Review the asset, AMC provider and service report; update the next service date after work.', serviceDue.length, '/admin/assets');
@@ -67,6 +78,8 @@ function intelligencePage(r) {
   const priority = { CRITICAL: 0, HIGH: 1, ATTENTION: 2, INFO: 3 };
   signals.sort((a, b) => priority[a.level] - priority[b.level] || b.count - a.count);
   const openSignalCount = signals.filter(x => x.level !== 'INFO').length;
+  const dataTrustCount = dataTrust.reduce((n, x) => n + x.count, 0);
+  const dataTrustHigh = dataTrust.filter(x => x.severity === 'HIGH').reduce((n, x) => n + x.count, 0);
   const criticalCount = signals.filter(x => x.level === 'CRITICAL').reduce((n, x) => n + x.count, 0);
   const detailRows = [
     ...overdueActions.map(x => ['Governance', x.title, fmtDate(x.due_on), badge('Overdue', 'bad'), html`<a href="/admin/actions">Open tracker ↗</a>`]),
@@ -93,10 +106,11 @@ function intelligencePage(r) {
         ${card('Critical findings', String(criticalCount), 'Open critical audit observations', criticalCount ? 'bad' : 'good')}
         ${card('Approvals waiting', String(pendingApprovals), 'Second-officer decision required', pendingApprovals ? 'warn' : 'good')}
         ${card('Budget overruns', String(budgetOverruns.length), `Approved categories · ${fy}`, budgetOverruns.length ? 'bad' : 'good')}
+        ${card('Data integrity flags', String(dataTrustCount), `${dataTrustHigh} high priority · verify source records`, dataTrustHigh ? 'bad' : dataTrustCount ? 'warn' : 'good')}
       </section>
       <section class="panel">
         <h2>Priority signals</h2>
-        <p class="muted">Signals are generated from explicit rules and current records. They are prompts for human review, not findings of misconduct or legal non-compliance.</p>
+        <p class="muted">Signals are generated from explicit rules and current records. They are prompts for human review, not findings of misconduct or legal non-compliance. Cross-register Data Trust checks are included below; open the linked source register to review details and, where appropriate, create an accountable assurance action.</p>
         ${signals.length ? html`<div class="signal-grid">${signals.map(s => html`
           <article class="signal-card signal-${s.level.toLowerCase()}">
             <div class="signal-top"><span class="signal-domain">${s.domain}</span>${badge(s.level, s.level === 'CRITICAL' || s.level === 'HIGH' ? 'bad' : s.level === 'ATTENTION' ? 'warn' : 'muted')}</div>
