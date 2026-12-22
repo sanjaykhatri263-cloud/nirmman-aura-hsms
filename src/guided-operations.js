@@ -27,12 +27,12 @@ function dailyBriefPage(r) {
 
   // Bring four additional authoritative registers into the same read-only action view.
   const requests = many(db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Member') AS owner,
-      NULL AS assignee_user_id, q.created_at AS due_on, q.status, 'Member request' AS kind
+      NULL AS assignee_user_id, NULL AS due_on, q.status, 'Member request' AS kind
     FROM member_requests q LEFT JOIN users u ON u.id = q.user_id
     WHERE q.status = 'OPEN'`);
   const compliance = many(db, `SELECT id, title, 'Compliance owner' AS owner,
       NULL AS assignee_user_id, due_on, status, 'Compliance' AS kind
-    FROM compliance_items WHERE status = 'OPEN' AND due_on IS NOT NULL`);
+    FROM compliance_items WHERE status NOT IN ('DONE','NOT_APPLICABLE') AND due_on IS NOT NULL`);
   const obligations = many(db, `SELECT o.id, o.title, COALESCE(u.name, 'Unassigned') AS owner,
       o.owner_user_id AS assignee_user_id, o.due_on, o.status, 'Contract obligation' AS kind
     FROM contract_obligations o LEFT JOIN users u ON u.id = o.owner_user_id
