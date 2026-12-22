@@ -1253,7 +1253,7 @@ describe('society app', () => {
     const form = new FormData();
     form.append('_csrf', csrfOf(page.text));
     form.append('entity', 'MEMBERS');
-    form.append('csv', new Blob(['wing,number,name,email,phone,relation\\r\\nZ,901,Demo Imported Member,imported.member@example.invalid,9000000099,OWNER\\r\\n'], { type: 'text/csv' }), 'members.csv');
+    form.append('csv', new Blob(['wing,number,name,email,phone,relation\r\nZ,901,Demo Imported Member,imported.member@example.invalid,9000000099,OWNER\r\n'], { type: 'text/csv' }), 'members.csv');
     const staged = await chair.upload('/admin/migration/stage', form);
     assert.equal(staged.status, 303);
     const batch = one(app.c.db, "SELECT * FROM migration_batches WHERE entity='MEMBERS' ORDER BY id DESC LIMIT 1");
