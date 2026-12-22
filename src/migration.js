@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { appendAudit } from './audit.js';
+import { normalizeIdentifier, isValidIdentifier } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { html, table, badge } from './html.js';
 import { HttpError, sendDownload } from './http.js';
@@ -21,6 +22,11 @@ const SPECS = {
     title: 'Flat register',
     headers: ['wing','number','floor','carpet_sqft','occupancy'],
     required: ['wing','number'],
+  },
+  MEMBERS: {
+    title: 'Member account intake (inactive)',
+    headers: ['wing','number','name','email','phone','relation'],
+    required: ['wing','number','name','relation'],
   },
 };
 
@@ -49,6 +55,8 @@ function template(r) {
     ? {name:'Demo Lift Services',category:'Lift AMC',contact_person:'Demo Contact',phone:'9000000001',email:'vendor@example.invalid',notes:'Sample only'}
     : entity==='ASSETS'
       ? {name:'Demo Fire Pump',category:'Fire safety',location:'Basement',installed_on:'',warranty_until:'',service_interval_months:'',vendor_name:'',notes:'Sample only'}
+      : entity==='MEMBERS'
+      ? {wing:'A',number:'101',name:'Demo Member',email:'member@example.invalid',phone:'9000000002',relation:'OWNER'}
       : {wing:'A',number:'101',floor:'1',carpet_sqft:'650',occupancy:'OWNER_OCCUPIED'};
   const lines=[spec.headers,spec.headers.map(h=>sample[h]??'')].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
   sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'aura-'+entity.toLowerCase()+'-migration-template.csv'});
@@ -61,6 +69,7 @@ function migrationPage(r) {
     vendors:one(r.c.db,'SELECT COUNT(*) n FROM vendors').n,
     assets:one(r.c.db,'SELECT COUNT(*) n FROM assets').n,
     flats:one(r.c.db,'SELECT COUNT(*) n FROM flats').n,
+    inactiveMembers:one(r.c.db,"SELECT COUNT(*) n FROM users WHERE role='MEMBER' AND active=0").n,
   };
   render(r,{title:'Historical data migration',body:html`
     <h1>Historical data migration centre</h1>
@@ -69,16 +78,17 @@ function migrationPage(r) {
       <article class="card"><strong>${stats.flats}</strong><span>Homes / सदनिका</span></article>
       <article class="card"><strong>${stats.vendors}</strong><span>Vendors / पुरवठादार</span></article>
       <article class="card"><strong>${stats.assets}</strong><span>Assets / मालमत्ता</span></article>
+      <article class="card"><strong>${stats.inactiveMembers}</strong><span>Inactive member accounts awaiting verification</span></article>
       <article class="card"><strong>2 MB</strong><span>Maximum CSV batch</span></article>
     </section>
     <h2>1 · Prepare a register</h2>
     <p>Download the matching template. Save Excel files as CSV UTF-8. Do not upload bank credentials, Aadhaar, PAN or personal identity documents.</p>
-    <p><a href="/admin/migration/template?entity=FLATS">Flat template</a> · <a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a></p>
+    <p><a href="/admin/migration/template?entity=FLATS">Flat template</a> · <a href="/admin/migration/template?entity=MEMBERS">Member intake template</a> · <a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a></p>
     <h2>2 · Stage and validate</h2>
     <form method="post" action="/admin/migration/stage" enctype="multipart/form-data" class="form">
       <input type="hidden" name="_csrf" value="${r.csrf}">
       <label for="migration-entity">Register type</label>
-      <select id="migration-entity" name="entity" required><option value="FLATS">Flats / सदनिका</option><option value="VENDORS">Vendors</option><option value="ASSETS">Assets</option></select>
+      <select id="migration-entity" name="entity" required><option value="FLATS">Flats / सदनिका</option><option value="MEMBERS">Member accounts (inactive)</option><option value="VENDORS">Vendors</option><option value="ASSETS">Assets</option></select>
       <label for="migration-file">CSV UTF-8 file</label><input id="migration-file" name="csv" type="file" accept=".csv,text/csv" required>
       <button type="submit">Run dry-run preview</button>
     </form>
@@ -87,14 +97,15 @@ function migrationPage(r) {
       const p=JSON.parse(b.preview_json);
       return [b.batch_ref,b.entity,b.filename,`${p.newRows} new · ${p.duplicates} duplicates${p.errors?' · '+p.errors+' errors':''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`:b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
     }),{empty:'No migration batches yet.'})}
-    <p class="notice">Flat import creates only the physical flat master record. It does not create a member login, verify legal ownership, set billing liability or import money. Member identities, ownership evidence, bills, receipts, deposits and vouchers require separate reconciliation and approval workflows.</p>
+    <p class="notice">Member intake creates inactive MEMBER accounts only after matching an existing flat and validating contact uniqueness. No OTP, invitation or login access is enabled. An authorised officer must independently verify the person's identity and relationship before activation. A login or relation is not proof of legal title. This workflow does not import ownership, bills, receipts, deposits or money. Never upload Aadhaar, PAN, passwords or OTPs.</p>
+    <p class="notice">Flat import creates only the physical flat master record. It does not verify legal ownership or set billing liability.</p>
   `});
 }
 
 function stage(r) {
   requireUser(r,'maintenance.manage');
   const entity=String(r.fields.entity||'').toUpperCase(),spec=SPECS[entity],file=r.files.csv;
-  if(!spec) throw new UserError('Choose Flats, Vendors or Assets.');
+  if(!spec) throw new UserError('Choose Flats, Members, Vendors or Assets.');
   if(!file?.data?.length) throw new UserError('Choose a CSV file.');
   if(file.data.length>MAX_BYTES) throw new HttpError(413,'CSV exceeds 2 MB.');
   const filename=String(file.filename||'register.csv').replace(/[\\/]/g,'').slice(0,100);
@@ -121,6 +132,19 @@ function stage(r) {
       if(item.carpet_sqft && (!/^\d{1,6}(\.\d{1,2})?$/.test(item.carpet_sqft)||Number(item.carpet_sqft)<=0||Number(item.carpet_sqft)>100000))errors.push('Row '+(i+1)+': carpet area must be greater than 0 and no more than 100000 sq ft.');
       item.occupancy=(item.occupancy||'OWNER_OCCUPIED').toUpperCase();
       if(!['OWNER_OCCUPIED','RENTED','VACANT'].includes(item.occupancy))errors.push('Row '+(i+1)+': occupancy must be OWNER_OCCUPIED, RENTED or VACANT.');
+    } else if(entity==='MEMBERS'){
+      item.wing=text(item.wing,20).toUpperCase(); item.number=text(item.number,20).toUpperCase();
+      item.name=text(item.name,120);
+      item.email=normalizeIdentifier(item.email||'');
+      item.phone=normalizeIdentifier(item.phone||'');
+      item.relation=String(item.relation||'').toUpperCase();
+      if(!/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(item.wing)||!/^[A-Z0-9][A-Z0-9._/-]{0,19}$/.test(item.number))errors.push('Row '+(i+1)+': valid wing and flat number are required.');
+      if(!item.name)errors.push('Row '+(i+1)+': member name is required.');
+      if(!['OWNER','CO_OWNER','TENANT','FAMILY'].includes(item.relation))errors.push('Row '+(i+1)+': relation must be OWNER, CO_OWNER, TENANT or FAMILY.');
+      if(!item.email&&!item.phone)errors.push('Row '+(i+1)+': provide an email or mobile number.');
+      if(item.email&&!isValidIdentifier(item.email))errors.push('Row '+(i+1)+': invalid email.');
+      if(item.phone&&!isValidIdentifier(item.phone))errors.push('Row '+(i+1)+': mobile must resolve to a valid 10-digit number.');
+      if(!one(r.c.db,'SELECT id FROM flats WHERE wing=? COLLATE NOCASE AND number=? COLLATE NOCASE AND active=1',item.wing,item.number))errors.push('Row '+(i+1)+': flat does not exist or is inactive. Import/verify the flat first.');
     } else {
       item.name=text(item.name,120); item.category=text(item.category,80);
     }
@@ -138,13 +162,20 @@ function stage(r) {
     candidates.push({...item,_row:i+1});
   }
   if(errors.length)throw new UserError('Dry run failed; no data staged. '+errors.slice(0,6).join(' '));
-  const seen=new Set();
+  const seen=new Set(), seenContacts=new Set();
   const existing=new Set(entity==='FLATS'
     ? many(r.c.db,'SELECT wing,number FROM flats').map(x=>x.wing.toUpperCase()+'|'+x.number.toUpperCase())
-    : many(r.c.db,entity==='VENDORS'?'SELECT name FROM vendors':'SELECT name FROM assets').map(x=>x.name.toLowerCase()));
+    : entity==='MEMBERS' ? [] : many(r.c.db,entity==='VENDORS'?'SELECT name FROM vendors':'SELECT name FROM assets').map(x=>x.name.toLowerCase()));
   let duplicates=0;const clean=[];
   for(const item of candidates){
-    const key=entity==='FLATS'?item.wing+'|'+item.number:item.name.toLowerCase();
+    const key=entity==='FLATS'?item.wing+'|'+item.number:entity==='MEMBERS'?item.wing+'|'+item.number+'|'+item.name.toLowerCase():item.name.toLowerCase();
+    if(entity==='MEMBERS'){
+      for(const contact of [item.email,item.phone].filter(Boolean)){
+        if(seenContacts.has(contact)||one(r.c.db,'SELECT id FROM users WHERE email=? COLLATE NOCASE OR phone=?',contact,contact))
+          throw new UserError('Dry run blocked: a contact is repeated in this file or already belongs to an account. Resolve identity conflicts manually; no accounts were staged.');
+        seenContacts.add(contact);
+      }
+    }
     if(seen.has(key)||existing.has(key)){duplicates++;continue;}
     seen.add(key);clean.push(item);
   }
@@ -171,6 +202,13 @@ function applyBatch(r) {
         if(one(db,'SELECT id FROM flats WHERE wing=? COLLATE NOCASE AND number=? COLLATE NOCASE',x.wing,x.number))throw new UserError('Flat register changed after preview. Create a fresh dry run.');
         const res=run(db,'INSERT INTO flats (wing,number,floor,carpet_sqft,occupancy,active) VALUES (?,?,?,?,?,1)',
           x.wing,x.number,x.floor===''?null:Number(x.floor),x.carpet_sqft===''?0:Number(x.carpet_sqft),x.occupancy);
+        ids.push(res.lastId);
+      }else if(b.entity==='MEMBERS'){
+        const flat=one(db,'SELECT id FROM flats WHERE wing=? COLLATE NOCASE AND number=? COLLATE NOCASE AND active=1',x.wing,x.number);
+        if(!flat)throw new UserError('Flat register changed after preview. Create a fresh dry run.');
+        if(one(db,'SELECT id FROM users WHERE (email IS NOT NULL AND email=? COLLATE NOCASE) OR (phone IS NOT NULL AND phone=?)',x.email||'__none__',x.phone||'__none__'))throw new UserError('A contact was registered after preview. Resolve the identity conflict and create a fresh dry run.');
+        const res=run(db,'INSERT INTO users (name,phone,email,role,relation,flat_id,active,created_at) VALUES (?,?,?,\'MEMBER\',?,?,0,?)',
+          x.name,x.phone||null,x.email||null,x.relation,flat.id,new Date().toISOString());
         ids.push(res.lastId);
       }else if(b.entity==='VENDORS'){
         if(one(db,'SELECT id FROM vendors WHERE name=? COLLATE NOCASE',x.name))throw new UserError('Register changed after preview. Create a fresh dry run.');
@@ -210,6 +248,16 @@ function rollbackBatch(r) {
         const linked=one(db,linkedSql,recordId,recordId,recordId,recordId,recordId,recordId,recordId).n;
         if(linked)throw new UserError('Rollback blocked: this flat now has linked member, ownership, financial or document history. Keep the record and correct it through the relevant register.');
         run(db,'DELETE FROM flats WHERE id=?',recordId);
+      }else if(b.entity==='MEMBERS'){
+        const linked=one(db,'SELECT '+
+          '(SELECT COUNT(*) FROM sessions WHERE user_id=?) + '+
+          '(SELECT COUNT(*) FROM documents WHERE uploaded_by=?) + '+
+          '(SELECT COUNT(*) FROM flat_ownership WHERE created_by=? OR verified_by=?) + '+
+          '(SELECT COUNT(*) FROM member_requests WHERE user_id=?) AS n',
+          recordId,recordId,recordId,recordId,recordId).n;
+        const account=one(db,'SELECT active,last_login_at FROM users WHERE id=? AND role=\'MEMBER\'',recordId);
+        if(!account||account.active!==0||account.last_login_at||linked)throw new UserError('Rollback blocked: this member account has been activated or has linked activity. Deactivate/manage it through the member administration workflow; do not erase its history.');
+        run(db,'DELETE FROM users WHERE id=?',recordId);
       }else if(b.entity==='ASSETS'){
         if(one(db,'SELECT id FROM work_orders WHERE asset_id=?',recordId))throw new UserError('Rollback blocked: an imported asset has linked work-order history. Use a corrective status instead.');
         run(db,'DELETE FROM assets WHERE id=?',recordId);
