@@ -740,6 +740,28 @@ describe('society app', () => {
     assert.equal(finalVoucher.status, 'APPROVED');
     assert.equal(one(app.c.db, 'SELECT checker_id FROM approvals WHERE id = ?', approval.id).checker_id, one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id);
     assert.equal(one(app.c.db, "SELECT COALESCE(SUM(gross_paise),0) AS total FROM vouchers WHERE status = 'APPROVED'").total, before + voucher.gross_paise);
+    const rejectedDraft = await chair.post('/admin/vouchers', {
+      _csrf: csrfOf((await chair.get('/admin/vouchers')).text),
+      vendor_name: 'Demo Unapproved Contractor',
+      payee_type: 'OTHER',
+      tds_section: '',
+      gross: '250.00',
+      expense_category: 'REPAIRS',
+      description: 'Unapproved repair work',
+      invoice_no: 'REP-2026-002',
+      paid_on: istDate(),
+      mode: 'NEFT',
+    });
+    assert.equal(rejectedDraft.status, 303);
+    const rejectedVoucher = one(app.c.db, "SELECT * FROM vouchers WHERE vendor_name = 'Demo Unapproved Contractor'");
+    const rejectedApproval = one(app.c.db, "SELECT * FROM approvals WHERE kind = 'VOUCHER_PAYMENT' AND ref_id = ?", rejectedVoucher.id);
+    const rejectQueue = await treasurer.get('/admin/approvals');
+    const rejected = await treasurer.post(`/admin/approvals/${rejectedApproval.id}/decide`, {
+      _csrf: csrfOf(rejectQueue.text), decision: 'REJECTED', note: 'Invoice details were not sufficient',
+    });
+    assert.equal(rejected.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM approvals WHERE id = ?', rejectedApproval.id).status, 'REJECTED');
+    assert.equal(one(app.c.db, 'SELECT status FROM vouchers WHERE id = ?', rejectedVoucher.id).status, 'REJECTED');
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
