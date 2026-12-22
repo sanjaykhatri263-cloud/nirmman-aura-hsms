@@ -68,6 +68,7 @@ function intelligencePage(r) {
       <header class="page-heading">
         <p class="eyebrow">AURA INTELLIGENCE · LIVE FROM RECORDED REGISTERS</p>
         <h1>Society Intelligence Radar</h1>
+        <p><a href="/admin/control-room">Open Executive Control Room ↗</a></p>
         <p class="muted">One cross-functional view of what needs attention across finance, governance, compliance, facilities, audit and member services.</p>
       </header>
       <section class="grid-cards" aria-label="Intelligence summary">
