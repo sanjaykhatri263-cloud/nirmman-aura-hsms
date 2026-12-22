@@ -25,12 +25,29 @@ function dailyBriefPage(r) {
     LEFT JOIN users u ON u.id = w.assignee_user_id
     WHERE w.status IN ('OPEN','IN_PROGRESS')`);
 
-  const all = [...actions, ...jobs].map((item) => ({
+  // Bring four additional authoritative registers into the same read-only action view.
+  const requests = many(db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Member') AS owner,
+      NULL AS assignee_user_id, q.created_at AS due_on, q.status, 'Member request' AS kind
+    FROM member_requests q LEFT JOIN users u ON u.id = q.user_id
+    WHERE q.status = 'OPEN'`);
+  const compliance = many(db, `SELECT id, title, 'Compliance owner' AS owner,
+      NULL AS assignee_user_id, due_on, status, 'Compliance' AS kind
+    FROM compliance_items WHERE status = 'OPEN' AND due_on IS NOT NULL`);
+  const obligations = many(db, `SELECT o.id, o.title, COALESCE(u.name, 'Unassigned') AS owner,
+      o.owner_user_id AS assignee_user_id, o.due_on, o.status, 'Contract obligation' AS kind
+    FROM contract_obligations o LEFT JOIN users u ON u.id = o.owner_user_id
+    WHERE o.status IN ('OPEN','IN_PROGRESS')`);
+  const renewals = many(db, `SELECT c.id, c.title, v.name AS owner,
+      NULL AS assignee_user_id, c.end_on AS due_on, c.status, 'Contract renewal' AS kind
+    FROM service_contracts c JOIN vendors v ON v.id = c.vendor_id
+    WHERE c.status = 'ACTIVE' AND c.end_on IS NOT NULL`);
+
+  const all = [...actions, ...jobs, ...requests, ...compliance, ...obligations, ...renewals].map((item) => ({
     ...item,
     overdue: Boolean(item.due_on && item.due_on < today),
     dueSoon: Boolean(item.due_on && item.due_on >= today && item.due_on <= weekEnd),
     unassigned: !item.assignee_user_id,
-    href: item.kind === 'Work order' ? '/admin/work-orders' : '/admin/actions',
+    href: ({ 'Work order': '/admin/work-orders', 'Committee action': '/admin/actions', 'Member request': '/admin/requests', Compliance: '/admin/compliance', 'Contract obligation': '/admin/contracts', 'Contract renewal': '/admin/contracts' })[item.kind] ?? '/admin/today',
   })).sort((a, b) => {
     const rank = (x) => x.overdue ? 0 : x.unassigned ? 1 : x.dueSoon ? 2 : 3;
     return rank(a) - rank(b) || (a.due_on || '9999').localeCompare(b.due_on || '9999');
@@ -61,7 +78,7 @@ function dailyBriefPage(r) {
         <div>
           <span class="workspace-kicker" data-en="YOUR DAILY BRIEF" data-mr="तुमचा दैनिक आढावा">YOUR DAILY BRIEF</span>
           <h1 data-en="What needs attention today?" data-mr="आज कोणत्या बाबींवर लक्ष द्यायचे?">What needs attention today?</h1>
-          <p class="muted" data-en="A simple starting point for committee work. The system brings existing open tasks together and suggests where to begin." data-mr="समितीच्या कामासाठी सोपी सुरुवात. प्रणाली सध्या सुरू असलेली कामे एकत्र आणते आणि कुठून सुरुवात करावी हे सुचवते.">A simple starting point for committee work. The system brings existing open tasks together and suggests where to begin.</p>
+          <p class="muted" data-en="A simple starting point for committee work. The system brings existing tasks, member requests, compliance dates and contract commitments together and suggests where to begin." data-mr="समितीच्या कामासाठी सोपी सुरुवात. प्रणाली कामे, सभासद विनंत्या, अनुपालन तारखा आणि करारातील बांधिलकी एकत्र आणते आणि कुठून सुरुवात करावी हे सुचवते.">A simple starting point for committee work. The system brings existing open tasks together and suggests where to begin.</p>
         </div>
         <span class="workspace-role">${r.user.role}</span>
       </div>
@@ -70,7 +87,7 @@ function dailyBriefPage(r) {
     </section>
 
     <section class="grid-cards task-kpis" aria-label="Daily work summary">
-      ${card('Open tasks', String(all.length), 'Committee actions + work orders', all.length ? 'info' : 'good')}
+      ${card('Open tasks', String(all.length), 'Tasks, requests, compliance & contracts', all.length ? 'info' : 'good')}
       ${card('Overdue', String(overdue.length), 'Past their target date', overdue.length ? 'bad' : 'good')}
       ${card('Need an owner', String(unassigned.length), 'Assignment is missing', unassigned.length ? 'warn' : 'good')}
       ${card('Due in 7 days', String(dueSoon.length), 'Upcoming commitments', dueSoon.length ? 'warn' : 'good')}
@@ -78,7 +95,7 @@ function dailyBriefPage(r) {
 
     <h2 data-en="Start here · Priority queue" data-mr="येथून सुरुवात करा · प्राधान्य यादी">Start here · Priority queue</h2>
     <p class="muted" data-en="Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record." data-mr="प्रथम मुदत संपलेली कामे, त्यानंतर जबाबदार व्यक्ती नसलेली आणि जवळ येणारी कामे दिसतात. नोंद तपासण्यासाठी किंवा बदलण्यासाठी संबंधित नोंदवही उघडा.">Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record.</p>
-    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date' }, { label: 'Next signal' }], focusRows, { empty: 'No open committee actions or work orders are recorded. Check preventive maintenance and upcoming compliance separately.' })}
+    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date' }, { label: 'Next signal' }], focusRows, { empty: 'No open items were found in the connected registers. Check source records and real-world obligations separately.' })}
 
     <h2 data-en="A simple 4-step routine" data-mr="सोपे ४ टप्प्यांचे नियोजन">A simple 4-step routine</h2>
     <section class="grid-cards">
@@ -97,7 +114,7 @@ function dailyBriefPage(r) {
       <a class="workspace-link" href="/admin/digital-twin"><span data-en="Society Digital Twin" data-mr="सोसायटी डिजिटल ट्विन">Society Digital Twin</span><span>↗</span></a>
       <a class="workspace-link" href="/admin/intelligence"><span data-en="Intelligence radar" data-mr="इंटेलिजन्स रडार">Intelligence radar</span><span>↗</span></a>
     </div>
-    <p class="muted" data-en="This is a prioritisation aid, not an automatic instruction. Counts only reflect records entered in HSMS; an empty queue does not prove that no real-world work is pending. No record is changed by opening this page." data-mr="हे प्राधान्य ठरवण्यासाठीचे सहाय्यक साधन आहे; स्वयंचलित आदेश नाही. संख्या HSMS मध्ये नोंदवलेल्या माहितीवर आधारित आहेत. यादी रिकामी असणे म्हणजे प्रत्यक्षात कोणतेही काम बाकी नाही असे सिद्ध होत नाही. हे पृष्ठ उघडल्याने कोणतीही नोंद बदलत नाही.">This is a prioritisation aid, not an automatic instruction. Counts only reflect records entered in HSMS; an empty queue does not prove that no real-world work is pending. No record is changed by opening this page.</p>
+    <p class="muted" data-en="This is a prioritisation aid, not an automatic instruction. Counts only reflect records entered in HSMS; compliance dates and contract terms must be professionally verified. An empty queue does not prove that no real-world work is pending. No record is changed by opening this page." data-mr="हे प्राधान्य ठरवण्यासाठीचे सहाय्यक साधन आहे; स्वयंचलित आदेश नाही. संख्या HSMS मध्ये नोंदवलेल्या माहितीवर आधारित आहेत. यादी रिकामी असणे म्हणजे प्रत्यक्षात कोणतेही काम बाकी नाही असे सिद्ध होत नाही. हे पृष्ठ उघडल्याने कोणतीही नोंद बदलत नाही.">This is a prioritisation aid, not an automatic instruction. Counts only reflect records entered in HSMS; an empty queue does not prove that no real-world work is pending. No record is changed by opening this page.</p>
   `});
 }
 
