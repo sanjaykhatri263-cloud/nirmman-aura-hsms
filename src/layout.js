@@ -14,6 +14,7 @@ const ADMIN_NAV = [
   ['/admin/today', 'Today · Guided operations', 'आजची कामे · मार्गदर्शित नियोजन', 'admin.view'],
   ['/admin/digital-twin', 'Society Digital Twin', 'सोसायटी डिजिटल ट्विन', 'admin.view'],
   ['/admin/intelligence', 'Intelligence radar', 'सोसायटी इंटेलिजन्स', 'admin.view'],
+  ['/admin/society-brain', 'Society Intelligence Brain', 'सोसायटी इंटेलिजन्स ब्रेन', 'admin.view'],
   ['/admin/data-trust', 'Society Data Trust', 'सोसायटी डेटा विश्वास', 'admin.view'],
   ['/admin/ownership', 'Flat ownership register', 'सदनिका मालकी नोंदवही', 'admin.view'],
   ['/admin/control-room', 'Executive control room', 'कार्यकारी नियंत्रण कक्ष', 'admin.view'],

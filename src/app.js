@@ -28,6 +28,7 @@ import { inventoryRoutes } from './inventory.js';
 import { assetCostReliabilityRoutes } from './asset-cost-reliability.js';
 import { vendorIntelligenceRoutes } from './vendor-intelligence.js';
 import { financeAssuranceRoutes } from './finance-assurance.js';
+import { societyBrainRoutes } from './society-brain.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
@@ -124,6 +125,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   assetCostReliabilityRoutes(router);
   vendorIntelligenceRoutes(router);
   financeAssuranceRoutes(router);
+  societyBrainRoutes(router);
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
