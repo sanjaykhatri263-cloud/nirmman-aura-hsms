@@ -3,6 +3,7 @@ import { can } from './auth.js';
 import { addDays, istDate } from './dates.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
+import { HttpError } from './http.js';
 import { flashRedirect, idParam, optionalDate, render, requireUser, text, UserError } from './pages/common.js';
 
 /**
