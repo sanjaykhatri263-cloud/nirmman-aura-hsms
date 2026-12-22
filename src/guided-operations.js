@@ -26,9 +26,12 @@ function dailyBriefPage(r) {
     WHERE w.status IN ('OPEN','IN_PROGRESS')`);
 
   // Bring four additional authoritative registers into the same read-only action view.
-  const requests = many(db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Member') AS owner,
-      NULL AS assignee_user_id, NULL AS due_on, q.status, 1 AS has_owner, NULL AS priority, 'Member request' AS kind
-    FROM member_requests q LEFT JOIN users u ON u.id = q.user_id
+  // A member who submitted a request is not its operational owner. The current
+  // request register has no officer-assignment field, so open requests must be
+  // surfaced as needing triage rather than appearing falsely assigned.
+  const requests = many(db, `SELECT q.id, q.body AS title, 'Needs triage' AS owner,
+      NULL AS assignee_user_id, NULL AS due_on, q.status, 0 AS has_owner, NULL AS priority, 'Member request' AS kind
+    FROM member_requests q
     WHERE q.status = 'OPEN'`);
   const compliance = many(db, `SELECT id, title, 'Compliance owner' AS owner,
       NULL AS assignee_user_id, due_on, status, 1 AS has_owner, NULL AS priority, 'Compliance' AS kind
