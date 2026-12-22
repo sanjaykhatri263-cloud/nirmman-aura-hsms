@@ -914,3 +914,67 @@ tbody tr:hover {background:color-mix(in srgb,var(--accent) 5%,transparent)}
 @media print {
   .mobile-dock {display:none!important}
 }
+
+/* Role-specific command workspace */
+.workspace-panel {
+  margin: 18px 0 24px;
+  padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--surface), var(--bg));
+  box-shadow: 0 10px 30px rgb(0 0 0 / 7%);
+}
+.workspace-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.workspace-heading h2 { margin: 6px 0; }
+.workspace-kicker {
+  color: var(--accent);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+.workspace-role {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 700;
+}
+.workspace-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 9px;
+  margin: 16px 0 10px;
+}
+.workspace-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 650;
+  transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.workspace-link:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 7px 18px rgb(0 0 0 / 8%);
+}
+.workspace-link span:last-child { color: var(--accent); }
+.workspace-note { margin: 8px 0 0; color: var(--muted); font-size: .82rem; }
+@media (prefers-reduced-motion: reduce) {
+  .workspace-link { transition: none; }
+  .workspace-link:hover { transform: none; }
+}

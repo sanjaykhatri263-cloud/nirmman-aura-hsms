@@ -135,6 +135,7 @@ describe('society app', () => {
   const member = makeClient();
   const b101 = makeClient();
   const treasurer = makeClient();
+  const auditor = makeClient();
 
   let docId;
   let otherDocId;
@@ -175,6 +176,8 @@ describe('society app', () => {
     const admin = await chair.get('/admin');
     assert.equal(admin.status, 200);
     assert.match(admin.text, /Overview/);
+    assert.match(admin.text, /YOUR WORKSPACE/);
+    assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
   });
 
   test('the chairman creates a flat-B owner and a treasurer', async () => {
@@ -198,7 +201,33 @@ describe('society app', () => {
       flat_id: '',
     });
     assert.equal(officer.status, 303);
-    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM users WHERE email IN ('b101@example.invalid', 'treasurer@example.invalid')").n, 2);
+    const auditor = await chair.post('/admin/users', {
+      _csrf: token,
+      name: 'Auditor Test',
+      contact: 'auditor@example.invalid',
+      role: 'AUDITOR',
+      relation: '',
+      flat_id: '',
+    });
+    assert.equal(auditor.status, 303);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM users WHERE email IN ('b101@example.invalid', 'treasurer@example.invalid', 'auditor@example.invalid')").n, 3);
+  });
+
+  test('treasurer and auditor receive distinct role-first workspaces', async () => {
+    assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
+    const finance = await treasurer.get('/admin');
+    assert.equal(finance.status, 200);
+    assert.match(finance.text, /Treasurer · Finance &amp; controls|Treasurer · Finance/);
+    assert.match(finance.text, /Expense vouchers/);
+    assert.doesNotMatch(finance.text, /Backup health/);
+
+    assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
+    const review = await auditor.get('/admin');
+    assert.equal(review.status, 200);
+    assert.match(review.text, /Auditor · Independent review/);
+    assert.match(review.text, /Audit trail integrity/);
+    assert.doesNotMatch(review.text, /Expense vouchers/);
+    assert.equal((await auditor.post('/admin/vouchers', { description: 'Not allowed', amount: '100', _csrf: csrfOf(review.text) })).status, 403);
   });
 
   test('the demo member signs in and sees their own flat', async () => {
