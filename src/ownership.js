@@ -96,9 +96,10 @@ function verifyOwnership(r) {
   const id=idParam(r.params.id),db=r.c.db;
   const note=text(r.fields.verification_note,300);
   if(note.length<5)throw new UserError('Add a short note describing what source was checked.');
-  const row=one(db,'SELECT id,verification_status FROM flat_ownership WHERE id=?',id);
+  const row=one(db,'SELECT id,verification_status,created_by FROM flat_ownership WHERE id=?',id);
   if(!row)throw new HttpError(404,'Ownership record not found.');
   if(row.verification_status==='VERIFIED')throw new UserError('This ownership record is already verified.');
+  if(row.created_by===r.user.id)throw new UserError('A different authorised office bearer must verify the ownership source.');
   transaction(db,()=>{
     run(db,"UPDATE flat_ownership SET verification_status='VERIFIED',verification_note=?,verified_by=?,verified_at=? WHERE id=?",note,r.user.id,new Date().toISOString(),id);
     appendAudit(db,{actorId:r.user.id,action:'FLAT_OWNERSHIP_VERIFIED',entity:'flat_ownership',entityId:id,payload:{note}});
