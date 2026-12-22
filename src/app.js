@@ -16,6 +16,7 @@ import { adminIntelligenceRoutes } from './intelligence.js';
 import { adminBankReconciliationRoutes } from './bank-reconciliation.js';
 import { procurementRoutes } from './procurement.js';
 import { adminControlRoomRoutes } from './control-room.js';
+import { migrationRoutes } from './migration.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
 import { memberRoutes } from './pages/member.js';
 import { publicRoutes } from './pages/public.js';
@@ -94,6 +95,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   adminBankReconciliationRoutes(router);
   procurementRoutes(router);
   adminControlRoomRoutes(router);
+  migrationRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });
 
