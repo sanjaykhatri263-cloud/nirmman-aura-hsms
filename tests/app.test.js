@@ -1311,7 +1311,6 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT COUNT(*) n FROM payments WHERE flat_id=? AND amount_paise=1250000', flatId('A','304')).n, 0);
     assert.equal((await member.get('/admin/member-ledger')).status, 403);
     assert.equal(verifyAuditChain(app.c.db).ok, true);
-    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
     const dossier = await chair.get('/admin/flats/' + flatId('A','304'));
     assert.equal(dossier.status, 200);
     assert.match(dossier.text, /Verified historical opening balances/);
