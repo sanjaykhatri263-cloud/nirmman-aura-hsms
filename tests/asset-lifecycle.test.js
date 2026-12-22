@@ -56,3 +56,43 @@ test('asset service history schema enforces evidence and non-negative cost', asy
     db.close();
   }
 });
+
+
+test('maintenance outlook projects interval dates and prices only assets with two positive cost records', async () => {
+  const dir = await makeTempDir('hsms-maintenance-outlook-');
+  const db = openTestDb(dir);
+  try {
+    const { secretaryId } = seedSociety(db);
+    const priced = run(db, `INSERT INTO assets
+      (name,category,service_interval_months,next_service_on,status,created_at,updated_at)
+      VALUES ('Lift Outlook','LIFT',6,'2026-12-30','ACTIVE','2025-01-01','2025-01-01')`).lastId;
+    const unpriced = run(db, `INSERT INTO assets
+      (name,category,service_interval_months,next_service_on,status,created_at,updated_at)
+      VALUES ('Pump Outlook','PUMP',12,'2027-03-01','ACTIVE','2025-01-01','2025-01-01')`).lastId;
+    for (const [date,cost] of [['2026-04-01',10000],['2026-10-01',20000]]) {
+      run(db, `INSERT INTO asset_service_events
+        (asset_id,service_on,service_type,cost_paise,evidence_reference,recorded_by,created_at)
+        VALUES (?,?,'AMC',?, 'DOC-OUTLOOK',?,'2026-10-01T00:00:00.000Z')`, priced, date, cost, secretaryId);
+    }
+    run(db, `INSERT INTO asset_service_events
+      (asset_id,service_on,service_type,cost_paise,evidence_reference,recorded_by,created_at)
+      VALUES (?, '2026-10-01','Inspection',5000,'DOC-OUTLOOK-2',?,'2026-10-01T00:00:00.000Z')`, unpriced, secretaryId);
+
+    const snapshot = assetLifecycleSnapshot(db, '2026-12-22');
+    const forecast = snapshot.forecasts.find(x => x.assetId === priced);
+    const noCost = snapshot.forecasts.find(x => x.assetId === unpriced);
+    assert.deepEqual(forecast.dueDates, ['2026-12-30','2027-06-30']);
+    assert.equal(forecast.eventCount, 2);
+    assert.equal(forecast.averageCostPaise, 15000);
+    assert.equal(forecast.estimatedCostPaise, 30000);
+    assert.equal(forecast.confidence, 'LIMITED HISTORY');
+    assert.equal(noCost.estimatedCostPaise, null);
+    assert.equal(noCost.confidence, 'INSUFFICIENT HISTORY');
+    assert.equal(snapshot.summary.forecastEvents12m, 3);
+    assert.equal(snapshot.summary.forecastEstimatedPaise, 30000);
+    assert.equal(snapshot.summary.forecastableAssets, 1);
+    assert.equal(snapshot.summary.unpricedForecasts, 1);
+  } finally {
+    db.close();
+  }
+});
