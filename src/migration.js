@@ -40,7 +40,10 @@ function template(r) {
   requireUser(r,'maintenance.manage');
   const entity=String(r.url.searchParams.get('entity')||'VENDORS').toUpperCase();
   const spec=SPECS[entity]; if(!spec) throw new UserError('Choose a supported register.');
-  const lines=[spec.headers,[...spec.headers.map((h,i)=>i===0?'DEMO '+spec.title:'Sample')]].map(a=>a.map(csvCell).join(',')).join('\r\n');
+  const sample=entity==='VENDORS'
+    ? {name:'Demo Lift Services',category:'Lift AMC',contact_person:'Demo Contact',phone:'9000000001',email:'vendor@example.invalid',notes:'Sample only'}
+    : {name:'Demo Fire Pump',category:'Fire safety',location:'Basement',installed_on:'',warranty_until:'',service_interval_months:'',vendor_name:'',notes:'Sample only'};
+  const lines=[spec.headers,spec.headers.map(h=>sample[h]??'')].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
   sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'aura-'+entity.toLowerCase()+'-migration-template.csv'});
 }
 
