@@ -2,7 +2,7 @@ import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { istDate } from './dates.js';
-import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
+import { badge, card, field, fmtDate, fmtPeriod, form, html, inr, table } from './html.js';
 import { flashRedirect, idParam, parseRupees, render, requireUser, text, UserError, validDate } from './pages/common.js';
 
 /**
@@ -238,10 +238,67 @@ function collectionsAgeingPage(r) {
   });
 }
 
+
+/**
+ * Period-based billing realization, using the bill register's recorded paid_paise.
+ * This is not cash-receipt timing, bank reconciliation, or a collection forecast.
+ */
+function collectionPerformancePage(r) {
+  requireUser(r,'admin.view');
+  const db=r.c.db;
+  const months=many(db,`
+    SELECT period,COUNT(*) AS bill_count,COUNT(DISTINCT flat_id) AS flat_count,
+           COALESCE(SUM(total_paise),0) AS billed_paise,
+           COALESCE(SUM(paid_paise),0) AS recorded_paid_paise,
+           COALESCE(SUM(total_paise-paid_paise),0) AS outstanding_paise
+      FROM bills WHERE status!='VOID'
+     GROUP BY period ORDER BY period DESC LIMIT 18
+  `).reverse();
+  const totalBilled=months.reduce((s,x)=>s+x.billed_paise,0);
+  const totalPaid=months.reduce((s,x)=>s+x.recorded_paid_paise,0);
+  const totalOutstanding=months.reduce((s,x)=>s+x.outstanding_paise,0);
+  const rate=totalBilled>0?Math.round(totalPaid*100/totalBilled):0;
+  const due=one(db,`SELECT COALESCE(SUM(total_paise-paid_paise),0) AS amount,COUNT(*) AS n
+    FROM bills WHERE status!='VOID' AND due_on<? AND total_paise>paid_paise`,istDate());
+  render(r,{title:'Collection performance intelligence',body:html`
+    <header class="page-heading">
+      <p class="eyebrow">FINANCIAL INTELLIGENCE · BILLING REALISATION</p>
+      <h1>Collection performance intelligence</h1>
+      <p class="muted">A period-by-period view of billed value and the amount recorded as paid against those bills. It helps the committee spot trends; it does not predict future collections.</p>
+      <p><a class="button" href="/admin/collections-ageing">Open ageing & follow-up queue →</a> <a href="/admin/member-ledger">Member Financial 360°</a></p>
+    </header>
+    <section class="grid-cards">
+      ${card('Billed in displayed periods',inr(totalBilled),months.length+' billing periods')}
+      ${card('Recorded as paid',inr(totalPaid),rate+'% of billed value',rate>=90?'good':rate>=70?'warn':'bad')}
+      ${card('Recorded unpaid balance',inr(totalOutstanding),'Across displayed billing periods',totalOutstanding?'warn':'good')}
+      ${card('Past-due bill exposure',inr(due.amount),due.n+' overdue bill lines','warn')}
+    </section>
+    <section class="panel">
+      <h2>Monthly realisation trend</h2>
+      <p class="muted">Paid percentage = sum of bill paid_paise ÷ sum of bill total_paise for that billing month. The displayed period range is the latest 18 periods with bills.</p>
+      ${table([{label:'Billing month'},{label:'Bills',align:'right'},{label:'Flats',align:'right'},{label:'Billed',align:'right'},{label:'Recorded paid',align:'right'},{label:'Outstanding',align:'right'},{label:'Realisation',align:'right'}],
+        months.map(x=>[fmtPeriod(x.period),String(x.bill_count),String(x.flat_count),inr(x.billed_paise),inr(x.recorded_paid_paise),inr(x.outstanding_paise),x.billed_paise?Math.round(x.recorded_paid_paise*100/x.billed_paise)+'%':'—']),
+        {empty:'No billing periods found. Add verified rates and create bills before using this report.'})}
+    </section>
+    <section class="notice">
+      <h2>How to interpret this safely</h2>
+      <ul>
+        <li>This is bill-period realisation, not the month in which cash arrived.</li>
+        <li>It uses the existing bill register's paid amount; inspect the flat statement and receipt allocations for individual differences.</li>
+        <li>A recorded receipt is not necessarily matched to the bank statement.</li>
+        <li>Approved historical opening balances are not included in this period trend.</li>
+        <li>Do not use this ratio alone to declare a member in default or issue a legal demand.</li>
+      </ul>
+      <p class="muted">Read-only report. No ledger, bill, receipt, allocation, opening balance or member record is changed.</p>
+    </section>
+  `});
+}
+
 export function memberLedgerRoutes(router) {
   router
     .get('/admin/member-ledger',page)
     .get('/admin/collections-ageing',collectionsAgeingPage)
+    .get('/admin/collection-performance',collectionPerformancePage)
     .post('/admin/member-ledger/opening-balances',createOpeningBalance,{back:'/admin/member-ledger'})
     .post('/admin/member-ledger/opening-balances/:id/review',reviewOpeningBalance,{back:'/admin/member-ledger'});
 }
