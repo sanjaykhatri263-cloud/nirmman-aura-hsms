@@ -15,7 +15,7 @@ function add(flatId,userId,name,from,share=null){
  VALUES (?,?,'OWNER',?,?, 'Agreement ref A101',?,'2026-12-22T00:00:00.000Z')`,flatId,name,share,from,userId).lastId;
 }
 
-test('schema v20 creates a separate ownership register with evidence and verification fields',()=>{
+test('schema v21 creates a separate ownership register with evidence and verification fields',()=>{
  setup();
  const cols=db.prepare('PRAGMA table_info(flat_ownership)').all().map(x=>x.name);
  for(const c of ['flat_id','owner_name','relation','ownership_share_percent','effective_from','effective_to','evidence_reference','verification_status','verified_by','verified_at'])assert.ok(cols.includes(c),c);
