@@ -5,6 +5,7 @@ import { verifyAuditChain } from '../src/audit.js';
 import { generateMonthlyBills } from '../src/billing.js';
 import { many, one, run } from '../src/db.js';
 import { recordPayment, reversePayment, statementFor } from '../src/payments.js';
+import { receiptControlSnapshot } from '../src/receipt-control.js';
 import { loadRules, makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
 /**
@@ -233,6 +234,54 @@ test('receipts are gapless within a financial year and restart in the next; inva
     assert.throws(() => recordPayment(f.db, { flatId: f.flatId, amountPaise: 10.5, mode: 'CASH', receivedOn: '2026-04-03' }), /positive whole number/);
     assert.throws(() => recordPayment(f.db, { flatId: f.flatId, amountPaise: 1000, mode: 'BITCOIN', receivedOn: '2026-04-03' }), /Unknown payment mode/);
     assert.equal(one(f.db, 'SELECT COUNT(*) AS n FROM payments').n, 3);
+  } finally {
+    await f.close();
+  }
+});
+
+
+test('receipt control snapshot separates valid advances from integrity exceptions and remains read-only', async () => {
+  const f = await fixture();
+  try {
+    runBilling(f, '2026-10', '2026-10-01');
+    recordPayment(f.db, { flatId:f.flatId, amountPaise:50000, mode:'UPI', receivedOn:'2026-10-12', recordedBy:f.secretaryId });
+    recordPayment(f.db, { flatId:f.flatId, amountPaise:200000, mode:'NEFT', receivedOn:'2026-10-13', recordedBy:f.secretaryId });
+
+    const receiptCount = one(f.db,'SELECT COUNT(*) AS n FROM payments').n;
+    const allocationCount = one(f.db,'SELECT COUNT(*) AS n FROM allocations').n;
+    const beforePaid = billFor(f,f.flatId,'2026-10').paid_paise;
+    const snapshot = receiptControlSnapshot(f.db);
+    assert.equal(snapshot.receipts,2);
+    assert.equal(snapshot.allocatedPaise,158000);
+    assert.equal(snapshot.unallocatedPaise,92000);
+    assert.equal(snapshot.partial.length,1);
+    assert.equal(snapshot.untouched.length,0);
+    assert.equal(snapshot.receiptMismatches.length,0);
+    assert.equal(snapshot.billMismatches.length,0);
+    assert.equal(snapshot.crossFlat.length,0);
+    assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM payments').n,receiptCount);
+    assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM allocations').n,allocationCount);
+    assert.equal(billFor(f,f.flatId,'2026-10').paid_paise,beforePaid);
+
+    const batch = run(f.db,`INSERT INTO bank_statement_batches
+      (account_label,filename,sha256,row_count,inserted_count,duplicate_count,imported_by,imported_at)
+      VALUES ('Society current account','sample.csv',?,1,1,0,?,?)`,
+      'a'.repeat(64),f.secretaryId,'2026-10-14T10:00:00.000Z');
+    run(f.db,`INSERT INTO bank_statement_lines
+      (batch_id,account_label,transaction_on,description,reference,debit_paise,credit_paise,fingerprint,created_at)
+      VALUES (?,?,?,?,?,0,?,?,?)`,
+      batch.lastId,'Society current account','2026-10-13','Sample UPI credit','UTR-SAMPLE-1',50000,
+      'b'.repeat(64),'2026-10-14T10:00:00.000Z');
+    const withBank = receiptControlSnapshot(f.db);
+    assert.equal(withBank.unmatchedBankCredits.length,1);
+    assert.equal(withBank.unmatchedBankCredits[0].credit_paise,50000);
+    assert.equal(withBank.unmatchedReceipts.length,2,'an absent link is reported as an evidence gap, not missing cash');
+
+    run(f.db,'UPDATE payments SET unallocated_paise=unallocated_paise-1 WHERE id=(SELECT MAX(id) FROM payments)');
+    run(f.db,'UPDATE bills SET paid_paise=paid_paise+1000 WHERE flat_id=? AND period=?',f.flatId,'2026-10');
+    const exceptions = receiptControlSnapshot(f.db);
+    assert.equal(exceptions.receiptMismatches.length,1);
+    assert.equal(exceptions.billMismatches.length,1);
   } finally {
     await f.close();
   }
