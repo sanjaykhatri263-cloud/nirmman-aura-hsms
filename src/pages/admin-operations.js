@@ -204,6 +204,117 @@ function updateWorkOrderStatus(r) {
   flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
 }
 
+
+const MEETING_TYPES = ['COMMITTEE', 'AGM', 'SGM', 'OTHER'];
+const ACTION_STATUSES = ['OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED'];
+
+function meetingsPage(r) {
+  requireUser(r, 'admin.view');
+  const rows = many(r.c.db, `SELECT m.*, u.name AS creator,
+    (SELECT COUNT(*) FROM committee_actions a WHERE a.meeting_id = m.id) AS action_count
+    FROM committee_meetings m LEFT JOIN users u ON u.id = m.created_by
+    ORDER BY m.meeting_on DESC, m.id DESC LIMIT 200`);
+  const editable = can(r.user, 'maintenance.manage');
+  render(r, { title: 'Committee meetings', body: html`
+    <h1>Meeting register & minutes</h1>
+    <p class="muted">Keep a dated record of committee meetings, AGM/SGM discussions, minutes and decisions. This register helps organise records; it does not replace statutory notices, quorum checks, signatures or legally required minute books.</p>
+    ${table([{ label: 'Date' }, { label: 'Meeting' }, { label: 'Type' }, { label: 'Minutes / decisions' }, { label: 'Actions' }, { label: 'Recorded by' }],
+      rows.map((m) => [fmtDate(m.meeting_on), m.title, label(m.meeting_type), m.minutes || '—', String(m.action_count), m.creator || '—']),
+      { empty: 'No meetings recorded yet.' })}
+    ${editable ? html`<h2>Record a meeting</h2>${form({ action: '/admin/meetings', csrf: r.csrf, submit: 'Save meeting record', body: html`
+      ${field({ label: 'Meeting title', name: 'title', required: true, placeholder: 'e.g. Committee meeting – December 2026' })}
+      ${field({ label: 'Meeting type', name: 'meeting_type', type: 'select', value: 'COMMITTEE', options: MEETING_TYPES.map((t) => ({ value: t, label: label(t) })) })}
+      ${field({ label: 'Meeting date', name: 'meeting_on', type: 'date', required: true })}
+      ${field({ label: 'Minutes, decisions and important notes', name: 'minutes', type: 'textarea', rows: 6, placeholder: 'Record agenda points, decisions, dissent, and follow-up items. Do not enter passwords or bank credentials.' })}
+    `})}` : ''}
+  `});
+}
+
+function createMeeting(r) {
+  requireUser(r, 'maintenance.manage');
+  const title = text(r.fields.title, 160);
+  const type = text(r.fields.meeting_type, 30);
+  const meetingOn = optionalDate(r.fields.meeting_on, 'Meeting date');
+  const minutes = text(r.fields.minutes, 8000);
+  if (!title || !meetingOn || !MEETING_TYPES.includes(type)) throw new UserError('Enter a meeting title, valid type and date.');
+  const now = new Date().toISOString();
+  transaction(r.c.db, () => {
+    const saved = run(r.c.db, 'INSERT INTO committee_meetings (meeting_type, title, meeting_on, minutes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      type, title, meetingOn, minutes, r.user.id, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_MEETING_RECORDED', entity: 'committee_meetings', entityId: saved.lastId, payload: { meeting_type: type, meeting_on: meetingOn } });
+  });
+  flashRedirect(r, '/admin/meetings', 'ok', 'Meeting record saved. Add any follow-up decisions in the action tracker.');
+}
+
+function actionsPage(r) {
+  requireUser(r, 'admin.view');
+  const { db } = r.c;
+  const rows = many(db, `SELECT a.*, m.title AS meeting_title FROM committee_actions a
+    LEFT JOIN committee_meetings m ON m.id = a.meeting_id
+    ORDER BY CASE a.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END,
+    a.due_on IS NULL, a.due_on, a.id DESC LIMIT 500`);
+  const meetings = many(db, 'SELECT id, title, meeting_on FROM committee_meetings ORDER BY meeting_on DESC, id DESC LIMIT 200');
+  const editable = can(r.user, 'maintenance.manage'), today = istDate();
+  const open = rows.filter((a) => ['OPEN', 'IN_PROGRESS'].includes(a.status));
+  const overdue = open.filter((a) => a.due_on && a.due_on < today).length;
+  render(r, { title: 'Committee action tracker', body: html`
+    <h1>Committee action tracker</h1>
+    <p class="muted">Turn meeting decisions and society tasks into owned actions with a due date. Update progress as work moves forward.</p>
+    <section class="cards">
+      ${card('Open actions', String(open.length), 'Needs follow-up')}
+      ${card('Overdue actions', String(overdue), 'Past due date', overdue ? 'warn' : '')}
+      ${card('Completed', String(rows.filter((a) => a.status === 'DONE').length), 'In this register')}
+    </section>
+    ${table([{ label: 'Action / task' }, { label: 'Assigned to' }, { label: 'Meeting / source' }, { label: 'Due date' }, { label: 'Status' }, { label: 'Update' }],
+      rows.map((a) => [html`<strong>${a.title}</strong><br><small>${a.details}</small>`, a.assigned_to, a.meeting_title || 'General committee task',
+        a.due_on ? fmtDate(a.due_on) : '—', badge(label(a.status), toneFor(a.status)),
+        editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
+          ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update', body: field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) }) })
+          : '—']),
+      { empty: 'No committee actions recorded yet.' })}
+    ${editable ? html`<h2>Add an action</h2>${form({ action: '/admin/actions', csrf: r.csrf, submit: 'Add action', body: html`
+      ${field({ label: 'Action / task title', name: 'title', required: true })}
+      ${field({ label: 'What needs to be done?', name: 'details', type: 'textarea', required: true })}
+      ${field({ label: 'Assigned person / role', name: 'assigned_to', required: true, placeholder: 'e.g. Secretary, Treasurer, Lift sub-committee' })}
+      ${field({ label: 'Due date', name: 'due_on', type: 'date' })}
+      ${field({ label: 'Linked meeting (optional)', name: 'meeting_id', type: 'select', options: [{ value: '', label: 'General / not linked' }, ...meetings.map((m) => ({ value: m.id, label: `${fmtDate(m.meeting_on)} · ${m.title}` }))] })}
+    `})}` : ''}
+  `});
+}
+
+function createCommitteeAction(r) {
+  requireUser(r, 'maintenance.manage');
+  const title = text(r.fields.title, 160), details = text(r.fields.details, 2000);
+  const assignedTo = text(r.fields.assigned_to, 120), dueOn = optionalDate(r.fields.due_on, 'Due date');
+  const meetingId = optionalId(r.fields.meeting_id, 'meeting');
+  if (!title || !details || !assignedTo) throw new UserError('Enter the task, its details and the person or role responsible.');
+  if (meetingId && !one(r.c.db, 'SELECT id FROM committee_meetings WHERE id = ?', meetingId)) throw new UserError('Choose a meeting in this register.');
+  const now = new Date().toISOString();
+  transaction(r.c.db, () => {
+    const saved = run(r.c.db, `INSERT INTO committee_actions (meeting_id, title, details, assigned_to, due_on, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, meetingId, title, details, assignedTo, dueOn, r.user.id, now, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_CREATED', entity: 'committee_actions', entityId: saved.lastId, payload: { meetingId, dueOn } });
+  });
+  flashRedirect(r, '/admin/actions', 'ok', 'Action added to the committee follow-up tracker.');
+}
+
+function updateCommitteeAction(r) {
+  requireUser(r, 'maintenance.manage');
+  const id = idParam(r.params.id), next = text(r.fields.status, 30);
+  if (!ACTION_STATUSES.includes(next)) throw new UserError('Choose a valid action status.');
+  const action = one(r.c.db, 'SELECT id, status FROM committee_actions WHERE id = ?', id);
+  if (!action) throw new HttpError(404, 'Committee action not found.');
+  const allowed = action.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : action.status === 'IN_PROGRESS' ? ['DONE', 'CANCELLED'] : [];
+  if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh and choose the next available step.');
+  const now = new Date().toISOString();
+  transaction(r.c.db, () => {
+    run(r.c.db, 'UPDATE committee_actions SET status = ?, completed_on = ?, updated_at = ? WHERE id = ?',
+      next, next === 'DONE' ? istDate() : null, now, id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_STATUS_CHANGED', entity: 'committee_actions', entityId: id, payload: { from: action.status, to: next } });
+  });
+  flashRedirect(r, '/admin/actions', 'ok', `Action moved to ${label(next)}.`);
+}
+
 export function adminOperationsRoutes(router) {
   router
     .get('/admin/vendors', vendorsPage)
@@ -211,7 +322,7 @@ export function adminOperationsRoutes(router) {
     .get('/admin/assets', assetsPage)
     .post('/admin/assets', createAsset, { back: '/admin/assets' })
     .post('/admin/assets/:id/status', updateAssetStatus, { back: '/admin/assets' })
-    .get('/admin/work-orders', workOrdersPage)
+    .get('/admin/meetings', meetingsPage)\n    .post('/admin/meetings', createMeeting, { back: '/admin/meetings' })\n    .get('/admin/actions', actionsPage)\n    .post('/admin/actions', createCommitteeAction, { back: '/admin/actions' })\n    .post('/admin/actions/:id/status', updateCommitteeAction, { back: '/admin/actions' })\n    .get('/admin/work-orders', workOrdersPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
     .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' });
 }
