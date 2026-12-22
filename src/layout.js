@@ -26,6 +26,7 @@ const ADMIN_NAV = [
   ['/admin/documents', 'Documents', 'कागदपत्रे', 'document.review'],
   ['/admin/compliance', 'Compliance', 'अनुपालन', 'admin.view'],
   ['/admin/notices', 'Notices', 'सूचना', 'admin.view'],
+  ['/admin/finance', 'Finance insights', 'आर्थिक विश्लेषण', 'admin.view'],
   ['/admin/vouchers', 'Vouchers', 'व्हाउचर्स', 'voucher.manage'],
   ['/admin/exports', 'Exports', 'अहवाल', 'export.view'],
   ['/admin/backup', 'Backup', 'बॅकअप', 'backup.run'],
