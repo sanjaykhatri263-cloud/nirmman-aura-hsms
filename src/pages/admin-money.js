@@ -42,6 +42,25 @@ const EXPENSE_CATEGORIES = {
   SECURITY: 'Security', HOUSEKEEPING: 'Housekeeping', ELECTRICITY: 'Common electricity', WATER: 'Water and tankers', LIFT: 'Lift and AMC', REPAIRS: 'Repairs and plumbing', GARDEN: 'Garden and amenities', DIESEL: 'DG and diesel', ADMIN: 'Administration', INSURANCE: 'Insurance and taxes', OTHER: 'Other expenses',
 };
 
+function expenseCategoryRows(db) {
+  return many(db, 'SELECT code, label FROM expense_categories WHERE active = 1 ORDER BY label COLLATE NOCASE');
+}
+
+function categoryCode(label) {
+  return String(label ?? '').trim().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+}
+
+function saveExpenseCategory(db, label, actorId) {
+  const clean = text(label, 80).replace(/\\s+/g, ' ').trim();
+  if (clean.length < 3) throw new UserError('Enter an expense category name with at least 3 characters.');
+  const code = categoryCode(clean);
+  if (!code || code.length < 2) throw new UserError('Use letters or numbers for the category name.');
+  const existing = one(db, 'SELECT code, label FROM expense_categories WHERE code = ? OR label = ? COLLATE NOCASE', code, clean);
+  if (existing) return existing.code;
+  run(db, 'INSERT INTO expense_categories (code, label, created_by, created_at) VALUES (?, ?, ?, ?)', code, clean, actorId, new Date().toISOString());
+  appendAudit(db, { actorId, action: 'EXPENSE_CATEGORY_CREATED', entity: 'expense_categories', entityId: code, payload: { label: clean } });
+  return code;
+}
 function reasonForm(r, action, submit, label, confirm) {
   return form({
     action,
@@ -475,6 +494,7 @@ function vouchersPage(r) {
   const vouchers = many(db, 'SELECT * FROM vouchers WHERE paid_on >= ? AND paid_on <= ? ORDER BY paid_on, id', fyFrom, fyTo);
   const summary = quarterlySummary(vouchers, fy);
   const sections = Object.keys(rules.tds.sections);
+  const expenseCategories = expenseCategoryRows(db);
   const sectionLabel = (s) => (s ? `${s} · ${rules.tds.sections[s]?.label ?? ''}` : 'No TDS');
 
   render(r, {
@@ -500,7 +520,8 @@ function vouchersPage(r) {
               ${field({ label: 'Vendor is', name: 'payee_type', type: 'select', required: true, options: [{ value: 'INDIVIDUAL_HUF', label: 'An individual or HUF' }, { value: 'OTHER', label: 'A company, firm or other' }] })}
               ${field({ label: 'TDS section', name: 'tds_section', type: 'select', options: [{ value: '', label: 'No TDS' }, ...sections.map((s) => ({ value: s, label: sectionLabel(s) }))] })}
               ${field({ label: 'Amount paid in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
-              ${field({ label: 'Expense category', name: 'expense_category', type: 'select', required: true, options: Object.entries(EXPENSE_CATEGORIES).map(([value, label]) => ({ value, label })) })}
+              ${field({ label: 'Expense category', name: 'expense_category', type: 'select', required: true, options: expenseCategories.map((x) => ({ value: x.code, label: x.label })) })}
+              ${field({ label: 'Or add a new category', name: 'new_expense_category', placeholder: 'e.g. Fire safety inspection', help: 'If filled, this creates a new category and uses it for this voucher.' })}
               ${field({ label: 'What it was for', name: 'description', required: true })}
               ${field({ label: 'Invoice number', name: 'invoice_no', autocomplete: 'off' })}
               ${field({ label: 'Date paid', name: 'paid_on', type: 'date', required: true, value: today })}
@@ -553,7 +574,8 @@ function financePage(r) {
   const budgetByCategory = new Map(budgets.map((b) => [b.category, b]));
   const actuals = many(db, 'SELECT expense_category AS category, COALESCE(SUM(gross_paise),0) AS actual, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category', from, to);
   const actualByCategory = new Map(actuals.map((a) => [a.category, a]));
-  const categoryRows = Object.entries(EXPENSE_CATEGORIES).map(([key, label]) => {
+  const categories = expenseCategoryRows(db);
+  const categoryRows = categories.map(({ code: key, label }) => {
     const budget = budgetByCategory.get(key)?.budget_paise ?? 0;
     const actual = actualByCategory.get(key)?.actual ?? 0;
     const variance = budget - actual;
@@ -584,7 +606,8 @@ function financePage(r) {
       ${table([{label:'Expense category'},{label:'Budget',align:'right'},{label:'Actual',align:'right'},{label:'Variance'}], categoryRows, {empty:'No categories.'})}
       ${can(r.user, 'voucher.manage') ? html`<h3>Set or update a category budget</h3>
         ${form({action:'/admin/finance/budget',csrf:r.csrf,submit:'Save budget',body:html`
-          ${field({label:'Category',name:'category',type:'select',required:true,options:Object.entries(EXPENSE_CATEGORIES).map(([value,label])=>({value,label}))})}
+          ${field({label:'Category',name:'category',type:'select',required:true,options:categories.map((x)=>({value:x.code,label:x.label}))})}
+          ${field({label:'Or add a new category',name:'new_category',placeholder:'e.g. Fire safety inspection',help:'A new category is added to the society master list.'})}
           ${field({label:'Approved annual budget (₹)',name:'budget',required:true,placeholder:'e.g. 120000'})}
           ${field({label:'Note / approval reference',name:'note',placeholder:'AGM date or resolution number'})}
           <input type="hidden" name="financial_year" value="${fy}">
@@ -601,19 +624,22 @@ function financePage(r) {
 function saveBudget(r) {
   requireUser(r, 'voucher.manage');
   const { db, rules } = r.c;
+  const categoryInput = text(r.fields.new_category, 80);
   const category = text(r.fields.category, 30);
-  if (!Object.hasOwn(EXPENSE_CATEGORIES, category)) throw new UserError('Choose a valid expense category.');
+  if (!category && !categoryInput) throw new UserError('Choose an expense category or enter a new one.');
   const amount = parseRupees(r.fields.budget);
   if (amount === null || amount < 0) throw new UserError('Enter a valid budget amount in rupees.');
   const fy = text(r.fields.financial_year, 9);
   if (!/^\d{4}-\d{2}$/.test(fy) || !fyChoices(istDate(), rules.fy_start_month ?? 4).includes(fy)) throw new UserError('Choose a valid financial year.');
   const note = text(r.fields.note, 300);
   transaction(db, () => {
+    const categoryCodeValue = categoryInput ? saveExpenseCategory(db, categoryInput, r.user.id) : category;
+    if (!one(db, 'SELECT code FROM expense_categories WHERE code = ? AND active = 1', categoryCodeValue)) throw new UserError('Choose an active expense category.');
     run(db, `INSERT INTO expense_budgets (financial_year, category, budget_paise, note, updated_by, updated_at)
       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(financial_year, category) DO UPDATE SET
       budget_paise = excluded.budget_paise, note = excluded.note, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-    fy, category, amount, note, r.user.id, new Date().toISOString());
-    appendAudit(db, {actorId:r.user.id, action:'EXPENSE_BUDGET_UPDATED', entity:'expense_budgets', entityId:`${fy}:${category}`, payload:{financialYear:fy,category,budgetPaise:amount}});
+    fy, categoryCodeValue, amount, note, r.user.id, new Date().toISOString());
+    appendAudit(db, {actorId:r.user.id, action:'EXPENSE_BUDGET_UPDATED', entity:'expense_budgets', entityId:`${fy}:${categoryCodeValue}`, payload:{financialYear:fy,category:categoryCodeValue,budgetPaise:amount}});
   });
   flashRedirect(r, `/admin/finance?fy=${fy}`, 'ok', 'Budget saved.');
 }
@@ -638,8 +664,9 @@ function saveVoucher(r) {
   const mode = text(r.fields.mode, 10);
   if (!PAYMENT_MODES.includes(mode)) throw new UserError('Choose how it was paid.');
   const invoice = text(r.fields.invoice_no, 60) || null;
-  const expenseCategory = text(r.fields.expense_category, 30);
-  if (!Object.hasOwn(EXPENSE_CATEGORIES, expenseCategory)) throw new UserError('Choose a valid expense category.');
+  const selectedCategory = text(r.fields.expense_category, 30);
+  const newCategory = text(r.fields.new_expense_category, 80);
+  if (!selectedCategory && !newCategory) throw new UserError('Choose an expense category or enter a new one.');
   const fy = fyOf(paidOn, m);
   const startYear = Number(fy.slice(0, 4));
   const fyFrom = `${startYear}-${pad(m)}-01`;
@@ -647,6 +674,8 @@ function saveVoucher(r) {
 
   let voucherNo;
   transaction(db, () => {
+    const expenseCategory = newCategory ? saveExpenseCategory(db, newCategory, r.user.id) : selectedCategory;
+    if (!one(db, 'SELECT code FROM expense_categories WHERE code = ? AND active = 1', expenseCategory)) throw new UserError('Choose an active expense category.');
     let tds = { tdsPaise: 0, netPaise: gross, reason: 'No TDS section chosen' };
     if (section) {
       // Earlier payments to the same vendor in the same section and year count towards the thresholds.
