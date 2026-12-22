@@ -15,17 +15,18 @@ function buildStatement(db, flatId) {
   const types=['RECEIVABLE','ADVANCE','CREDIT','DEPOSIT_LIABILITY'];
   const opening=Object.fromEntries(types.map(type=>[type,snapshot.filter(x=>x.balance_type===type).reduce((n,x)=>n+x.amount_paise,0)]));
   const missing=types.filter(type=>!snapshot.some(x=>x.balance_type===type));
+  const openingEvidence=snapshot.map(x=>[x.balance_type,inr(x.amount_paise),x.evidence_reference+' · '+x.note]);
   const duplicate=types.filter(type=>snapshot.filter(x=>x.balance_type===type).length>1);
   const openingNet=opening.RECEIVABLE-opening.ADVANCE-opening.CREDIT;
   const rows=[];
   if(snapshot.length) rows.push({date:cutoff,order:0,id:0,type:'OPENING',reference:'Approved opening snapshot',description:'Receivable '+inr(opening.RECEIVABLE)+'; advance '+inr(opening.ADVANCE)+'; other credit '+inr(opening.CREDIT),debit:Math.max(openingNet,0),credit:Math.max(-openingNet,0),status:'APPROVED',evidence:snapshot.map(x=>x.evidence_reference).join('; ')});
   const bills=many(db,`SELECT b.*,COALESCE((SELECT SUM(a.amount_paise) FROM allocations a WHERE a.bill_id=b.id),0) allocated_paise
     FROM bills b WHERE b.flat_id=? AND b.status!='VOID' AND (? IS NULL OR b.issued_on>?) ORDER BY b.issued_on,b.id`,flatId,cutoff,cutoff);
-  for(const b of bills) rows.push({date:b.issued_on,order:1,id:b.id,type:'BILL',reference:b.bill_no,description:'Maintenance bill · '+fmtPeriod(b.period),debit:b.total_paise,credit:0,status:b.status,evidence:'Bill record '+b.id,allocated:b.allocated_paise,paid:b.paid_paise});
+  for(const b of bills) rows.push({date:b.issued_on,order:1,id:b.id,type:'BILL',reference:b.bill_no,description:'Maintenance bill · '+fmtPeriod(b.period)+' · paid '+inr(b.paid_paise)+' of '+inr(b.total_paise),debit:b.total_paise,credit:0,status:b.status,evidence:'Bill record '+b.id,allocated:b.allocated_paise,paid:b.paid_paise});
   const payments=many(db,`SELECT p.*,COALESCE((SELECT SUM(a.amount_paise) FROM allocations a WHERE a.payment_id=p.id),0) allocated_paise,
     (SELECT COUNT(*) FROM allocations a WHERE a.payment_id=p.id) allocation_count
     FROM payments p WHERE p.flat_id=? AND p.purpose='MAINTENANCE' AND (? IS NULL OR p.received_on>?) ORDER BY p.received_on,p.id`,flatId,cutoff,cutoff);
-  for(const p of payments) rows.push({date:p.received_on,order:2,id:p.id,type:p.status==='BOUNCED'?'REVERSAL':'RECEIPT',reference:p.receipt_no,description:'Maintenance receipt · '+p.mode+' · '+(p.reference||'No bank reference')+' · allocated '+inr(p.allocated_paise)+' · advance '+inr(p.unallocated_paise),debit:0,credit:p.status==='CLEARED'?p.amount_paise:0,status:p.status,evidence:p.notes||'Receipt '+p.receipt_no,allocated:p.allocated_paise,unallocated:p.unallocated_paise,amount:p.amount_paise});
+  for(const p of payments) rows.push({date:p.received_on,order:2,id:p.id,type:p.status==='BOUNCED'?'REVERSAL':'RECEIPT',reference:p.receipt_no,description:'Maintenance receipt · '+p.mode+' · UTR '+(p.reference||'not supplied')+' · applied '+(p.allocation_refs||'not allocated')+' · advance '+inr(p.unallocated_paise)+' · bank statement '+(p.bank_reference?('matched '+p.bank_reference+' on '+p.bank_date):'not matched'),debit:0,credit:p.status==='CLEARED'?p.amount_paise:0,status:p.status,evidence:p.notes||'Receipt '+p.receipt_no,allocated:p.allocated_paise,unallocated:p.unallocated_paise,amount:p.amount_paise});
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order||a.id-b.id);
   let running=0;
   for(const row of rows){running+=row.debit-row.credit;row.running=running;}
@@ -40,7 +41,7 @@ function buildStatement(db, flatId) {
   const st=statementFor(db,flatId,istDate());
   const deposits=many(db,'SELECT * FROM deposits WHERE flat_id=? ORDER BY received_on DESC,id DESC',flatId);
   const other=many(db,"SELECT * FROM payments WHERE flat_id=? AND purpose='OTHER' AND status='CLEARED' ORDER BY received_on DESC,id DESC",flatId);
-  return {flat,cutoff,opening,openingNet,missing,rows,issues,st,deposits,other,running};
+  return {flat,cutoff,opening,openingNet,missing,rows,issues,st,deposits,other,running,openingEvidence};
 }
 
 function statementPage(r){
@@ -63,6 +64,7 @@ function statementPage(r){
       <p><a class="button" href="/admin/member-ledger/flat/${d.flat.id}/export">Download CSV statement ↗</a></p>
     </section>
     <h2>Opening snapshot breakdown</h2>
+    ${table([{label:'Category'},{label:'Amount',align:'right'},{label:'Evidence reference'}],d.openingEvidence||[],{empty:'No approved opening snapshot evidence.'})}
     ${table([{label:'Category'},{label:'Amount',align:'right'},{label:'Treatment'}],[
       ['Historical receivable',inr(d.opening.RECEIVABLE),'Increases maintenance balance'],
       ['Member advance',inr(d.opening.ADVANCE),'Reduces maintenance balance'],
