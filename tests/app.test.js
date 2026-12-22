@@ -179,6 +179,11 @@ describe('society app', () => {
     assert.match(admin.text, /YOUR WORKSPACE/);
     assert.match(admin.text, /data-simple-toggle/);
     assert.match(admin.text, /data-nav-tier="advanced"/);
+    const scenarioPage = await chair.get('/admin/scenario-lab');
+    assert.equal(scenarioPage.status, 200);
+    assert.match(scenarioPage.text, /Maintenance Sustainability Lab/);
+    assert.match(scenarioPage.text, /data-scenario-lab/);
+    assert.match(scenarioPage.text, /data-scenario-input="charge"/);
     assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
   });
 
