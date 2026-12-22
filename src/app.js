@@ -8,6 +8,7 @@ import { HttpError, Router, clearCookie, parseCookies, parseForm, securityHeader
 import { createNotifier } from './notify.js';
 import { adminRoutes } from './pages/admin.js';
 import { adminDocsRoutes } from './pages/admin-docs.js';
+import { adminDataImportRoutes } from './data-imports.js';
 import { adminMoneyRoutes } from './pages/admin-money.js';
 import { adminOperationsRoutes } from './pages/admin-operations.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
@@ -81,6 +82,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   adminRoutes(router);
   adminMoneyRoutes(router);
   adminDocsRoutes(router);
+  adminDataImportRoutes(router);
   adminOperationsRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });

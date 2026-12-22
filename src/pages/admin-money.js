@@ -819,6 +819,34 @@ const EXPORTS = {
         v.description,
       ]),
   },
+  monthly_mis: {
+    label: 'Monthly MIS · bills, receipts and vendor spend',
+    headers: ['Month', 'Bills raised (Rs)', 'Cleared receipts (Rs)', 'Vendor vouchers (Rs)', 'Bills raised (count)', 'Receipts (count)', 'Vouchers (count)'],
+    rows: (db) => many(db, `
+      SELECT month, SUM(billed) AS billed, SUM(receipts) AS receipts, SUM(expenses) AS expenses,
+             SUM(bill_count) AS bill_count, SUM(receipt_count) AS receipt_count, SUM(voucher_count) AS voucher_count
+        FROM (
+          SELECT substr(issued_on, 1, 7) AS month, total_paise AS billed, 0 AS receipts, 0 AS expenses,
+                 1 AS bill_count, 0 AS receipt_count, 0 AS voucher_count
+            FROM bills WHERE status <> 'VOID'
+          UNION ALL
+          SELECT substr(received_on, 1, 7), 0, amount_paise, 0, 0, 1, 0
+            FROM payments WHERE status = 'CLEARED'
+          UNION ALL
+          SELECT substr(paid_on, 1, 7), 0, 0, gross_paise, 0, 0, 1
+            FROM vouchers
+        ) activity
+       GROUP BY month ORDER BY month
+    `).map((x) => [
+      x.month,
+      paiseToRupeesText(x.billed),
+      paiseToRupeesText(x.receipts),
+      paiseToRupeesText(x.expenses),
+      x.bill_count,
+      x.receipt_count,
+      x.voucher_count,
+    ]),
+  }
 };
 
 function exportsPage(r) {

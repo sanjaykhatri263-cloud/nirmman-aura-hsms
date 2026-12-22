@@ -644,6 +644,35 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/finance')).status, 403);
   });
 
+  test('vendor CSV imports are permissioned, deduplicated and audited', async () => {
+    const page = await chair.get('/admin/data-import');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Download vendor CSV template/);
+    const upload = new FormData();
+    upload.append('_csrf', csrfOf(page.text));
+    upload.append('csv', new Blob([
+      'name,category,contact_person,phone,email,notes\r\n' +
+      'Demo Import Vendor,Electrical,Test Contact,9000000002,test@example.invalid,Imported row\r\n' +
+      'Demo Import Vendor,Electrical,,,,Duplicate in same file\r\n' +
+      'Demo Plumbing,Plumbing,,,,Second vendor\r\n',
+    ], { type: 'text/csv' }), 'vendors.csv');
+    const result = await chair.upload('/admin/data-import/vendors', upload);
+    assert.equal(result.status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM vendors WHERE name IN (?, ?)', 'Demo Import Vendor', 'Demo Plumbing').n, 2);
+    const event = one(app.c.db, "SELECT payload FROM audit_log WHERE action = 'VENDOR_CSV_IMPORTED'");
+    assert.ok(event);
+    assert.match(event.payload, /"inserted":2/);
+    assert.match(event.payload, /"duplicates":1/);
+    assert.equal((await member.get('/admin/data-import')).status, 403);
+  });
+
+  test('monthly MIS export is available to authorised committee users', async () => {
+    const res = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/csv/);
+    assert.match(res.raw.toString('utf8'), /Bills raised/);
+  });
+
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
     const res = await chair.get('/admin/exports/payments');
     assert.equal(res.status, 200);
