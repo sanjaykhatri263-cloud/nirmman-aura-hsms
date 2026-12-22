@@ -37,7 +37,7 @@ export function cashReceiptSnapshot(db) {
   `);
   const bankCoverage = one(db,'SELECT COUNT(*) AS imported_lines FROM bank_statement_lines')?.imported_lines ?? 0;
   const receiptsWithoutBankLink = bankCoverage ? many(db,`
-    SELECT p.receipt_no,p.received_on,p.amount_paise,p.purpose,f.wing,f.number
+    SELECT p.receipt_no,p.flat_id,p.received_on,p.amount_paise,p.purpose,f.wing,f.number
       FROM payments p JOIN flats f ON f.id=p.flat_id
      WHERE p.status='CLEARED' AND p.purpose='MAINTENANCE'
        AND NOT EXISTS(SELECT 1 FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id)
@@ -85,7 +85,7 @@ function page(r) {
         <h2>Maintenance receipts without a linked imported bank line</h2>
         <p class="muted">This is an evidence-link gap only. Imported statements may be partial, so it does not mean that cash is missing or that a receipt is invalid.</p>
         ${table([{label:'Receipt'},{label:'Flat'},{label:'Recorded date'},{label:'Amount',align:'right'},{label:'Statement'}],
-          s.receiptsWithoutBankLink.map(x=>[x.receipt_no,x.wing+'-'+x.number,fmtDate(x.received_on),inr(x.amount_paise),html`<a href="/admin/member-ledger">Open Financial 360°</a>`]),
+          s.receiptsWithoutBankLink.map(x=>[x.receipt_no,x.wing+'-'+x.number,fmtDate(x.received_on),inr(x.amount_paise),html`<a href="/admin/member-ledger/flat/${x.flat_id}">Open Financial 360°</a>`]),
           {empty:'All listed maintenance receipts have a link to an imported bank statement line.'})}
       </section>
     `:''}
