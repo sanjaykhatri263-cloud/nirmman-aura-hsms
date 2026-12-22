@@ -64,6 +64,14 @@ This is not implemented across all dropdowns yet. Do not bypass current server-s
 A static demo is a visual sample only: forms do not persist. A free hosting tier may sleep, have ephemeral storage or impose resource limits. Do not store actual member, bank, identity or financial records on a public sample deployment. Before production, verify persistent storage, HTTPS, access controls, backup/restore, notifications, privacy and applicable Maharashtra co-operative housing society requirements with the society's CA and advocate. This software does not certify legal or statutory compliance.
 
 
+## Delivered accountable ownership and personal work queues
+
+- Committee actions and work orders can now be assigned to a registered, active committee officer. Assignment is stored as a user relationship rather than relying only on free-text labels.
+- Committee actions preserve the human-readable owner label for external groups / sub-committees and legacy records. Work orders separately retain vendor assignment and internal accountability.
+- Added a personal `My assigned work` queue for each signed-in officer, with due-date and overdue indicators. Members cannot access the officer queue.
+- Added schema v7 migration with nullable foreign-key columns so existing tasks and records remain compatible.
+- Assignment creation is recorded in the existing audit trail. This phase does not create additional staff roles or send automated notifications.
+
 ## Delivered task accountability experience
 
 - Added a task command centre that combines open committee actions and work orders, highlighting overdue items, work due in seven days and tasks without target dates.
