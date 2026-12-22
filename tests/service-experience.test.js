@@ -25,6 +25,9 @@ test('member service experience joins request ownership, progress and maintenanc
     run(db, `INSERT INTO work_orders
       (member_request_id,title,description,priority,estimated_cost_paise,opened_on,created_by,created_at,updated_at)
       VALUES (?,'Lift inspection','Inspect lift','MEDIUM',0,'2026-11-03',?,'2026-11-03','2026-11-03')`, aged, secretaryId);
+    run(db, `INSERT INTO member_request_feedback
+      (request_id,user_id,rating,comment,created_at)
+      VALUES (?, ?, 2, 'Please explain the next step clearly.', '2026-12-21T10:00:00.000Z')`, aged, memberId);
 
     const snapshot = serviceExperienceSnapshot(db, '2026-12-22');
     assert.equal(snapshot.totals.total, 4);
@@ -37,6 +40,9 @@ test('member service experience joins request ownership, progress and maintenanc
     assert.equal(snapshot.links.linked_requests, 1);
     assert.equal(snapshot.links.maintenance_without_job, 0);
     assert.equal(snapshot.links.with_active_job, 1);
+    assert.equal(snapshot.feedbackStats.responses, 1);
+    assert.equal(snapshot.feedbackStats.follow_up, 1);
+    assert.equal(snapshot.feedbackFollowups[0].request_id, aged);
     assert.equal(snapshot.rows[0].id, aged);
     assert.equal(snapshot.rows[0].daysSinceUpdate, 50);
     assert.equal(snapshot.ageBands.find((x) => x.label === '30+ days').count, 1);
