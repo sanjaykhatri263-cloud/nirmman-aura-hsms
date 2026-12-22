@@ -31,6 +31,19 @@ function contractPage(r){
   const expiring=active.filter(c=>c.end_on>=today&&c.end_on<=soon);
   const expired=active.filter(c=>c.end_on<today);
   const overdue=obligations.filter(o=>['OPEN','IN_PROGRESS'].includes(o.status)&&o.due_on<today);
+  const visits=many(db,`SELECT sv.*,c.contract_no,c.title contract_title,o.title obligation_title,
+    w.title work_order_title,a.name asset_name,u.name recorder
+    FROM contract_service_visits sv JOIN service_contracts c ON c.id=sv.contract_id
+    LEFT JOIN contract_obligations o ON o.id=sv.obligation_id
+    LEFT JOIN work_orders w ON w.id=sv.work_order_id
+    LEFT JOIN assets a ON a.id=c.asset_id
+    LEFT JOIN users u ON u.id=sv.recorded_by
+    ORDER BY sv.service_on DESC,sv.id DESC LIMIT 300`);
+  const visitContracts=active;
+  const visitObligations=obligations.filter(o=>['OPEN','IN_PROGRESS'].includes(o.status));
+  const completedWorkOrders=many(db,`SELECT w.id,w.title,w.asset_id,w.vendor_id,a.name asset_name
+    FROM work_orders w LEFT JOIN assets a ON a.id=w.asset_id
+    WHERE w.status='COMPLETED' ORDER BY w.id DESC LIMIT 200`);
   render(r,{title:'Contract lifecycle intelligence',body:html`
     <header class="page-heading">
       <p class="eyebrow">AURA INTELLIGENCE · THIRD-PARTY COMMITMENTS</p>
@@ -89,6 +102,27 @@ function contractPage(r){
           ${field({label:'Due date',name:'due_on',type:'date',required:true})}
           ${field({label:'Internal owner',name:'owner_user_id',type:'select',options:[{value:'',label:'Unassigned'},...officers.map(u=>({value:u.id,label:u.name+' · '+u.role}))]})}
         `})}`:''}
+    </section>
+    <section class="panel">
+      <h2>Actual AMC & contract service visits</h2>
+      <p class="muted">Record an actual vendor visit after it happens. Link the visit to its contract obligation and completed work order where applicable. A visit record is evidence of what the society recorded—not independent certification that every contractual deliverable was accepted.</p>
+      ${table([{label:'Date / visit'},{label:'Contract / obligation'},{label:'Outcome'},{label:'Work order / asset'},{label:'Findings / next step'},{label:'Evidence'},{label:'Recorded by'}],
+        visits.map(v=>[fmtDate(v.service_on)+' · '+v.visit_type.replaceAll('_',' '),html`${v.contract_no} · ${v.contract_title}<small class="muted">${v.obligation_title||'No obligation linked'}</small>`,badge(v.result,v.result==='COMPLETED'?'good':v.result==='FAILED'?'bad':'warn'),html`${v.work_order_id?'#'+v.work_order_id+' · '+(v.work_order_title||'Work order'):'No work order'}<small class="muted">${v.asset_name||'No contract asset linked'}</small>`,html`${v.outcome_note}<small class="muted">${v.recommendation||''}</small>`,v.evidence_reference,v.recorder||'—']),
+        {empty:'No service visits recorded. Capture the next actual vendor visit to build a traceable maintenance history.'})}
+      ${editable?html`<h3>Record an actual service visit</h3>
+        ${form({action:'/admin/contracts/service-visits',csrf:r.csrf,submit:'Record service visit',body:html`
+          ${field({label:'Active contract',name:'contract_id',type:'select',required:true,options:[{value:'',label:'Choose contract'},...visitContracts.map(c=>({value:c.id,label:c.contract_no+' · '+c.title+' · '+c.vendor_name}))]})}
+          ${field({label:'Related obligation (optional)',name:'obligation_id',type:'select',options:[{value:'',label:'Not linked'},...visitObligations.map(o=>({value:o.id,label:o.contract_no+' · '+o.title+' · due '+fmtDate(o.due_on)}))]})}
+          ${field({label:'Actual visit date',name:'service_on',type:'date',required:true})}
+          ${field({label:'Visit type',name:'visit_type',type:'select',options:[{value:'PREVENTIVE',label:'Preventive maintenance'},{value:'BREAKDOWN',label:'Breakdown repair'},{value:'INSPECTION',label:'Inspection'},{value:'STATUTORY',label:'Statutory / safety visit'},{value:'OTHER',label:'Other'}]})}
+          ${field({label:'Outcome',name:'result',type:'select',options:[{value:'COMPLETED',label:'Completed'},{value:'PARTIAL',label:'Partially completed'},{value:'FAILED',label:'Not completed / failed'},{value:'RESCHEDULED',label:'Rescheduled'}]})}
+          ${field({label:'Engineer / representative (optional)',name:'engineer_name',placeholder:'Name'})}
+          ${field({label:'Completed work order (optional)',name:'work_order_id',type:'select',options:[{value:'',label:'Not linked'},...completedWorkOrders.map(w=>({value:w.id,label:'#'+w.id+' · '+w.title+(w.asset_name?' · '+w.asset_name:'' )}))]})}
+          ${field({label:'Work performed / findings',name:'outcome_note',type:'textarea',required:true,placeholder:'Describe actual work performed and findings (minimum 10 characters).'})}
+          ${field({label:'Recommendation / next action',name:'recommendation',type:'textarea',placeholder:'Parts, follow-up, unresolved issue or next step.'})}
+          ${field({label:'Service report / evidence reference',name:'evidence_reference',required:true,placeholder:'Document vault reference or signed visit report ID'})}
+          ${field({label:'Linked obligation decision',name:'obligation_decision',type:'select',options:[{value:'NO_CHANGE',label:'Keep obligation open'},{value:'FULFILLED',label:'Mark linked obligation fulfilled (completed visit only)'}]})}
+        `})}` : ''}
     </section>
     <section class="panel">
       <h2>Renewal decision queue</h2>
@@ -158,6 +192,41 @@ function createObligation(r){
   flashRedirect(r,'/admin/contracts','ok','Obligation added to the contract calendar.');
 }
 
+
+function createServiceVisit(r){
+  requireUser(r,'contract.manage');
+  const db=r.c.db,contractId=Number(r.fields.contract_id),obligationId=r.fields.obligation_id?Number(r.fields.obligation_id):null;
+  const serviceOn=optionalDate(r.fields.service_on,'Service date'),visitType=text(r.fields.visit_type,30),result=text(r.fields.result,20);
+  const engineer=text(r.fields.engineer_name,120),workOrderId=r.fields.work_order_id?Number(r.fields.work_order_id):null;
+  const outcome=text(r.fields.outcome_note,2000),recommendation=text(r.fields.recommendation,1500),evidence=text(r.fields.evidence_reference,180);
+  const obligationDecision=text(r.fields.obligation_decision,20)||'NO_CHANGE';
+  const contract=one(db,"SELECT * FROM service_contracts WHERE id=? AND status='ACTIVE'",contractId);
+  if(!contract||!serviceOn||serviceOn<contract.start_on||serviceOn>contract.end_on)throw new UserError('Choose an active contract and a service date within its recorded contract term.');
+  if(!['PREVENTIVE','BREAKDOWN','INSPECTION','STATUTORY','OTHER'].includes(visitType)||!['COMPLETED','PARTIAL','FAILED','RESCHEDULED'].includes(result))throw new UserError('Choose a valid visit type and outcome.');
+  if(outcome.length<10||evidence.length<3)throw new UserError('Enter a meaningful visit outcome and service-report evidence reference.');
+  if(!['NO_CHANGE','FULFILLED'].includes(obligationDecision))throw new UserError('Choose a valid obligation decision.');
+  if(obligationId&&!one(db,"SELECT id FROM contract_obligations WHERE id=? AND contract_id=? AND status IN ('OPEN','IN_PROGRESS')",obligationId,contractId))throw new UserError('The selected obligation must belong to this contract and remain open.');
+  if(!obligationId&&obligationDecision==='FULFILLED')throw new UserError('Choose the related obligation before marking it fulfilled.');
+  if(obligationDecision==='FULFILLED'&&result!=='COMPLETED')throw new UserError('Only a completed visit can fulfil an obligation.');
+  if(workOrderId){
+    const work=one(db,"SELECT * FROM work_orders WHERE id=? AND status='COMPLETED'",workOrderId);
+    if(!work)throw new UserError('Choose a completed maintenance work order.');
+    if(contract.asset_id&&work.asset_id!==contract.asset_id)throw new UserError('The work order must relate to the asset covered by this contract.');
+    if(work.vendor_id&&work.vendor_id!==contract.vendor_id)throw new UserError('The work-order vendor does not match the contract vendor.');
+  }
+  const now=new Date().toISOString();
+  transaction(db,()=>{
+    const saved=run(db,`INSERT INTO contract_service_visits(contract_id,obligation_id,service_on,visit_type,result,engineer_name,work_order_id,outcome_note,recommendation,evidence_reference,recorded_by,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,contractId,obligationId,serviceOn,visitType,result,engineer||null,workOrderId,outcome,recommendation||null,evidence,r.user.id,now);
+    if(obligationId&&obligationDecision==='FULFILLED'){
+      run(db,"UPDATE contract_obligations SET status='FULFILLED',evidence_reference=?,fulfilled_on=?,updated_at=? WHERE id=? AND status IN ('OPEN','IN_PROGRESS')",evidence,serviceOn,now,obligationId);
+      appendAudit(db,{actorId:r.user.id,action:'CONTRACT_OBLIGATION_UPDATED',entity:'contract_obligations',entityId:obligationId,payload:{to:'FULFILLED',evidence_reference:evidence,service_visit_id:saved.lastId}});
+    }
+    appendAudit(db,{actorId:r.user.id,action:'CONTRACT_SERVICE_VISIT_RECORDED',entity:'contract_service_visits',entityId:saved.lastId,payload:{contract_id:contractId,obligation_id:obligationId,service_on:serviceOn,visit_type:visitType,result,work_order_id:workOrderId,evidence_reference:evidence}});
+  });
+  flashRedirect(r,'/admin/contracts','ok','Actual service visit recorded and linked to contract history.');
+}
+
 function updateObligation(r){
   requireUser(r,'contract.manage');
   const db=r.c.db,id=idParam(r.params.id),status=text(r.fields.status,20),evidence=text(r.fields.evidence_reference,160);
@@ -179,5 +248,6 @@ export function contractRoutes(router){
     .post('/admin/contracts',createContract,{back:'/admin/contracts'})
     .post('/admin/contracts/:id/status',updateContractStatus,{back:'/admin/contracts'})
     .post('/admin/contracts/obligations',createObligation,{back:'/admin/contracts'})
-    .post('/admin/contracts/obligations/:id',updateObligation,{back:'/admin/contracts'});
+    .post('/admin/contracts/obligations/:id',updateObligation,{back:'/admin/contracts'})
+    .post('/admin/contracts/service-visits',createServiceVisit,{back:'/admin/contracts'});
 }
