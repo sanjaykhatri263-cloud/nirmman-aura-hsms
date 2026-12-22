@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -405,6 +405,62 @@ CREATE TABLE IF NOT EXISTS audit_observations (
 );
 CREATE INDEX IF NOT EXISTS audit_observations_status_due_idx ON audit_observations (status, due_on);
 CREATE INDEX IF NOT EXISTS audit_observations_owner_idx ON audit_observations (owner_user_id, status);
+
+CREATE TABLE IF NOT EXISTS procurement_requests (
+  id INTEGER PRIMARY KEY,
+  request_no TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  budget_paise INTEGER NOT NULL CHECK (budget_paise > 0),
+  required_by TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','AWARDED','CANCELLED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  awarded_quote_id INTEGER,
+  created_at TEXT NOT NULL,
+  awarded_at TEXT
+);
+CREATE INDEX IF NOT EXISTS procurement_requests_status_idx ON procurement_requests(status, created_at);
+
+CREATE TABLE IF NOT EXISTS procurement_quotes (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES procurement_requests(id),
+  vendor_id INTEGER NOT NULL REFERENCES vendors(id),
+  quote_ref TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  tax_paise INTEGER NOT NULL DEFAULT 0 CHECK (tax_paise >= 0),
+  delivery_days INTEGER,
+  validity_until TEXT,
+  terms TEXT,
+  evidence_reference TEXT,
+  submitted_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE(request_id, vendor_id),
+  UNIQUE(request_id, quote_ref)
+);
+CREATE INDEX IF NOT EXISTS procurement_quotes_request_idx ON procurement_quotes(request_id, amount_paise);
+
+CREATE TABLE IF NOT EXISTS procurement_declarations (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES procurement_requests(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  has_conflict INTEGER NOT NULL CHECK (has_conflict IN (0,1)),
+  declaration_note TEXT NOT NULL,
+  declared_at TEXT NOT NULL,
+  UNIQUE(request_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id INTEGER PRIMARY KEY,
+  po_no TEXT NOT NULL UNIQUE,
+  request_id INTEGER NOT NULL UNIQUE REFERENCES procurement_requests(id),
+  quote_id INTEGER NOT NULL UNIQUE REFERENCES procurement_quotes(id),
+  vendor_id INTEGER NOT NULL REFERENCES vendors(id),
+  approved_amount_paise INTEGER NOT NULL CHECK (approved_amount_paise > 0),
+  status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED','ACKNOWLEDGED','IN_PROGRESS','COMPLETED','CANCELLED')),
+  issued_by INTEGER NOT NULL REFERENCES users(id),
+  issued_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS purchase_orders_vendor_idx ON purchase_orders(vendor_id, issued_at);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
