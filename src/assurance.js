@@ -99,6 +99,7 @@ function observationDetail(r) {
   `, id);
   if (!o) throw new HttpError(404, 'Observation not found.');
   const officers = many(r.c.db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name COLLATE NOCASE");
+  const canVerify = can(r.user, 'audit.verify');
   render(r, {
     title: o.reference_no,
     body: html`
