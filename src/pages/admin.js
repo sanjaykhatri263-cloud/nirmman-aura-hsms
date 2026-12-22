@@ -56,6 +56,24 @@ function severityBadge(severity) {
   return badge(label, tone);
 }
 
+/** Role-first launchpad: show the few workflows that matter most to this officer. */
+function workspacePanel(user) {
+  const workspaces = {
+    CHAIRMAN: { title: 'Chairman · Governance & oversight', mr: 'अध्यक्ष · प्रशासन व देखरेख', intro: 'See the whole society, clear escalations and keep decisions traceable.', links: [['/admin/approvals','Approval queue','मंजुरी प्रलंबित','approval.request'],['/admin/actions','Committee action tracker','समिती कार्यवाही','maintenance.manage'],['/admin/compliance','Compliance calendar','अनुपालन दिनदर्शिका','admin.view'],['/admin/audit','Integrity & audit trail','ऑडिट नोंद','audit.view'],['/admin/backup','Backup health','बॅकअप स्थिती','backup.run']] },
+    SECRETARY: { title: 'Secretary · People & governance', mr: 'सचिव · सभासद व प्रशासन', intro: 'Keep member issues, meetings, notices and compliance moving.', links: [['/admin/requests','Member service desk','सभासद सेवा केंद्र','admin.view'],['/admin/meetings','Meetings & minutes','बैठका व इतिवृत्त','admin.view'],['/admin/actions','Action tracker','कार्यवाही ट्रॅकर','admin.view'],['/admin/compliance','Compliance calendar','अनुपालन दिनदर्शिका','admin.view'],['/admin/documents','Document review','कागदपत्र तपासणी','document.review'],['/admin/notices','Publish a notice','सूचना प्रसिद्ध करा','notice.publish']] },
+    TREASURER: { title: 'Treasurer · Finance & controls', mr: 'खजिनदार · आर्थिक व्यवहार व नियंत्रण', intro: 'Prioritise collections, approvals, vouchers and budget exceptions.', links: [['/admin/finance','Budget vs actual','अंदाजपत्रक विरुद्ध खर्च','admin.view'],['/admin/vouchers','Expense vouchers','खर्च व्हाउचर्स','voucher.manage'],['/admin/payments','Receipts & payments','पावत्या व पेमेंट्स','payment.record'],['/admin/approvals','Approval queue','मंजुरी प्रलंबित','approval.decide'],['/admin/exports','Finance reports','आर्थिक अहवाल','export.view']] },
+    AUDITOR: { title: 'Auditor · Independent review', mr: 'लेखापरीक्षक · स्वतंत्र तपासणी', intro: 'Read-only access to records, supporting evidence and the audit trail.', links: [['/admin/audit','Audit trail integrity','ऑडिट नोंदीची अखंडता','audit.view'],['/admin/exports','Reports & schedules','अहवाल व अनुसूची','export.view'],['/admin/finance','Finance insights','आर्थिक विश्लेषण','admin.view'],['/admin/compliance','Compliance evidence','अनुपालन पुरावे','admin.view']] },
+  };
+  const w = workspaces[user.role];
+  if (!w) return '';
+  const links = w.links.filter(([, , , permission]) => can(user, permission));
+  return html`<section class="workspace-panel" aria-label="Role workspace">
+    <div class="workspace-heading"><div><span class="workspace-kicker" data-en="YOUR WORKSPACE" data-mr="तुमचे कार्यक्षेत्र">YOUR WORKSPACE</span>
+      <h2 data-en="${w.title}" data-mr="${w.mr}">${w.title}</h2><p class="muted">${w.intro}</p></div><span class="workspace-role">${user.role}</span></div>
+    <div class="workspace-links">${links.map(([href, en, mr]) => html`<a class="workspace-link" href="${href}"><span data-en="${en}" data-mr="${mr}">${en}</span><span aria-hidden="true">↗</span></a>`)}</div>
+    <p class="workspace-note" data-en="Access is controlled by server-side permissions. Auditor links are read-only." data-mr="प्रवेश सर्व्हरवरील परवानग्यांनुसार नियंत्रित आहे. लेखापरीक्षकासाठी केवळ वाचनाची सुविधा आहे.">Access is controlled by server-side permissions. Auditor links are read-only.</p>
+  </section>`;
+}
 /** Problems the office must see on the overview. Each one is a sentence with a tone. */
 function alertsFor(status) {
   const items = [];
@@ -114,6 +132,8 @@ function overview(r) {
     body: html`
       <h1>Overview</h1>
       <p class="muted">${society.name} · financial year ${fy} · as on ${fmtDate(today)}</p>
+
+      ${workspacePanel(r.user)}
 
       ${problems.length
         ? html`<section class="notice" aria-label="Problems to fix"><h2>Fix these first</h2>
