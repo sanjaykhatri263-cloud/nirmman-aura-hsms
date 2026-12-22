@@ -480,6 +480,61 @@ function auditPage(r) {
   });
 }
 
+
+function requestsPage(r) {
+  requireUser(r, 'admin.view');
+  const rows = many(r.c.db,
+    `SELECT q.*, u.name AS member_name, f.wing, f.number
+       FROM member_requests q
+       LEFT JOIN users u ON u.id = q.user_id
+       LEFT JOIN flats f ON f.id = q.flat_id
+      ORDER BY CASE q.status WHEN 'OPEN' THEN 0 ELSE 1 END, q.id DESC LIMIT 200`);
+  const labels = { CORRECTION: 'Profile correction', MAINTENANCE: 'Maintenance complaint', GRIEVANCE: 'Grievance', ERASURE: 'Data erasure' };
+  render(r, {
+    title: 'Member requests',
+    body: html`
+      <h1>Society service desk</h1>
+      <p class="muted">One place to track member complaints and requests. Start with open items; record closure only after the member's issue is addressed.</p>
+      <section class="grid-cards">
+        ${card('Open requests', String(rows.filter((q) => q.status === 'OPEN').length), 'Needs office attention', rows.some((q) => q.status === 'OPEN') ? 'warn' : 'good')}
+        ${card('Closed requests', String(rows.filter((q) => q.status === 'DONE').length), 'Marked complete')}
+        ${card('Total received', String(rows.length), 'Latest 200 requests')}
+      </section>
+      ${table(
+        [{ label: 'Received' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Status' }, { label: 'Action' }],
+        rows.map((q) => [
+          fmtDate(q.created_at.slice(0, 10)),
+          q.wing ? `${q.wing}-${q.number} · ${q.member_name ?? 'Member'}` : (q.member_name ?? 'Member'),
+          labels[q.kind] ?? q.kind,
+          q.body,
+          badge(q.status === 'DONE' ? 'Closed' : 'Open', q.status === 'DONE' ? 'good' : 'warn'),
+          q.status === 'OPEN'
+            ? html`<form method="post" action="/admin/requests/${q.id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark resolved</button></form>`
+            : '—',
+        ]),
+        { empty: 'No member requests have been received.' },
+      )}
+      <p class="muted">For privacy, do not copy sensitive identity or bank details into request notes.</p>
+    `,
+  });
+}
+
+function resolveRequest(r) {
+  requireUser(r, 'admin.view');
+  const id = idParam(r.params.id);
+  const row = one(r.c.db, 'SELECT id, status, kind FROM member_requests WHERE id = ?', id);
+  if (!row) throw new HttpError(404, 'That request could not be found.');
+  if (row.status === 'DONE') {
+    flashRedirect(r, '/admin/requests', 'info', 'This request is already closed.');
+    return;
+  }
+  transaction(r.c.db, () => {
+    run(r.c.db, "UPDATE member_requests SET status = 'DONE' WHERE id = ? AND status = 'OPEN'", id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind } });
+  });
+  flashRedirect(r, '/admin/requests', 'ok', 'Request marked as resolved.');
+}
+
 export function adminRoutes(router) {
   router
     .get('/admin', overview)
@@ -490,5 +545,5 @@ export function adminRoutes(router) {
     .get('/admin/users', usersPage)
     .post('/admin/users', createUser, { back: '/admin/users' })
     .post('/admin/users/:id/toggle', toggleUser, { back: '/admin/users' })
-    .get('/admin/audit', auditPage);
+    .get('/admin/audit', auditPage)\n    .get('/admin/requests', requestsPage)\n    .post('/admin/requests/:id/done', resolveRequest, { back: '/admin/requests' });
 }
