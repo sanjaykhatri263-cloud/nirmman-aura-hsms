@@ -8,6 +8,16 @@ import { render, requireUser } from './pages/common.js';
  * The report never changes payments, allocations, bills or bank statement lines.
  */
 export function receiptControlSnapshot(db) {
+  const summary = one(db, `
+    SELECT COUNT(*) AS receipt_count,
+           COALESCE(SUM(amount_paise),0) AS receipt_amount_paise,
+           COALESCE(SUM((SELECT COALESCE(SUM(a.amount_paise),0) FROM allocations a WHERE a.payment_id=p.id)),0) AS allocated_paise,
+           COALESCE(SUM(unallocated_paise),0) AS unallocated_paise,
+           SUM(CASE WHEN unallocated_paise>0 THEN 1 ELSE 0 END) AS unallocated_count,
+           SUM(CASE WHEN unallocated_paise>0 AND EXISTS(SELECT 1 FROM allocations a WHERE a.payment_id=p.id) THEN 1 ELSE 0 END) AS partial_count,
+           SUM(CASE WHEN unallocated_paise>0 AND NOT EXISTS(SELECT 1 FROM allocations a WHERE a.payment_id=p.id) THEN 1 ELSE 0 END) AS untouched_count
+      FROM payments p WHERE purpose='MAINTENANCE' AND status='CLEARED'
+  `);
   const receipts = many(db, `
     SELECT p.id,p.receipt_no,p.flat_id,p.amount_paise,p.unallocated_paise,p.received_on,
            p.purpose,p.status,f.wing,f.number,
@@ -57,11 +67,13 @@ export function receiptControlSnapshot(db) {
   const unmatchedReceipts = importedBankLines ? cleared.filter(x=>!x.bank_linked) : [];
   const sum = (rows,key)=>rows.reduce((n,x)=>n+(Number(x[key])||0),0);
   return {
-    receipts: cleared.length,
-    receiptAmountPaise: sum(cleared,'amount_paise'),
-    allocatedPaise: sum(cleared,'allocated_paise'),
-    unallocatedPaise: sum(cleared,'unallocated_paise'),
-    unallocatedCount: unallocated.length,
+    receipts: summary.receipt_count,
+    receiptAmountPaise: summary.receipt_amount_paise,
+    allocatedPaise: summary.allocated_paise,
+    unallocatedPaise: summary.unallocated_paise,
+    unallocatedCount: summary.unallocated_count,
+    partialCount: summary.partial_count,
+    untouchedCount: summary.untouched_count,
     partial,
     untouched,
     unallocated,
@@ -107,12 +119,12 @@ function page(r) {
       <h2>Unallocated maintenance receipts</h2>
       <p class="muted">The balance remains a member credit/advance until a valid bill is available. No automatic adjustment is made by this report.</p>
       ${table([{label:'Receipt'},{label:'Flat'},{label:'Received'},{label:'Amount',align:'right'},{label:'Allocated',align:'right'},{label:'Remaining advance',align:'right'},{label:'Bank evidence'},{label:'Statement'}],
-        s.unallocated.map(x=>[
+        s.unallocated.slice(0,100).map(x=>[
           x.receipt_no,x.wing+'-'+x.number,fmtDate(x.received_on),inr(x.amount_paise),inr(x.allocated_paise),inr(x.unallocated_paise),
           x.bank_linked?badge('Linked','good'):badge('Not linked','warn'),
           html`<a href="/admin/member-ledger/flat/${x.flat_id}">Open 360°</a>`
         ]),{empty:'No cleared maintenance receipts have an unallocated balance.'})}
-      <p class="muted">${s.partial.length} partially allocated receipt(s); ${s.untouched.length} receipt(s) have not yet been allocated to a bill.</p>
+      <p class="muted">${s.partialCount} partially allocated receipt(s); ${s.untouchedCount} receipt(s) have not yet been allocated to a bill. The table shows the latest 100 outstanding receipts.</p>
     </section>
     <section class="panel">
       <h2>Receipt arithmetic exceptions</h2>
