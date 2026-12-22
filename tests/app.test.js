@@ -292,6 +292,22 @@ describe('society app', () => {
     assert.equal(sent.location, '/me/requests');
   });
 
+  test('the committee service desk lists a member request and closes it with an audit entry', async () => {
+    const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
+    assert.ok(request, 'the member request was saved');
+    assert.equal(request.status, 'OPEN');
+    const page = await chair.get('/admin/requests');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Society service desk/);
+    assert.match(page.text, /The carpet area on my flat record looks wrong/);
+    const closed = await chair.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(page.text) });
+    assert.equal(closed.status, 303);
+    assert.equal(closed.location, '/admin/requests');
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'DONE');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)));
+    assert.match((await chair.get('/admin/requests')).text, /Closed/);
+  });
+
   test('a form posted from another website is refused', async () => {
     const res = await anon.post('/login', { identifier: 'chair@example.invalid' }, { headers: { origin: 'https://evil.example' } });
     assert.equal(res.status, 403);
