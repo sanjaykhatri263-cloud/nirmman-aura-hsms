@@ -836,9 +836,25 @@ describe('society app', () => {
 
   test('vendor vouchers require independent approval and stay out of approved spend until decided', async () => {
     assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
-    const page = await chair.get('/admin/vouchers');
+    const jobsPage = await chair.get('/admin/work-orders');
+    const jobCreate = await chair.post('/admin/work-orders', {
+      _csrf: csrfOf(jobsPage.text),
+      title: 'Repair society water pump',
+      description: 'Replace the worn pump coupling and test operation.',
+      asset_id: '',
+      vendor_id: '',
+      assignee_user_id: '',
+      priority: 'HIGH',
+      due_on: '',
+      estimated_cost: '5000',
+    });
+    assert.equal(jobCreate.status, 303);
+    const job = one(app.c.db, "SELECT id FROM work_orders WHERE title='Repair society water pump'");
+
+    const page = await chair.get(`/admin/vouchers?work_order_id=${job.id}`);
     assert.equal(page.status, 200);
     assert.match(page.text, /second-officer approval/i);
+    assert.match(page.text, new RegExp(`Creating a voucher linked to work order #${job.id}`));
     const submitted = await chair.post('/admin/vouchers', {
       _csrf: csrfOf(page.text),
       vendor_name: 'Demo Security Services',
@@ -847,6 +863,7 @@ describe('society app', () => {
       gross: '1234.56',
       expense_category: 'SECURITY',
       new_expense_category: '',
+      work_order_id: String(job.id),
       description: 'Monthly security service invoice',
       invoice_no: 'SEC-2026-001',
       paid_on: istDate(),
@@ -856,6 +873,11 @@ describe('society app', () => {
     const voucher = one(app.c.db, "SELECT * FROM vouchers WHERE vendor_name = 'Demo Security Services' ORDER BY id DESC LIMIT 1");
     assert.ok(voucher);
     assert.equal(voucher.status, 'PENDING_APPROVAL');
+    const voucherLink = one(app.c.db, 'SELECT work_order_id FROM voucher_work_order_links WHERE voucher_id=?', voucher.id);
+    assert.equal(voucherLink.work_order_id, job.id);
+    const linkedJobPage = await chair.get('/admin/work-orders');
+    assert.match(linkedJobPage.text, new RegExp(`1 voucher\\(s\\)`));
+    assert.match(linkedJobPage.text, new RegExp(voucher.voucher_no));
     const approval = one(app.c.db, "SELECT * FROM approvals WHERE kind = 'VOUCHER_PAYMENT' AND ref_id = ?", voucher.id);
     assert.ok(approval);
     assert.equal(approval.status, 'PENDING');
