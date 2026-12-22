@@ -364,7 +364,7 @@ function createComplianceObligation(r) {
   const source = text(r.fields.source, 180) || 'Committee-created item — verify applicability';
   if (title.length < 3) throw new UserError('Give this obligation a clear title.');
   if (category.length < 2) throw new UserError('Enter a category, such as Fire safety, Accounts or Governance.');
-  if (!/^\\d{4}-\\d{2}$/.test(fy) || Number(fy.slice(5)) !== (Number(fy.slice(0, 4)) + 1) % 100) {
+  if (!/^\d{4}-\d{2}$/.test(fy) || Number(fy.slice(5)) !== (Number(fy.slice(0, 4)) + 1) % 100) {
     throw new UserError('Enter a financial year in YYYY-YY format, for example 2026-27.');
   }
   if (!dueOn) throw new UserError('Choose a due date.');
