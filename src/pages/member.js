@@ -555,10 +555,12 @@ function noticesPage(r) {
 
 function requestsPage(r) {
   needFlat(r);
-  const mine = many(r.c.db, `SELECT q.*,
-    (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
-    (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
-    FROM member_requests q WHERE q.user_id = ? ORDER BY q.id DESC LIMIT 50`, r.user.id);
+  const mine = many(r.c.db, `SELECT q.*, f.id AS feedback_id, f.rating AS feedback_rating,
+      f.created_at AS feedback_created_at,
+      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
+      (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
+    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id = q.id
+    WHERE q.user_id = ? ORDER BY q.id DESC LIMIT 50`, r.user.id);
   render(r, {
     title: 'Requests',
     body: html`
@@ -574,12 +576,32 @@ function requestsPage(r) {
       })}
       <h2>Your requests</h2>
       ${table(
-        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }],
-        mine.map((q) => [fmtDate(q.created_at.slice(0, 10)), labelOf(REQUEST_LABEL, q.kind), badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn'), q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked', html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`]),
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }, { label: 'Your feedback' }],
+        mine.map((q) => [
+          fmtDate(q.created_at.slice(0, 10)),
+          labelOf(REQUEST_LABEL, q.kind),
+          html`${badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')}${q.resolved_at ? html`<br><small>Resolved ${fmtDate(q.resolved_at.slice(0,10))}</small>` : ''}`,
+          q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked',
+          html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`,
+          q.feedback_id
+            ? html`${badge('Feedback submitted','good')}<br><small>Rating: ${q.feedback_rating}/5</small>`
+            : q.status === 'DONE'
+              ? form({
+                  action: `/me/requests/${q.id}/feedback`,
+                  csrf: r.csrf,
+                  submit: 'Send feedback',
+                  body: html`
+                    ${field({ label: 'How was the resolution?', name: 'rating', type: 'select', required: true, options: [{ value: '', label: 'Choose a rating…' }, ...[1,2,3,4,5].map((v) => ({ value: String(v), label: `${v} / 5` }))] })}
+                    ${field({ label: 'Optional note', name: 'comment', type: 'textarea', rows: 2, help: 'Up to 1,000 characters. Avoid personal ID or bank details.' })}`,
+                })
+              : 'Available after closure',
+        ]),
         { empty: 'No requests yet.' },
-      )}`,
+      )}
+      <p class="muted">One feedback response is accepted for each closed request. A low rating prompts human follow-up; it does not automatically reopen a request.</p>`,
   });
 }
+
 
 function postRequest(r) {
   const flat = needFlat(r);
@@ -604,6 +626,35 @@ function postRequest(r) {
   flashRedirect(r, '/me/requests', 'ok', 'Sent to the office. You can see its status here.');
 }
 
+function submitRequestFeedback(r) {
+  needFlat(r);
+  const id = idParam(r.params.id);
+  const request = one(r.c.db, 'SELECT id, status FROM member_requests WHERE id = ? AND user_id = ?', id, r.user.id);
+  if (!request) throw new HttpError(404, 'That request could not be found.');
+  if (request.status !== 'DONE') throw new UserError('Feedback is available after the office marks the request resolved.');
+  if (one(r.c.db, 'SELECT id FROM member_request_feedback WHERE request_id = ?', id)) {
+    throw new UserError('Feedback has already been submitted for this request.');
+  }
+  const rawRating = String(r.fields.rating ?? '').trim();
+  if (!/^[1-5]$/.test(rawRating)) throw new UserError('Choose a rating from 1 to 5.');
+  const comment = text(r.fields.comment, 1001);
+  if (comment.length > 1000) throw new UserError('Keep the feedback note under 1,000 characters.');
+  const now = new Date().toISOString();
+  transaction(r.c.db, () => {
+    const saved = run(r.c.db, `INSERT INTO member_request_feedback
+      (request_id,user_id,rating,comment,created_at) VALUES (?,?,?,?,?)`,
+    id, r.user.id, Number(rawRating), comment, now);
+    appendAudit(r.c.db, {
+      actorId: r.user.id,
+      action: 'MEMBER_REQUEST_FEEDBACK_SUBMITTED',
+      entity: 'member_request_feedback',
+      entityId: saved.lastId,
+      payload: { requestId: id, rating: Number(rawRating), commentLength: comment.length },
+    });
+  });
+  flashRedirect(r, '/me/requests', 'ok', 'Thank you. Your feedback has been recorded for the committee.');
+}
+
 /** Everything the society holds about this flat and this login, as one JSON file. Confirmed values only. */
 function exportData(r) {
   const { db, society } = r.c;
@@ -617,10 +668,11 @@ function exportData(r) {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
-  const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at,
+  const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
+    f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at,
     (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
     (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
-    FROM member_requests q WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
+    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
@@ -654,5 +706,6 @@ export function memberRoutes(router) {
     .get('/me/notices', noticesPage)
     .get('/me/requests', requestsPage)
     .post('/me/requests', postRequest, { back: '/me/requests' })
+    .post('/me/requests/:id/feedback', submitRequestFeedback, { back: '/me/requests' })
     .get('/me/export.json', exportData);
 }
