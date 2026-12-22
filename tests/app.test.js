@@ -365,6 +365,22 @@ describe('society app', () => {
     assert.equal(sent.location, '/me/requests');
   });
 
+  test('flat 360 view connects ownership, logins, documents and service history without changing records', async () => {
+    const id = flatId('A', '304');
+    const chairmanId = one(app.c.db, "SELECT id FROM users WHERE role = 'CHAIRMAN' AND active = 1").id;
+    run(app.c.db, "INSERT INTO flat_ownership (flat_id,owner_name,relation,effective_from,evidence_reference,created_by,created_at) VALUES (?,'Demo Owner A304','OWNER','2020-04-01','Agreement A304, page 2',?,?)", id, chairmanId, new Date().toISOString());
+    const page = await chair.get('/admin/flats/' + id);
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Flat 360°/);
+    assert.match(page.text, /Demo Owner A304/);
+    assert.match(page.text, /Agreement A304, page 2/);
+    assert.match(page.text, /Members and logins/);
+    assert.match(page.text, /Documents linked to this flat/);
+    assert.match(page.text, /Member service history/);
+    assert.match(page.text, /Bank statement evidence linked to receipts/);
+    assert.match(page.text, /Ownership evidence remains separate from login access and billing/);
+  });
+
   test('the committee service desk lists a member request and closes it with an audit entry', async () => {
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
