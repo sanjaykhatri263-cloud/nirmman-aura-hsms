@@ -230,6 +230,50 @@ describe('society app', () => {
     assert.equal((await auditor.post('/admin/vouchers', { description: 'Not allowed', amount: '100', _csrf: csrfOf(review.text) })).status, 403);
   });
 
+
+  test('audit observation flows from finding to management remediation and independent closure', async () => {
+    const page = await auditor.get('/admin/assurance');
+    assert.equal(page.status, 200);
+    const created = await auditor.post('/admin/assurance', {
+      _csrf: csrfOf(page.text),
+      title: 'Missing lift AMC evidence',
+      finding: 'The committee file does not contain the current lift maintenance contract and supporting renewal evidence.',
+      severity: 'HIGH',
+      area: 'FACILITIES',
+      source_reference: 'Asset register - Lift A',
+      owner_user_id: '',
+      due_on: '2027-01-15',
+    });
+    assert.equal(created.status, 303);
+    const observation = one(app.c.db, 'SELECT * FROM audit_observations WHERE title = ?', 'Missing lift AMC evidence');
+    assert.ok(observation);
+    assert.match(observation.reference_no, /^OBS\/\d{4}\/\d{4}$/);
+    assert.equal(observation.status, 'OPEN');
+
+    const detail = await chair.get('/admin/assurance/' + observation.id);
+    const response = await chair.post('/admin/assurance/' + observation.id + '/respond', {
+      _csrf: csrfOf(detail.text),
+      management_response: 'The contract renewal was completed and the signed copy is now filed.',
+      corrective_action: 'Upload the signed AMC contract to the society document vault and update the asset record.',
+      evidence_reference: 'Document vault - AMC contract v2',
+      owner_user_id: '',
+      due_on: '2027-01-10',
+    });
+    assert.equal(response.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM audit_observations WHERE id = ?', observation.id).status, 'REMEDIATION');
+
+    const verifyPage = await chair.get('/admin/assurance/' + observation.id);
+    const verify = await chair.post('/admin/assurance/' + observation.id + '/verify', {
+      _csrf: csrfOf(verifyPage.text),
+      closure_note: 'Checked the signed contract in the document vault and confirmed the asset register reference.',
+    });
+    assert.equal(verify.status, 303);
+    const closed = one(app.c.db, 'SELECT status, verified_by FROM audit_observations WHERE id = ?', observation.id);
+    assert.equal(closed.status, 'CLOSED');
+    assert.equal(closed.verified_by, one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('the demo member signs in and sees their own flat', async () => {
     assert.equal(await signIn(member, 'demo.member@example.invalid'), '/me');
     const home = await member.get('/me');
