@@ -40,6 +40,8 @@ export const POLICY = {
   'voucher.manage': ['CHAIRMAN', 'TREASURER'],
   'bank.reconcile': ['CHAIRMAN', 'TREASURER'],
   'maintenance.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
+  'procurement.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
+  'procurement.award': ['CHAIRMAN', 'TREASURER'],
 };
 
 export function can(user, action) {
