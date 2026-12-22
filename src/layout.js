@@ -11,6 +11,7 @@ const MEMBER_NAV = [
 ];
 const ADMIN_NAV = [
   ['/admin', 'Overview', 'आढावा', 'admin.view'],
+  ['/admin/today', 'Today · Guided operations', 'आजची कामे · मार्गदर्शित नियोजन', 'admin.view'],
   ['/admin/digital-twin', 'Society Digital Twin', 'सोसायटी डिजिटल ट्विन', 'admin.view'],
   ['/admin/intelligence', 'Intelligence radar', 'सोसायटी इंटेलिजन्स', 'admin.view'],
   ['/admin/data-trust', 'Society Data Trust', 'सोसायटी डेटा विश्वास', 'admin.view'],
@@ -94,7 +95,7 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
   ${user ? html`<nav class="mobile-dock" aria-label="Quick navigation">
     ${(user.role === 'MEMBER'
       ? [['/me','⌂','Home'],['/me/statement','▤','Statement'],['/me/requests','＋','Requests'],['/me/notices','◉','Notices']]
-      : [['/admin','⌂','Pulse'],['/admin/requests','◌','Helpdesk'],['/admin/finance','₹','Finance'],['/admin/work-orders','⚙','Works'],['/admin/compliance','✓','Due dates']].filter(([href]) => href === '/admin' || can(user, 'admin.view')))
+      : [['/admin/today','☀','Today'],['/admin/requests','◌','Helpdesk'],['/admin/finance','₹','Finance'],['/admin/work-orders','⚙','Works'],['/admin/compliance','✓','Due dates']].filter(([href]) => href === '/admin' || can(user, 'admin.view')))
       .map(([href, icon, label]) => html`<a href="${href}" ${raw(isActive(path, href) ? 'aria-current="page"' : '')}><span aria-hidden="true">${icon}</span><small>${label}</small></a>`)}
   </nav>` : ''}
 </header>

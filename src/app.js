@@ -14,6 +14,7 @@ import { adminMoneyRoutes } from './pages/admin-money.js';
 import { adminOperationsRoutes } from './pages/admin-operations.js';
 import { adminIntelligenceRoutes } from './intelligence.js';
 import { digitalTwinRoutes } from './digital-twin.js';
+import { guidedOperationsRoutes } from './guided-operations.js';
 import { adminBankReconciliationRoutes } from './bank-reconciliation.js';
 import { procurementRoutes } from './procurement.js';
 import { adminControlRoomRoutes } from './control-room.js';
@@ -105,6 +106,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   adminOperationsRoutes(router);
   adminIntelligenceRoutes(router);
   digitalTwinRoutes(router);
+  guidedOperationsRoutes(router);
   adminBankReconciliationRoutes(router);
   procurementRoutes(router);
   adminControlRoomRoutes(router);
