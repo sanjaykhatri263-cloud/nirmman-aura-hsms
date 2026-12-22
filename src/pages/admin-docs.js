@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { appendAudit } from '../audit.js';
 import { can } from '../auth.js';
 import { daysBetween, fyOf, istDate } from '../dates.js';
@@ -521,9 +522,8 @@ async function downloadBackup(r) {
     'Content-Disposition': `attachment; filename="${name}"`,
     'Cache-Control': 'private, no-store',
   });
-  const stream = createReadStream(path);
-  stream.on('error', () => r.res.destroy());
-  stream.pipe(r.res);
+  // Wait for the copy to finish: the router ends any response whose handler returns early.
+  await pipeline(createReadStream(path), r.res);
 }
 
 export function adminDocsRoutes(router) {

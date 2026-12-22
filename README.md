@@ -75,6 +75,16 @@ Sign-in by mobile number needs the `webhook` provider connected to an SMS gatewa
 - Keep the data volume on a disk that is backed up off-site, and follow the backup routine below.
 - Full steps are in [docs/operations.md](docs/operations.md).
 
+## Demo site
+
+GitHub Pages publishes a sample-data copy of the app's screens (`.github/workflows/demo-pages.yml`). `scripts/build-demo.js` seeds a temporary database with made-up people and flats, adds sample activity through the app's own forms, and saves each screen as plain HTML.
+
+- The copy has no server. Its forms are shown but do nothing, and nothing is saved.
+- It holds no real records, names, addresses or credentials. Sample addresses use reserved example domains, and the build refuses to publish any other address.
+- It is not the real app. The real app runs on the society's own server.
+
+To build it locally, run `node scripts/build-demo.js`. It writes to `demo-site/`, which is not committed.
+
 ## Backups
 
 - Made every night at 02:00 IST, and on demand from the Backups page or with `npm run backup`. Each backup is checked right after it is written.
@@ -88,7 +98,7 @@ Sign-in by mobile number needs the `webhook` provider connected to an SMS gatewa
 `npm test` runs two sets of tests:
 
 - 45 unit tests for money, dates, encryption, field extraction, documents, backups and the ledger.
-- 28 end-to-end tests that run the real app over HTTP. They cover sign-in by code, upload, review, billing, payment, receipt check, reversal approval, backup, exports, sign-out and route authorization.
+- 29 end-to-end tests that run the real app over HTTP. They cover sign-in by code, upload, review, billing, payment, receipt check, reversal approval, backup and its download, exports, sign-out and route authorization.
 
 ## Status
 
@@ -104,7 +114,7 @@ Not done, or needs the society to act:
 - Accuracy of text extraction from scanned Marathi and English documents has not been measured. Extracted values are suggestions only. The member confirms them, and the office verifies them.
 - Not load tested. One process, one society database.
 - The backup routine reads each file into memory. That is fine at the expected size. Switch to streaming before the vault grows large.
-- The GitHub Actions workflow and the Docker image have been written but not yet run.
+- The GitHub Actions workflows (`ci.yml` and `demo-pages.yml`) and the Docker image have been written but not yet run.
 
 ## Layout
 
@@ -113,7 +123,7 @@ src/           application code (server, routes, billing, documents, backups)
 src/pages/     screens for members, the office and the public
 public/        stylesheet and a small script (no inline scripts, for the Content-Security-Policy)
 config/        society.json and rules.json
-scripts/       keygen, seed, backup and restore
+scripts/       keygen, seed, backup, restore and the demo build
 tests/         unit and end-to-end tests
 docs/          architecture, operations and regulations
 ```

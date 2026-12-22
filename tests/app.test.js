@@ -424,6 +424,14 @@ describe('society app', () => {
     assert.match((await chair.get('/admin/backup')).text, /passed the check/);
   });
 
+  test('a backup downloads whole, as an attachment', async () => {
+    const name = readdirSync(app.c.config.backupDir).find((file) => file.endsWith('.hsmsbak'));
+    const res = await chair.get(`/admin/backup/file/${name}`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-disposition'), /attachment/);
+    assert.equal(res.raw.length, Number(res.headers.get('content-length')));
+  });
+
   test('the audit chain is intact and every office page loads for the chairman', async () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
     const pages = [

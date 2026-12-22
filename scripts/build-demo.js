@@ -1,0 +1,489 @@
+#!/usr/bin/env node
+/**
+ * Builds a sample-data copy of the app's screens as plain HTML, for GitHub Pages.
+ *
+ * A temporary database is seeded with made-up people and flats. Sample activity is added through
+ * the app's own forms (billing, payments, a deposit, an agreement upload, a notice, a backup), and
+ * every page a person can open is saved. The copy has no server, so its forms are shown and do
+ * nothing. The temporary database is deleted at the end. Nothing real is read or copied.
+ *
+ * Usage: node scripts/build-demo.js [output-folder]      (default: demo-site)
+ */
+import { spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join, posix, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { generateMasterKey } from '../src/crypto.js';
+import { many, one, run } from '../src/db.js';
+import { istDate } from '../src/dates.js';
+import { receiptToken } from '../src/ops.js';
+import { AGREEMENT_LINES, makePdf } from '../tests/helpers.js';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const OUT = resolve(process.argv[2] || 'demo-site');
+const SEED = join(ROOT, 'scripts', 'seed.js');
+const CHAIRMAN = { name: 'Demo Chairman', contact: 'chairman@example.invalid' };
+const MEMBER_CONTACT = 'demo.member@example.invalid';
+const TREASURER = { name: 'Treasurer (sample)', contact: 'treasurer@example.invalid' };
+const NOT_COPIED = /^\/(login|logout|healthz|static\/)/;
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const MAX_PAGES = 5000;
+
+const DEMO_JS = `// Demo copy: forms are shown, but nothing is sent or saved.
+document.addEventListener('submit', function (event) {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.alert('Demo: this does not save anything. The copy uses sample data.');
+}, true);
+`;
+
+function must(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function csrfOf(html) {
+  const match = /name="_csrf" value="([^"]+)"/.exec(html);
+  must(match, 'A page had no session token');
+  return match[1];
+}
+
+function previousMonth(yyyyMm) {
+  const [year, month] = yyyyMm.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 2, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function decodeEntities(text) {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** The app's own path and query for a link, or null when the link points somewhere else. */
+function internalPath(value, origin) {
+  const text = decodeEntities(value).trim();
+  if (!text || text.startsWith('#')) return null;
+  let url;
+  try {
+    url = new URL(text, origin);
+  } catch {
+    return null;
+  }
+  return url.origin === origin ? `${url.pathname}${url.search}` : null;
+}
+
+/** Where a page is saved: its path under the session's folder. A query string gets a short tag. */
+function dirFor(prefix, path) {
+  const url = new URL(path, 'http://demo.invalid');
+  const parts = [prefix, ...url.pathname.split('/').filter(Boolean).map((part) => part.replace(/[^A-Za-z0-9_-]/g, '_'))];
+  if (url.search) parts.push(`q-${createHash('sha1').update(url.search).digest('hex').slice(0, 10)}`);
+  return parts.join('/');
+}
+
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const relDir = (from, to) => `${posix.relative(from, to) || '.'}/`;
+const relFile = (from, to) => posix.relative(from, to);
+
+/** A browser-like client with its own cookie jar. */
+function makeClient(base) {
+  const cookies = new Map();
+
+  function remember(res) {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair, ...attributes] = line.split(';').map((part) => part.trim());
+      const eq = pair.indexOf('=');
+      const name = pair.slice(0, eq);
+      const value = decodeURIComponent(pair.slice(eq + 1));
+      if (value === '' || attributes.some((a) => /^max-age=0$/i.test(a))) cookies.delete(name);
+      else cookies.set(name, value);
+    }
+  }
+
+  async function send(method, path, { form, body } = {}) {
+    const headers = { origin: base };
+    if (cookies.size > 0) {
+      headers.cookie = [...cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('; ');
+    }
+    let payload;
+    if (form) {
+      headers['content-type'] = 'application/x-www-form-urlencoded';
+      payload = new URLSearchParams(form).toString();
+    } else if (body) {
+      payload = body;
+    }
+    let res;
+    let raw;
+    try {
+      res = await fetch(`${base}${path}`, { method, headers, body: payload, redirect: 'manual' });
+      remember(res);
+      raw = Buffer.from(await res.arrayBuffer());
+    } catch (err) {
+      throw new Error(`${method} ${path} failed: ${err.message}`);
+    }
+    return { status: res.status, location: res.headers.get('location'), headers: res.headers, text: raw.toString('utf8') };
+  }
+
+  return {
+    get: (path) => send('GET', path),
+    post: (path, form) => send('POST', path, { form }),
+    upload: (path, formData) => send('POST', path, { body: formData }),
+  };
+}
+
+/** Signs in the way a person does: asks for a code, then reads it from the notifier's record. */
+async function signIn(app, client, identifier) {
+  const codesSent = () => app.c.notifier.memory.filter((m) => m.template === 'login_code');
+  const before = codesSent().length;
+  const asked = await client.post('/login', { identifier });
+  must(asked.location === '/login/code', `Sign-in was not started for ${identifier}`);
+  must(codesSent().length === before + 1, `No sign-in code was sent to ${identifier}`);
+  const code = /is (\d{6})\./.exec(codesSent().at(-1).body)?.[1];
+  must(code, 'The sign-in code could not be read');
+  const res = await client.post('/login/code', { code });
+  must(res.status === 303 && res.location, 'The sign-in code was refused');
+  return res.location;
+}
+
+/** Opens a form for its session token, sends it, and reads the page it leads to. */
+async function submit(client, formPath, actionPath, fields) {
+  const page = await client.get(formPath);
+  must(page.status === 200, `${formPath} did not open (${page.status})`);
+  const res = await client.post(actionPath, { ...fields, _csrf: csrfOf(page.text) });
+  must(res.status === 303 && res.location, `${actionPath} was refused (${res.status})`);
+  await client.get(res.location); // reading the next page clears its one-time message
+  return res.location;
+}
+
+/** Gives the sample society some activity, through the same forms an office and a member use. */
+async function addSampleActivity(app, base) {
+  const { db } = app.c;
+  const today = istDate();
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = previousMonth(thisMonth);
+  const chair = makeClient(base);
+  const member = makeClient(base);
+
+  must((await signIn(app, chair, CHAIRMAN.contact)) === '/admin', 'The chairman could not sign in');
+  must((await signIn(app, member, MEMBER_CONTACT)) === '/me', 'The demo member could not sign in');
+
+  // Every flat gets a carpet area (A-304 already has one from the seed), so billing can run.
+  run(db, 'UPDATE flats SET carpet_sqft = 380 + (id * 37) % 320 WHERE carpet_sqft = 0');
+  await submit(chair, '/admin/users', '/admin/users', {
+    name: TREASURER.name,
+    contact: TREASURER.contact,
+    role: 'TREASURER',
+    relation: '',
+    flat_id: '',
+  });
+
+  // Last month is billed and paid; this month is billed and still due.
+  await submit(chair, '/admin/billing', '/admin/billing/run', { period: lastMonth, run_on: today });
+  must(one(db, 'SELECT COUNT(*) AS n FROM bills WHERE period = ?', lastMonth).n === 150, 'Billing did not cover all 150 flats');
+  const flatId = one(db, "SELECT id FROM flats WHERE wing = 'A' AND number = '304'").id;
+  const lastBill = one(db, 'SELECT id, total_paise AS total FROM bills WHERE flat_id = ? AND period = ?', flatId, lastMonth);
+
+  const receiptAt = await submit(chair, '/admin/payments', '/admin/payments', {
+    flat_id: String(flatId),
+    amount: String(lastBill.total / 100),
+    mode: 'UPI',
+    received_on: today,
+    purpose: 'MAINTENANCE',
+    reference: 'DEMO-UPI-0001',
+    notes: '',
+  });
+  const paymentId = Number(/^\/admin\/payments\/(\d+)\/receipt$/.exec(receiptAt)?.[1]);
+  must(paymentId, 'The payment did not produce a receipt');
+  const receiptNo = /RCP\/\d{4}-\d{2}\/\d+/.exec((await chair.get(receiptAt)).text)?.[0];
+  must(receiptNo, 'The receipt has no number');
+  must(one(db, 'SELECT status FROM bills WHERE id = ?', lastBill.id).status === 'PAID', 'The bill was not cleared by the payment');
+
+  await submit(chair, '/admin/payments', '/admin/payments', {
+    flat_id: String(flatId),
+    amount: '25000',
+    mode: 'UPI',
+    received_on: today,
+    purpose: 'DEPOSIT',
+    deposit_kind: 'MAINTENANCE_DEPOSIT',
+    reference: 'DEMO-UPI-0002',
+    notes: '',
+  });
+  await submit(chair, '/admin/payments', `/admin/payments/${paymentId}/reverse-request`, {
+    reason: 'Bank returned the payment; needs checking',
+  });
+
+  await submit(chair, '/admin/billing', '/admin/billing/run', { period: thisMonth, run_on: today });
+  await submit(chair, '/admin/notices', '/admin/notices', {
+    title: 'Water supply on Sunday',
+    body: 'Water supply to all wings will stop from 10 am to 2 pm on Sunday for tank cleaning.',
+    audience: 'ALL',
+  });
+
+  // The member uploads the agreement, then confirms the details the office reads back from it.
+  const docsPage = await member.get('/me/documents');
+  const upload = new FormData();
+  upload.append('_csrf', csrfOf(docsPage.text));
+  upload.append('doc_type', 'AGREEMENT_FOR_SALE');
+  upload.append('title', 'Agreement for sale');
+  upload.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'agreement.pdf');
+  const up = await member.upload('/me/documents', upload);
+  const docId = Number(/^\/me\/documents\/(\d+)\/review$/.exec(up.location ?? '')?.[1]);
+  must(docId, `The agreement upload was refused (${up.status})`);
+  const review = await member.get(`/me/documents/${docId}/review`);
+  const pairs = [...review.text.matchAll(/<input[^>]*\bname="([^"]+)"[^>]*\bvalue="([^"]*)"/g)]
+    .map(([, name, value]) => [name, value])
+    .filter(([name]) => name !== '_csrf');
+  const confirmed = await member.post(`/me/documents/${docId}/confirm`, { ...Object.fromEntries(pairs), _csrf: csrfOf(review.text) });
+  must(confirmed.status === 303, 'The agreement details were not confirmed');
+  await member.get(confirmed.location);
+
+  await submit(member, '/me/requests', '/me/requests', {
+    kind: 'CORRECTION',
+    body: 'The carpet area on my flat record looks wrong.',
+  });
+
+  await submit(chair, '/admin/backup', '/admin/backup/run', {});
+  const backups = readdirSync(app.c.config.backupDir).filter((name) => name.endsWith('.hsmsbak'));
+  must(backups.length === 1, 'The sample backup was not made');
+  await submit(chair, '/admin/backup', '/admin/backup/check', { name: backups[0] });
+
+  const verifyPaths = many(db, 'SELECT receipt_no FROM payments ORDER BY id').map(
+    ({ receipt_no: no }) => `/verify/receipt/${encodeURIComponent(no)}?t=${receiptToken(app.c.keys, no)}`,
+  );
+  return { chair, member, verifyPaths };
+}
+
+/** Opens every page a session can reach by following the app's own links. Forms and downloads are not followed. */
+async function crawl(sessions, origin) {
+  const results = new Map();
+  const queue = [];
+  const queued = new Set();
+  const enqueue = (session, path) => {
+    if (!path || NOT_COPIED.test(path)) return;
+    const key = `${session.name} ${path}`;
+    if (queued.has(key)) return;
+    queued.add(key);
+    queue.push({ session, path });
+  };
+  for (const session of sessions) {
+    for (const start of session.starts) enqueue(session, internalPath(start, origin));
+  }
+
+  while (queue.length > 0) {
+    must(queued.size <= MAX_PAGES, 'The copy grew past the page limit. Check the app for a loop.');
+    const { session, path } = queue.shift();
+    const key = `${session.name} ${path}`;
+    const res = await session.client.get(path);
+    const type = res.headers.get('content-type') ?? '';
+    if (REDIRECTS.has(res.status) && res.location) {
+      const target = internalPath(res.location, origin);
+      if (target) {
+        results.set(key, { session: session.name, path, redirect: target });
+        enqueue(session, target);
+      } else {
+        results.set(key, { session: session.name, path, unavailable: res.status });
+      }
+    } else if (res.status === 200 && /text\/html/i.test(type)) {
+      results.set(key, { session: session.name, path, html: res.text });
+      for (const match of res.text.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1/gi)) {
+        enqueue(session, internalPath(match[2], origin));
+      }
+    } else if (res.status === 200) {
+      results.set(key, { session: session.name, path, download: true });
+    } else {
+      results.set(key, { session: session.name, path, unavailable: res.status });
+    }
+  }
+  return results;
+}
+
+/** The saved page a path leads to, following redirects, or null when no page was saved. */
+function resolveTarget(results, session, path, depth = 0) {
+  const entry = results.get(`${session.name} ${path}`);
+  if (!entry || depth > 5) return null;
+  if (entry.redirect) return resolveTarget(results, session, entry.redirect, depth + 1);
+  return entry.html === undefined ? null : dirFor(session.prefix, path);
+}
+
+function rewriteValue(value, pageDir, session, ctx) {
+  const text = decodeEntities(value).trim();
+  if (text === '' || /^(mailto:|tel:|javascript:|data:|#)/i.test(text)) return value;
+  const path = internalPath(text, ctx.origin);
+  if (path === null) return /^https?:\/\//i.test(text) ? value : '#';
+  if (path.startsWith('/static/')) {
+    const file = path.slice('/static/'.length).split('?')[0];
+    return existsSync(join(ctx.out, 'static', file)) ? relFile(pageDir, `static/${file}`) : '#';
+  }
+  const target = resolveTarget(ctx.results, session, path);
+  return target === null ? '#' : relDir(pageDir, target);
+}
+
+/** Points links at the saved copies, turns forms off, and leaves external links alone. */
+function rewriteTags(html, pageDir, session, ctx) {
+  return html.replace(/<([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g, (_, name, attrs) => {
+    const tag = name.toLowerCase();
+    const next = attrs.replace(/(\s)(href|src|action|formaction)=(["'])(.*?)\3/gi, (match, space, attr, quote, value) => {
+      const which = attr.toLowerCase();
+      if (which === 'action' || which === 'formaction') return `${space}${attr}=${quote}#${quote}`;
+      const isLink = (which === 'href' && (tag === 'a' || tag === 'link')) || (which === 'src' && (tag === 'script' || tag === 'img'));
+      return isLink ? `${space}${attr}=${quote}${rewriteValue(value, pageDir, session, ctx)}${quote}` : match;
+    });
+    return `<${name}${next}>`;
+  });
+}
+
+function decoratePage(html, pageDir, session, ctx) {
+  const banner =
+    '<div class="demo-banner" role="note" style="background:#fff4c2;color:#2b2100;border-bottom:1px solid #e5c76b;padding:8px 16px;font:14px/1.4 system-ui,sans-serif">' +
+    `<strong>Demo.</strong> Sample data made up for this copy. Nothing here is saved. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
+  const script = `<script src="${relFile(pageDir, 'static/demo.js')}" defer></script>`;
+  let out = rewriteTags(html, pageDir, session, ctx);
+  // Receipts print their verification address as text. Link it to the copied check page when there is one.
+  const verifyText = new RegExp(escapeRe(ctx.origin) + '(/verify/receipt/[^\\s<"\']+)', 'g');
+  out = out.replace(verifyText, (whole, path) => {
+    const target = ctx.sessions.map((s) => resolveTarget(ctx.results, s, path)).find(Boolean);
+    return target
+      ? `<a href="${relDir(pageDir, target)}">the receipt check page in this demo</a>`
+      : 'the receipt check page (not in this demo)';
+  });
+  out = out.replace(/<head(\s[^>]*)?>/i, (tag) => `${tag}\n<meta name="robots" content="noindex,nofollow">`);
+  out = out.replace(/<title>([\s\S]*?)<\/title>/i, '<title>Demo: $1</title>');
+  out = out.replace(/<body(\s[^>]*)?>/i, (tag) => `${tag}\n${banner}`);
+  return /<\/body>/i.test(out) ? out.replace(/<\/body>/i, `${script}\n</body>`) : `${out}\n${script}`;
+}
+
+function landingPage({ office, member, receipt }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Housing society app: demo</title>
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<main class="wrap">
+<h1>Housing society app: demo</h1>
+<p>A copy of the app's screens, filled with made-up sample data. Nothing you do here is saved, and no real society's records are shown.</p>
+<ul>
+<li><a href="${relDir('', office)}">Office view</a>: overview, flats, billing, payments, deposits, approvals, documents, compliance, notices, backups and the audit log.</li>
+<li><a href="${relDir('', member)}">Member view</a>: sample flat A-304, with dues, deposits, payments, receipts, documents, notices and requests.</li>
+<li><a href="${relDir('', receipt)}">Receipt check</a>: how a printed receipt is verified without showing member details.</li>
+</ul>
+<p>The real app runs on the society's own server. This copy has no server, so its forms are shown but do nothing.</p>
+</main>
+</body>
+</html>
+`;
+}
+
+/** Saves the copy: static files, one folder per page, and a landing page. Returns counts for the log. */
+function writeSite(ctx, landing) {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+  cpSync(join(ROOT, 'public'), join(OUT, 'static'), { recursive: true });
+  writeFileSync(join(OUT, 'static', 'demo.js'), DEMO_JS);
+  writeFileSync(join(OUT, '.nojekyll'), '');
+
+  const sessionByName = new Map(ctx.sessions.map((session) => [session.name, session]));
+  const counts = { pages: new Map(), downloads: 0, unavailable: 0 };
+  for (const entry of ctx.results.values()) {
+    if (entry.download) counts.downloads += 1;
+    else if (entry.unavailable) counts.unavailable += 1;
+    if (entry.html === undefined) continue;
+    const session = sessionByName.get(entry.session);
+    const dir = dirFor(session.prefix, entry.path);
+    const file = join(OUT, dir, 'index.html');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, decoratePage(entry.html, dir, session, ctx));
+    counts.pages.set(session.name, (counts.pages.get(session.name) ?? 0) + 1);
+  }
+  writeFileSync(join(OUT, 'index.html'), landingPage(landing));
+  return counts;
+}
+
+/** Reserved domains for examples and tests (RFC 2606). Any other address could be a real one. */
+const SAMPLE_DOMAIN = /(\.invalid|\.test|(^|\.)example\.(com|org|net))$/i;
+
+/** Refuses to publish if any saved page shows an address on a domain that is not reserved for samples. */
+function assertSampleAddressesOnly(dir) {
+  let other = 0;
+  for (const name of readdirSync(dir, { recursive: true })) {
+    if (!String(name).endsWith('.html')) continue;
+    const text = readFileSync(join(dir, name), 'utf8');
+    for (const [address] of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
+      if (!SAMPLE_DOMAIN.test(address.split('@')[1])) other += 1;
+    }
+  }
+  must(other === 0, `Not publishing: ${other} address(es) in the copy are not on a sample (reserved) domain.`);
+}
+
+async function main() {
+  must(ROOT !== OUT && !ROOT.startsWith(OUT + sep), `Refusing to clear ${OUT}, because it contains this project.`);
+  const dataDir = mkdtempSync(join(tmpdir(), 'hsms-demo-'));
+  const env = {
+    HSMS_DATA_DIR: dataDir,
+    HSMS_MASTER_KEY: generateMasterKey(),
+    BACKUP_PASSPHRASE: randomBytes(24).toString('hex'),
+    NOTIFY_PROVIDER: 'memory',
+    NOTIFY_DRY_RUN: '0',
+  };
+  let app = null;
+  let server = null;
+  try {
+    const seeded = spawnSync(
+      process.execPath,
+      ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--chairman-name', CHAIRMAN.name, '--chairman-contact', CHAIRMAN.contact],
+      { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' },
+    );
+    must(seeded.status === 0, `Seeding the sample society failed: ${seeded.stderr.trim()}`);
+
+    app = createApp(loadConfig(env));
+    server = createServer(app.handler);
+    await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const origin = new URL(app.c.config.publicUrl).origin;
+
+    const { chair, member, verifyPaths } = await addSampleActivity(app, base);
+    const sessions = [
+      { name: 'office', prefix: 'office', client: chair, starts: ['/admin'] },
+      { name: 'member', prefix: 'member', client: member, starts: ['/me'] },
+      { name: 'public', prefix: 'public', client: makeClient(base), starts: verifyPaths },
+    ];
+    const results = await crawl(sessions, origin);
+    const ctx = { results, origin, out: OUT, sessions };
+    const landing = {
+      office: resolveTarget(results, sessions[0], '/admin'),
+      member: resolveTarget(results, sessions[1], '/me'),
+      receipt: resolveTarget(results, sessions[2], internalPath(verifyPaths[0], origin)),
+    };
+    must(Object.values(landing).every(Boolean), 'A starting page did not open, so the copy would be incomplete.');
+
+    const counts = writeSite(ctx, landing);
+    assertSampleAddressesOnly(OUT);
+    const pages = [...counts.pages].map(([name, n]) => `${name} ${n}`).join(', ');
+    console.log(
+      `Demo copy written to ${OUT}: pages ${pages}. Not copied: ${counts.downloads} downloads and ${counts.unavailable} pages the sample person cannot open.`,
+    );
+  } finally {
+    if (server) {
+      server.closeAllConnections();
+      await new Promise((closed) => server.close(closed));
+    }
+    if (app) app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err.message);
+  process.exit(1);
+});
