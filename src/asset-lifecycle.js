@@ -9,11 +9,23 @@ import { flashRedirect, idParam, optionalDate, render, requireUser, text, UserEr
  * Evidence-led asset lifecycle view. Costs are historical recorded service events only;
  * the 12-month baseline is not a quote, budget or prediction.
  */
+function addMonthsIso(dateValue, months) {
+  const d = new Date(`${dateValue}T00:00:00Z`);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d.toISOString().slice(0, 10);
+}
+
 export function assetLifecycleSnapshot(db, today = istDate()) {
   const horizon = addDays(today, 30);
+  const horizon12 = addDays(today, 365);
   const rows = many(db, `SELECT a.*, v.name AS vendor_name,
     (SELECT MAX(e.service_on) FROM asset_service_events e WHERE e.asset_id=a.id) AS last_service_on,
     (SELECT COUNT(*) FROM asset_service_events e WHERE e.asset_id=a.id) AS event_count,
+    (SELECT COUNT(*) FROM asset_service_events e WHERE e.asset_id=a.id AND e.service_on>=date(?,'-365 day') AND e.service_on<=? AND e.cost_paise>0) AS cost_events_12m,
     (SELECT COALESCE(SUM(e.cost_paise),0) FROM asset_service_events e WHERE e.asset_id=a.id AND e.service_on>=date(?,'-365 day') AND e.service_on<=?) AS service_spend_12m,
     (SELECT COALESCE(SUM(e.downtime_hours),0) FROM asset_service_events e WHERE e.asset_id=a.id AND e.service_on>=date(?,'-365 day') AND e.service_on<=?) AS downtime_12m
     FROM assets a LEFT JOIN vendors v ON v.id=a.vendor_id
@@ -21,7 +33,33 @@ export function assetLifecycleSnapshot(db, today = istDate()) {
     ORDER BY CASE WHEN a.next_service_on IS NOT NULL AND a.next_service_on<? THEN 0
       WHEN a.next_service_on<=? THEN 1 WHEN a.warranty_until<? THEN 2 ELSE 3 END,
       a.next_service_on IS NULL,a.next_service_on,a.name COLLATE NOCASE`,
-  today, today, today, today, today, horizon, today);
+  today, today, today, today, today, today, today, horizon, today);
+  const forecasts = [];
+  for (const asset of rows) {
+    const interval = Number(asset.service_interval_months || 0);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 120) continue;
+    let next = asset.next_service_on || (asset.last_service_on ? addMonthsIso(asset.last_service_on, interval) : null);
+    if (!next) continue;
+    let guard = 0;
+    while (next < today && guard < 120) { next = addMonthsIso(next, interval); guard += 1; }
+    const dueDates = [];
+    while (next <= horizon12 && dueDates.length < 24) {
+      if (next >= today) dueDates.push(next);
+      next = addMonthsIso(next, interval);
+    }
+    if (!dueDates.length) continue;
+    const sampleCount = Number(asset.cost_events_12m || 0);
+    const averageCostPaise = sampleCount >= 2 ? Math.round(asset.service_spend_12m / sampleCount) : null;
+    forecasts.push({
+      assetId: asset.id, assetName: asset.name, category: asset.category,
+      dueDates, eventCount: sampleCount, averageCostPaise,
+      estimatedCostPaise: averageCostPaise === null ? null : averageCostPaise * dueDates.length,
+      confidence: sampleCount >= 4 ? 'BETTER HISTORY' : sampleCount >= 2 ? 'LIMITED HISTORY' : 'INSUFFICIENT HISTORY',
+    });
+  }
+  const forecastEstimatedPaise = forecasts.reduce((n, x) => n + (x.estimatedCostPaise ?? 0), 0);
+  const forecastableAssets = forecasts.filter(x => x.estimatedCostPaise !== null).length;
+  const unpricedForecasts = forecasts.filter(x => x.estimatedCostPaise === null).length;
   const summary = {
     assets: rows.length,
     overdue: rows.filter(x => x.next_service_on && x.next_service_on < today).length,
@@ -30,13 +68,17 @@ export function assetLifecycleSnapshot(db, today = istDate()) {
     warrantyExpired: rows.filter(x => x.warranty_until && x.warranty_until < today).length,
     serviceSpend12m: rows.reduce((n,x) => n + x.service_spend_12m, 0),
     downtime12m: rows.reduce((n,x) => n + x.downtime_12m, 0),
+    forecastEvents12m: forecasts.reduce((n,x) => n + x.dueDates.length, 0),
+    forecastEstimatedPaise,
+    forecastableAssets,
+    unpricedForecasts,
   };
-  return { rows, summary, today, horizon };
+  return { rows, forecasts, summary, today, horizon, horizon12 };
 }
 
 function lifecyclePage(r) {
   requireUser(r, 'admin.view');
-  const { rows, summary, today, horizon } = assetLifecycleSnapshot(r.c.db);
+  const { rows, forecasts, summary, today, horizon, horizon12 } = assetLifecycleSnapshot(r.c.db);
   const editable = can(r.user, 'maintenance.manage');
   const assets = many(r.c.db, "SELECT id,name FROM assets WHERE status!='RETIRED' ORDER BY name COLLATE NOCASE");
   const workOrders = many(r.c.db, "SELECT id,title,asset_id FROM work_orders WHERE status='COMPLETED' ORDER BY id DESC LIMIT 100");
@@ -61,6 +103,16 @@ function lifecyclePage(r) {
       ${card('No next-service date', String(summary.unscheduled), 'Data-quality gap', summary.unscheduled ? 'warn' : 'good')}
       ${card('Service spend · 365 days', inr(spend), 'Recorded events only')}
       ${card('Downtime · 365 days', `${summary.downtime12m.toFixed(1)} h`, 'Recorded downtime only')}
+      ${card('12-month service events', String(summary.forecastEvents12m), 'Interval-based schedule projection')}
+      ${card('Indicative service cost', inr(summary.forecastEstimatedPaise), `${summary.forecastableAssets} assets with 2+ cost records`)}
+    </section>
+    <section class="panel">
+      <h2>12-month maintenance outlook</h2>
+      <p class="muted">Schedule dates are projected from the next-service date or last recorded service plus the asset's configured interval. Cost estimates use each asset's average positive service cost from the trailing 365 days only when at least two cost records exist. They are planning signals, not quotes, approved budgets or commitments.</p>
+      ${table([{label:'Asset'},{label:'Projected service dates'},{label:'Cost sample'},{label:'Indicative cost',align:'right'},{label:'Evidence quality'}],
+        forecasts.map(x=>[html`<strong>${x.assetName}</strong><small class="muted"> · ${x.category}</small>`,x.dueDates.map(fmtDate).join(', '),x.eventCount ? `${x.eventCount} paid-cost records` : 'No cost sample',x.estimatedCostPaise===null?'Not estimated':inr(x.estimatedCostPaise),badge(x.confidence,x.confidence==='BETTER HISTORY'?'good':x.confidence==='LIMITED HISTORY'?'warn':'muted')]),
+        {empty:'No assets have both a valid service interval and a next/last service date. Complete those fields to build the maintenance outlook.'})}
+      <p class="muted">${summary.unpricedForecasts} scheduled asset(s) lack enough cost history for a cost estimate. Forecast horizon: ${fmtDate(today)} – ${fmtDate(horizon12)}.</p>
     </section>
     <section class="panel">
       <h2>Asset risk & planning queue</h2>
