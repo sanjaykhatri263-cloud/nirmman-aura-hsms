@@ -982,3 +982,6 @@ tbody tr:hover {background:color-mix(in srgb,var(--accent) 5%,transparent)}
   .workspace-link { transition: none; }
   .workspace-link:hover { transform: none; }
 }
+
+/* Personal accountability queue */
+.my-work-queue { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%); }

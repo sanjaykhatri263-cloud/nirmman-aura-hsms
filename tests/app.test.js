@@ -364,13 +364,19 @@ describe('society app', () => {
     const jobSave = await chair.post('/admin/work-orders', {
       _csrf: csrfOf(jobsPage.text), title: 'Inspect lift vibration',
       description: 'Check unusual vibration during travel in A Wing.',
-      asset_id: String(asset.id), vendor_id: String(vendor.id), priority: 'HIGH',
+      asset_id: String(asset.id), vendor_id: String(vendor.id), assignee_user_id: String(one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id), priority: 'HIGH',
       due_on: '2026-12-29', estimated_cost: '4500',
     });
     assert.equal(jobSave.status, 303);
     const job = one(app.c.db, 'SELECT id, status, estimated_cost_paise FROM work_orders WHERE title = ?', 'Inspect lift vibration');
     assert.equal(job.status, 'OPEN');
     assert.equal(job.estimated_cost_paise, 450000);
+    assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM work_orders WHERE id = ?', job.id).assignee_user_id, one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id);
+
+    const personalQueue = await chair.get('/admin/my-work');
+    assert.equal(personalQueue.status, 200);
+    assert.match(personalQueue.text, /Inspect lift vibration/);
+    assert.equal((await member.get('/admin/my-work')).status, 403);
 
     const taskBoard = await chair.get('/admin/tasks');
     assert.equal(taskBoard.status, 200);
@@ -414,12 +420,14 @@ describe('society app', () => {
     const savedAction = await chair.post('/admin/actions', {
       _csrf: csrfOf(actions.text), title: 'Collect lift AMC quotations',
       details: 'Obtain at least three comparable quotations and present them to the committee.',
-      assigned_to: 'Secretary', due_on: '2026-12-30', meeting_id: String(meeting.id),
+      assigned_to: '', assignee_user_id: String(one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id), due_on: '2026-12-30', meeting_id: String(meeting.id),
     });
     assert.equal(savedAction.status, 303);
-    const action = one(app.c.db, 'SELECT id, meeting_id, status FROM committee_actions WHERE title = ?', 'Collect lift AMC quotations');
+    const action = one(app.c.db, 'SELECT id, meeting_id, status, assigned_to, assignee_user_id FROM committee_actions WHERE title = ?', 'Collect lift AMC quotations');
     assert.equal(action.meeting_id, meeting.id);
     assert.equal(action.status, 'OPEN');
+    assert.equal(action.assignee_user_id, one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id);
+    assert.equal(action.assigned_to, 'Test Chairman');
 
     const actionPage = await chair.get('/admin/actions');
     const noEvidence = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
