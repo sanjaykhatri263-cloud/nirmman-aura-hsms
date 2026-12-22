@@ -852,13 +852,24 @@ describe('society app', () => {
     const job = one(app.c.db, "SELECT id FROM work_orders WHERE title='Repair society water pump'");
 
     const registeredVendorId = run(app.c.db, "INSERT INTO vendors(name,category,created_at) VALUES(?,?,?)", 'Demo Security Services', 'Security', new Date().toISOString()).lastId;
+    const chairId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const treasurerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
+    const requestId = run(app.c.db, "INSERT INTO procurement_requests(request_no,title,scope,budget_paise,created_by,created_at) VALUES(?,?,?,?,?,?)",
+      'REQ-VOUCHER-INVOICE-01','Pump repair invoice','Verified pump repair service scope',300000,chairId,new Date().toISOString()).lastId;
+    const quoteId = run(app.c.db, "INSERT INTO procurement_quotes(request_id,vendor_id,quote_ref,amount_paise,submitted_by,created_at) VALUES(?,?,?,?,?,?)",
+      requestId,registeredVendorId,'QUOTE-VOUCHER-INVOICE-01',236000,chairId,new Date().toISOString()).lastId;
+    const poId = run(app.c.db, "INSERT INTO purchase_orders(po_no,request_id,quote_id,vendor_id,approved_amount_paise,issued_by,issued_at) VALUES(?,?,?,?,?,?,?)",
+      'PO-VOUCHER-INVOICE-01',requestId,quoteId,registeredVendorId,236000,chairId,new Date().toISOString()).lastId;
+    const verifiedInvoiceId = run(app.c.db, "INSERT INTO vendor_invoices(purchase_order_id,vendor_id,invoice_ref,invoice_date,base_paise,tax_paise,total_paise,evidence_reference,status,created_by,created_at,reviewed_by,reviewed_at,review_note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      poId,registeredVendorId,'INV-2026-001',istDate(),200000,36000,236000,'DOC-VERIFIED-INV-001','VERIFIED',chairId,new Date().toISOString(),treasurerId,new Date().toISOString(),'Checked against PO and accepted work.').lastId;
     const page = await chair.get(`/admin/vouchers?work_order_id=${job.id}`);
     assert.equal(page.status, 200);
     assert.match(page.text, /second-officer approval/i);
     assert.match(page.text, new RegExp(`Creating a voucher linked to work order #${job.id}`));
     const submitted = await chair.post('/admin/vouchers', {
       _csrf: csrfOf(page.text),
-      vendor_id: String(registeredVendorId),
+      vendor_invoice_id: String(verifiedInvoiceId),
+      vendor_id: '',
       vendor_name: '',
       payee_type: 'OTHER',
       tds_section: '',
@@ -867,7 +878,7 @@ describe('society app', () => {
       new_expense_category: '',
       work_order_id: String(job.id),
       description: 'Monthly security service invoice',
-      invoice_no: 'SEC-2026-001',
+      invoice_no: 'THIS-MUST-BE-OVERRIDDEN',
       paid_on: istDate(),
       mode: 'NEFT',
     });
@@ -876,6 +887,20 @@ describe('society app', () => {
     assert.ok(voucher);
     assert.equal(voucher.status, 'PENDING_APPROVAL');
     assert.equal(voucher.vendor_id, registeredVendorId);
+    assert.equal(voucher.invoice_no, 'INV-2026-001');
+    const invoiceAllocation = one(app.c.db,'SELECT * FROM vendor_invoice_voucher_links WHERE vendor_invoice_id=? AND voucher_id=?',verifiedInvoiceId,voucher.id);
+    assert.equal(invoiceAllocation.allocated_paise,123456);
+    const overAllocationPage = await chair.get('/admin/vouchers');
+    const overAllocation = await chair.post('/admin/vouchers', {
+      _csrf: csrfOf(overAllocationPage.text), vendor_invoice_id: String(verifiedInvoiceId),
+      vendor_id: '', vendor_name: '', payee_type: 'OTHER', tds_section: '',
+      gross: '1125.45', expense_category: 'SECURITY', new_expense_category: '',
+      work_order_id: '', description: 'Attempt to exceed verified invoice balance',
+      invoice_no: '', paid_on: istDate(), mode: 'NEFT',
+    });
+    assert.equal(overAllocation.status,303);
+    assert.equal(one(app.c.db,'SELECT COUNT(*) n FROM vendor_invoice_voucher_links WHERE vendor_invoice_id=?',verifiedInvoiceId).n,1);
+    assert.equal(one(app.c.db,"SELECT COUNT(*) n FROM vouchers WHERE invoice_no='INV-2026-001'").n,1);
     const voucherLink = one(app.c.db, 'SELECT work_order_id FROM voucher_work_order_links WHERE voucher_id=?', voucher.id);
     assert.equal(voucherLink.work_order_id, job.id);
     const linkedJobPage = await chair.get('/admin/work-orders');
