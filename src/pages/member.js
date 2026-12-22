@@ -555,7 +555,7 @@ function noticesPage(r) {
 
 function requestsPage(r) {
   needFlat(r);
-  const mine = many(r.c.db, `SELECT q.*, f.id AS feedback_id, f.rating AS feedback_rating,
+  const mine = many(r.c.db, `SELECT q.*, f.id AS feedback_id, f.rating AS feedback_rating, f.comment AS feedback_comment,
       f.created_at AS feedback_created_at,
       (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
       (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
@@ -584,7 +584,7 @@ function requestsPage(r) {
           q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked',
           html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`,
           q.feedback_id
-            ? html`${badge('Feedback submitted','good')}<br><small>Rating: ${q.feedback_rating}/5</small>`
+            ? html`${badge('Feedback submitted','good')}<br><small>Rating: ${q.feedback_rating}/5</small>${q.feedback_comment ? html`<br>${q.feedback_comment}` : ''}`
             : q.status === 'DONE'
               ? form({
                   action: `/me/requests/${q.id}/feedback`,
