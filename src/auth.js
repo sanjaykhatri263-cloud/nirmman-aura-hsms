@@ -43,6 +43,7 @@ export const POLICY = {
   'procurement.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
   'procurement.award': ['CHAIRMAN', 'TREASURER'],
   'procurement.declare': ['CHAIRMAN', 'SECRETARY', 'TREASURER', 'AUDITOR'],
+  'contract.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
 };
 
 export function can(user, action) {

@@ -27,6 +27,9 @@ function intelligencePage(r) {
   const openObservations = many(db, "SELECT id, reference_no, title, severity, due_on, status FROM audit_observations WHERE status NOT IN ('CLOSED','REJECTED') ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END, due_on LIMIT 100");
   const agedRequests = one(db, "SELECT COUNT(*) AS n FROM member_requests WHERE status = 'OPEN' AND date(created_at) <= date(?, '-7 day')", today).n;
   const unscheduledAssets = one(db, "SELECT COUNT(*) AS n FROM assets WHERE status != 'RETIRED' AND next_service_on IS NULL").n;
+  const expiringContracts = many(db, "SELECT id,contract_no,title,end_on,notice_days FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=? ORDER BY end_on LIMIT 100", today, addDays(today,60));
+  const expiredContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on<? ORDER BY end_on LIMIT 100", today);
+  const overdueContractObligations = many(db, "SELECT o.id,o.title,o.due_on,c.contract_no,c.title contract_title FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id WHERE o.status IN ('OPEN','IN_PROGRESS') AND o.due_on<? ORDER BY o.due_on LIMIT 100", today);
   const budgetOverruns = many(db, `SELECT b.category, c.label, b.budget_paise, COALESCE(v.actual,0) AS actual
     FROM expense_budgets b LEFT JOIN expense_categories c ON c.code = b.category
     LEFT JOIN (SELECT expense_category, SUM(gross_paise) AS actual FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category) v
@@ -48,6 +51,9 @@ function intelligencePage(r) {
   add('ATTENTION', 'Member services', 'Member requests are open for more than seven days', 'Review ageing requests and assign a clear next action.', agedRequests, '/admin/requests');
   add('ATTENTION', 'Audit & assurance', 'High-severity audit observations remain open', 'Confirm management response, corrective action and independent verification.', openObservations.filter(x => x.severity === 'HIGH').length, '/admin/assurance');
   add('ATTENTION', 'Facilities', 'Active assets have no next service date', 'Add the maintenance interval or next due date to avoid a blind spot.', unscheduledAssets, '/admin/assets');
+  add('HIGH', 'Contract continuity', 'Active contracts have passed their recorded end date', 'Verify whether the agreement was extended, replaced or terminated; update status only against documentary evidence.', expiredContracts.length, '/admin/contracts');
+  add('HIGH', 'Contract performance', 'Contract obligations are overdue', 'Contact the accountable officer, review vendor delivery and attach service evidence or a documented waiver.', overdueContractObligations.length, '/admin/contracts');
+  add('ATTENTION', 'Contract renewal', 'Contracts enter their 60-day renewal window', 'Review notice clauses, performance history, budget and procurement lead time before the recorded notice deadline.', expiringContracts.length, '/admin/contracts');
   add('INFO', 'Asset lifecycle', 'Warranties expire within 30 days', 'Review renewal options and schedule vendor inspection before expiry.', warrantySoon.length, '/admin/assets');
 
   const priority = { CRITICAL: 0, HIGH: 1, ATTENTION: 2, INFO: 3 };
@@ -60,6 +66,8 @@ function intelligencePage(r) {
     ...serviceDue.map(x => ['Asset service', x.name, fmtDate(x.next_service_on), badge('Due', 'warn'), html`<a href="/admin/assets">Open assets ↗</a>`]),
     ...complianceDue.map(x => ['Compliance', x.title, fmtDate(x.due_on), badge('Past due', 'bad'), html`<a href="/admin/compliance">Open calendar ↗</a>`]),
     ...openObservations.filter(x => ['CRITICAL','HIGH'].includes(x.severity)).map(x => ['Audit', `${x.reference_no} · ${x.title}`, x.due_on ? fmtDate(x.due_on) : 'No due date', badge(x.severity, x.severity === 'CRITICAL' ? 'bad' : 'warn'), html`<a href="/admin/assurance/${x.id}">Review finding ↗</a>`]),
+    ...expiredContracts.map(x => ['Contract expiry', `${x.contract_no} · ${x.title}`, fmtDate(x.end_on), badge('Past end date','bad'), html`<a href="/admin/contracts">Review contract ↗</a>`]),
+    ...overdueContractObligations.map(x => ['Contract obligation', `${x.contract_no} · ${x.title}`, fmtDate(x.due_on), badge('Overdue','bad'), html`<a href="/admin/contracts">Review obligation ↗</a>`]),
   ].slice(0, 100);
 
   render(r, {

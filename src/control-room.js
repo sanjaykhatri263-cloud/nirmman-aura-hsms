@@ -1,4 +1,5 @@
 import { verifyAuditChain } from './audit.js';
+import { addDays, istDate } from './dates.js';
 import { many, one } from './db.js';
 import { badge, card, html, inr, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
@@ -11,6 +12,11 @@ import { render, requireUser } from './pages/common.js';
 function controlRoomPage(r) {
   requireUser(r, 'admin.view');
   const { db } = r.c;
+  const today = istDate();
+  const contractCount = one(db, 'SELECT COUNT(*) AS n FROM service_contracts').n;
+  const expiredContracts = one(db, "SELECT COUNT(*) AS n FROM service_contracts WHERE status='ACTIVE' AND end_on<?", today).n;
+  const expiringContracts = one(db, "SELECT COUNT(*) AS n FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=?", today, addDays(today,60)).n;
+  const overdueContractObligations = one(db, "SELECT COUNT(*) AS n FROM contract_obligations WHERE status IN ('OPEN','IN_PROGRESS') AND due_on<?", today).n;
 
   const payments = one(db, `SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise),0) AS gross,
     COALESCE(SUM(unallocated_paise),0) AS unallocated
@@ -62,6 +68,9 @@ function controlRoomPage(r) {
     { name: 'Audit hash chain', count: audit.rows, detail: audit.ok ? 'All recorded audit rows recompute and link to the current chain head.' : `Integrity check failed at sequence ${audit.brokenAt}: ${audit.reason}`, href: '/admin/audit', state: audit.ok ? 'CLEAR' : 'CRITICAL' },
     { name: 'Voucher-to-vendor directory', count: vendorGaps, detail: 'Voucher payee names with no exact normalized vendor-directory match. This is a review hint, not proof of a missing vendor.', href: '/admin/vendors', state: vendorGaps ? 'REVIEW' : (voucherStatus.approved + voucherStatus.pending + voucherStatus.rejected ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Preventive maintenance coverage', count: unscheduledAssets, detail: `${activeAssets} active assets; records without a next service date need scheduling.`, href: '/admin/assets', state: unscheduledAssets ? 'REVIEW' : (activeAssets ? 'CLEAR' : 'NOT_STARTED') },
+    { name: 'Contract end-date control', count: expiredContracts, detail: 'Active agreements whose recorded end date has passed. Confirm extension, replacement or termination using signed evidence.', href: '/admin/contracts', state: expiredContracts ? 'ACTION' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
+    { name: 'Contract renewal window', count: expiringContracts, detail: 'Active agreements ending within 60 days; check notice terms and procurement lead time.', href: '/admin/contracts', state: expiringContracts ? 'REVIEW' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
+    { name: 'Contract obligation delivery', count: overdueContractObligations, detail: 'Open or in-progress deliverables past their due dates.', href: '/admin/contracts', state: overdueContractObligations ? 'ACTION' : (contractCount ? 'CLEAR' : 'NOT_STARTED') },
   ];
 
   const statusBadge = (state) => state === 'CLEAR' ? badge('Clear on recorded data', 'good')
@@ -72,6 +81,8 @@ function controlRoomPage(r) {
   const exceptions = [
     ...allocationDrift.map(x => ['Receipt', x.receipt_no, inr(x.amount_paise), inr(x.allocated + x.unallocated_paise), html`<a href="/admin/finance">Open finance ↗</a>`]),
     ...billDrift.map(x => ['Bill', x.bill_no, inr(x.paid_paise), inr(x.allocated), html`<a href="/admin/finance">Open finance ↗</a>`]),
+    ...(expiredContracts ? [['Contract', String(expiredContracts)+' active contracts past end date', 'Review signed extensions', 'Status evidence required', html`<a href="/admin/contracts">Open contracts ↗</a>`]] : []),
+    ...(overdueContractObligations ? [['Contract obligation', String(overdueContractObligations)+' overdue deliverables', 'Review due dates', 'Evidence / action needed', html`<a href="/admin/contracts">Open obligations ↗</a>`]] : []),
   ].slice(0, 100);
 
   render(r, {

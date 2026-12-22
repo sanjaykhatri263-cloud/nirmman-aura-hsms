@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -461,6 +461,48 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   issued_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS purchase_orders_vendor_idx ON purchase_orders(vendor_id, issued_at);
+
+CREATE TABLE IF NOT EXISTS service_contracts (
+  id INTEGER PRIMARY KEY,
+  contract_no TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  vendor_id INTEGER NOT NULL REFERENCES vendors(id),
+  asset_id INTEGER REFERENCES assets(id),
+  purchase_order_id INTEGER REFERENCES purchase_orders(id),
+  contract_type TEXT NOT NULL CHECK (contract_type IN ('AMC','SECURITY','HOUSEKEEPING','LIFT','FIRE_SAFETY','WATER','STP','ELECTRICAL','OTHER')),
+  start_on TEXT NOT NULL,
+  end_on TEXT NOT NULL,
+  notice_days INTEGER NOT NULL DEFAULT 30 CHECK (notice_days BETWEEN 0 AND 365),
+  value_paise INTEGER NOT NULL CHECK (value_paise >= 0),
+  payment_frequency TEXT NOT NULL DEFAULT 'ANNUAL' CHECK (payment_frequency IN ('MONTHLY','QUARTERLY','HALF_YEARLY','ANNUAL','MILESTONE','ONE_TIME')),
+  renewal_mode TEXT NOT NULL DEFAULT 'MANUAL' CHECK (renewal_mode IN ('MANUAL','AUTO_RENEWAL_REVIEW','NON_RENEWING')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('DRAFT','ACTIVE','EXPIRED','TERMINATED')),
+  document_reference TEXT,
+  service_scope TEXT NOT NULL,
+  performance_terms TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS service_contracts_vendor_idx ON service_contracts(vendor_id,status,end_on);
+CREATE INDEX IF NOT EXISTS service_contracts_expiry_idx ON service_contracts(status,end_on);
+
+CREATE TABLE IF NOT EXISTS contract_obligations (
+  id INTEGER PRIMARY KEY,
+  contract_id INTEGER NOT NULL REFERENCES service_contracts(id),
+  title TEXT NOT NULL,
+  description TEXT,
+  due_on TEXT NOT NULL,
+  owner_user_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','IN_PROGRESS','FULFILLED','WAIVED')),
+  evidence_reference TEXT,
+  fulfilled_on TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contract_obligations_due_idx ON contract_obligations(status,due_on);
+CREATE INDEX IF NOT EXISTS contract_obligations_contract_idx ON contract_obligations(contract_id,status);
 
 CREATE TABLE IF NOT EXISTS migration_batches (
   id INTEGER PRIMARY KEY,
