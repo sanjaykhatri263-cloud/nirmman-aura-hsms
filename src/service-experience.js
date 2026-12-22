@@ -25,6 +25,7 @@ export function serviceExperienceSnapshot(db, today = istDate()) {
   const totals = one(db, `SELECT COUNT(*) AS total,
     SUM(CASE WHEN status='OPEN' THEN 1 ELSE 0 END) AS open,
     SUM(CASE WHEN status='DONE' THEN 1 ELSE 0 END) AS closed,
+    SUM(CASE WHEN status='DONE' AND resolved_at IS NOT NULL THEN 1 ELSE 0 END) AS resolved_with_timestamp,
     SUM(CASE WHEN status='OPEN' AND assignee_user_id IS NULL THEN 1 ELSE 0 END) AS unassigned,
     SUM(CASE WHEN status='OPEN' AND (progress_note IS NULL OR trim(progress_note)='') THEN 1 ELSE 0 END) AS without_member_update,
     SUM(CASE WHEN status='OPEN' AND (progress_note IS NULL OR trim(progress_note)='') AND date(created_at)<=date(?,'-7 day') THEN 1 ELSE 0 END) AS aged_without_update,
@@ -51,6 +52,17 @@ export function serviceExperienceSnapshot(db, today = istDate()) {
     SUM(CASE WHEN EXISTS (SELECT 1 FROM work_orders w WHERE w.member_request_id=q.id AND w.status IN ('OPEN','IN_PROGRESS')) THEN 1 ELSE 0 END) AS with_active_job,
     SUM(CASE WHEN EXISTS (SELECT 1 FROM work_orders w WHERE w.member_request_id=q.id AND w.status='COMPLETED') THEN 1 ELSE 0 END) AS with_completed_job
     FROM member_requests q`);
+
+  const feedbackStats = one(db, `SELECT COUNT(*) AS responses,
+      SUM(CASE WHEN rating<=2 THEN 1 ELSE 0 END) AS follow_up
+    FROM member_request_feedback`);
+  const feedbackFollowups = many(db, `SELECT f.request_id,f.rating,f.created_at,q.status,
+      fl.wing,fl.number
+    FROM member_request_feedback f
+    JOIN member_requests q ON q.id=f.request_id
+    LEFT JOIN flats fl ON fl.id=q.flat_id
+    WHERE f.rating<=2
+    ORDER BY f.created_at DESC,f.id DESC LIMIT 30`);
 
   const rows = many(db, `SELECT q.id,q.kind,q.status,q.created_at,q.updated_at,q.progress_note,
       f.wing,f.number,u.name AS officer,
@@ -91,6 +103,8 @@ export function serviceExperienceSnapshot(db, today = istDate()) {
     categories,
     owners,
     links: Object.fromEntries(Object.entries(links).map(([key,value]) => [key, value ?? 0])),
+    feedbackStats: Object.fromEntries(Object.entries(feedbackStats).map(([key,value]) => [key, value ?? 0])),
+    feedbackFollowups,
     rows,
     ageBands,
     monthly,
@@ -142,6 +156,8 @@ function serviceExperiencePage(r) {
       ${card('No member-visible update',String(t.without_member_update),'Open requests with no progress note',t.without_member_update?'warn':'good')}
       ${card('7+ days without an update',String(t.aged_without_update+t.stale_update),'A follow-up prompt, not an SLA breach',(t.aged_without_update+t.stale_update)?'warn':'good')}
       ${card('Linked maintenance requests',String(s.links.linked_requests),'At least one work order linked')}
+      ${card('Feedback responses',String(s.feedbackStats.responses),'Member-submitted ratings')}
+      ${card('Low ratings to follow up',String(s.feedbackStats.follow_up),'Human follow-up prompt',s.feedbackStats.follow_up?'warn':'good')}
     </section>
 
     <section class="panel">
@@ -178,6 +194,18 @@ function serviceExperiencePage(r) {
         ${card('Requests with completed jobs',String(s.links.with_completed_job),'At least one completed work order')}
       </div>
       <p class="muted">A linked job is not proof of satisfactory completion. Review work notes, vendor evidence and the member-visible progress record before resolving a request.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Member feedback follow-up</h2>
+      <p class="muted">Ratings of 1 or 2 are surfaced for a human conversation. They are member-reported signals, not a satisfaction survey, a finding of fault or an automatic request reopening. Comments remain in the member's own portal and are not exposed in this summary.</p>
+      ${table([{label:'Request'},{label:'Flat'},{label:'Rating'},{label:'Submitted'},{label:'Status'}],s.feedbackFollowups.map((x)=>[
+        html`<a href="/admin/requests">Request #${x.request_id} ↗</a>`,
+        x.wing ? `${x.wing}-${x.number}` : 'Not linked',
+        badge(`${x.rating}/5`,'warn'),
+        fmtDate(x.created_at.slice(0,10)),
+        x.status === 'DONE' ? badge('Closed','muted') : badge('Open','info'),
+      ]),{empty:'No low ratings have been submitted.'})}
     </section>
 
     <section class="panel">
