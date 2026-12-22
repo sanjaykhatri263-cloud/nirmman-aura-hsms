@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -397,6 +397,7 @@ CREATE INDEX IF NOT EXISTS asset_service_events_work_order_idx ON asset_service_
 CREATE TABLE IF NOT EXISTS work_orders (
   id INTEGER PRIMARY KEY,
   asset_id INTEGER REFERENCES assets(id),
+  member_request_id INTEGER REFERENCES member_requests(id),
   vendor_id INTEGER REFERENCES vendors(id),
   assignee_user_id INTEGER REFERENCES users(id),
   title TEXT NOT NULL,
@@ -795,6 +796,8 @@ export function migrate(db) {
   if (!voucherStatusColumns.includes('status')) db.exec("ALTER TABLE vouchers ADD COLUMN status TEXT NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING_APPROVAL','APPROVED','REJECTED'))");
   const workOrderColumns = db.prepare('PRAGMA table_info(work_orders)').all().map((column) => column.name);
   if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
+  if (!workOrderColumns.includes('member_request_id')) db.exec('ALTER TABLE work_orders ADD COLUMN member_request_id INTEGER REFERENCES member_requests(id)');
+  db.exec('CREATE INDEX IF NOT EXISTS work_orders_member_request_idx ON work_orders(member_request_id, status)');
   const meetingColumns = db.prepare('PRAGMA table_info(committee_meetings)').all().map((column) => column.name);
   if (!meetingColumns.includes('quorum_required')) db.exec('ALTER TABLE committee_meetings ADD COLUMN quorum_required INTEGER');
   if (!meetingColumns.includes('notice_reference')) db.exec('ALTER TABLE committee_meetings ADD COLUMN notice_reference TEXT');
