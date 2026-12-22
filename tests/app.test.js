@@ -1644,6 +1644,17 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/vendor-intelligence')).status, 403);
   });
 
+  test('Society Intelligence Brain joins member requests, work orders, assets, inventory and contract actions with role protection', async () => {
+    const page = await chair.get('/admin/society-brain');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Society Intelligence Brain/);
+    assert.match(page.text, /Member-to-resolution journey/);
+    assert.match(page.text, /Work delivery and resource trail/);
+    assert.match(page.text, /Inventory below minimum/);
+    assert.match(page.text, /Priority action queue/);
+    assert.match(page.text, /does not silently change records/);
+    assert.equal((await member.get('/admin/society-brain')).status, 403);
+  });
   test('financial control cockpit connects PO, accepted delivery, invoice, voucher and bank evidence without double counting', async () => {
     const page = await chair.get('/admin/finance-assurance');
     assert.equal(page.status, 200);
