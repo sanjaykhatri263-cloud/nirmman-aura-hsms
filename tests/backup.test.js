@@ -65,7 +65,7 @@ test('backup is sealed, verifies, and restores into a fresh folder with identica
     const check = await verifyBackup({ file: out.file, passphrase: PASS, scratchDir: src });
     assert.equal(check.ok, true, check.errors.join('; '));
     assert.equal(check.dbIntegrity, 'ok');
-    assert.equal(check.manifest.schemaVersion, 11);
+    assert.equal(check.manifest.schemaVersion, 12);
     assert.equal(check.manifest.auditHead, verifyAuditChain(db).head);
     assert.ok(check.manifest.entries.some((e) => e.path === 'exports/members.csv'));
 
