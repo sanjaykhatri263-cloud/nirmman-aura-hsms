@@ -1,0 +1,64 @@
+# Nirmman Aura HSMS — Command Centre Product Plan
+
+This document defines the target operating model. The public demo must contain fabricated data only. Production data must remain on a society-controlled persistent server with verified backups.
+
+## Product principles
+
+- One daily command centre: exceptions, approvals, deadlines, cash, service requests and next actions.
+- Task-first journeys: users should finish common work in as few steps as possible.
+- Create-as-you-go master data: authorised users can add a new category, vendor, asset type, payment mode, document type or other master item without leaving the current task. New values are audited and optionally require approval.
+- Role-based least privilege: each person sees only the screens and actions required for their responsibility.
+- Evidence-first compliance: every statutory item has an owner, due date, applicability, evidence file, reviewer, status and next review date.
+- Auditability by design: maker-checker for sensitive financial changes, immutable event history, numbered receipts and reversible corrections rather than silent deletion.
+- Marathi and English labels, plain-language help, readable contrast, keyboard access and reduced-motion support.
+
+## Target command-centre areas
+
+1. **Daily pulse** — open requests, urgent incidents, overdue actions, approvals waiting, cash/bank snapshot, dues ageing, compliance due soon, expiring contracts and backup health.
+2. **People & homes** — wings/flats, owners/co-owners/tenants, occupancy, member directory, role assignment, move-in/out, nominations and document completeness.
+3. **Helpdesk & facilities** — requests, complaints, incidents, visitor/amenity registers, work orders, vendors, assets, warranties, AMC, preventive maintenance, utilities and service-level tracking.
+4. **Accounts & treasury** — rate cards, billing, receipts, payment allocation, arrears, deposits, refunds, vouchers, chart of accounts, budgets, bank/cash books, bank reconciliation, petty cash, TDS/GST flags, vendor balances and month-end close.
+5. **Governance** — committee, office bearers, meetings, agenda, notices, quorum/evidence, minutes, resolutions, action owners, approvals and handover.
+6. **Compliance & audit** — applicability register, due-date calendar, evidence vault, filing tracker, statutory books, audit queries, management replies, rectification tracker and auditor read-only workspace.
+7. **Reports & annual close** — monthly MIS, income/expense, receipts/payments, balance sheet inputs, arrears, deposits, vendor ledger, budget variance, asset register, meeting/action report, annual report pack and export index.
+8. **Documents & records** — indexed documents, version history, expiry reminders, access logs, retention policy and secure export.
+9. **Administration & controls** — roles, granular permissions, approval limits, master data, bilingual labels, notification settings, data retention, backup/restore drills and security events.
+
+## Proposed access model
+
+| Role | Default access intent |
+|---|---|
+| Member | Own flat statement, receipts, notices, documents and service requests |
+| Helpdesk / Facility operator | Requests, incidents, work orders and assigned asset tasks |
+| Accountant / Data-entry operator | Draft vouchers, receipts and reconciliations; no approval of own entries |
+| Secretary | Member records, governance, notices, documents and compliance coordination |
+| Treasurer | Finance, budgets, bank reconciliation, vouchers and finance approvals |
+| Chairman | Society-wide oversight and designated high-risk approvals |
+| Auditor | Read-only ledgers, registers, supporting evidence, exports and audit trail |
+| System administrator | User/security configuration and technical health; no automatic authority to approve financial transactions |
+
+The deployed application currently implements MEMBER, CHAIRMAN, SECRETARY, TREASURER and AUDITOR roles. Additional operational roles and granular permissions are a planned implementation, not yet available.
+
+## Add-as-you-go master data
+
+The intended pattern is an audited master register with:
+- A stable code, display name, optional Marathi name, active/inactive state and effective dates.
+- Searchable suggestions plus an **Add new…** action beside the selector.
+- Duplicate detection and validation.
+- Permission checks and optional approval for controlled lists.
+- Historical records retaining the original label/code if a master item is later renamed or retired.
+
+This is not implemented across all dropdowns yet. Do not bypass current server-side validation by accepting arbitrary values in the browser.
+
+## Delivery sequence
+
+- **Phase 1 — Experience:** command-centre visual language, quick mobile navigation, search affordance, readable density and accessible motion.
+- **Phase 2 — Master data:** reusable add-as-you-go registers for expense heads, vendors, asset types, request categories, meeting types and document types.
+- **Phase 3 — Governance & access:** additional staff roles, granular permissions, approval limits, assignment queues and role-specific home screens.
+- **Phase 4 — Finance controls:** chart of accounts, bank reconciliation, month-end close, audit schedules, opening balances and controlled financial exports.
+- **Phase 5 — Compliance & annual pack:** applicability review with CA/advocate, evidence workflow, statutory registers, audit query/rectification workflow and annual report assembly.
+- **Phase 6 — Production hardening:** persistent hosting, off-site encrypted backups, restore drills, monitoring, security review, data migration and user acceptance testing.
+
+## Important production boundary
+
+A static demo is a visual sample only: forms do not persist. A free hosting tier may sleep, have ephemeral storage or impose resource limits. Do not store actual member, bank, identity or financial records on a public sample deployment. Before production, verify persistent storage, HTTPS, access controls, backup/restore, notifications, privacy and applicable Maharashtra co-operative housing society requirements with the society's CA and advocate. This software does not certify legal or statutory compliance.
