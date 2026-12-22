@@ -667,6 +667,9 @@ function requestsPage(r) {
        LEFT JOIN users a ON a.id = q.assignee_user_id
        LEFT JOIN flats f ON f.id = q.flat_id
       ORDER BY CASE q.status WHEN 'OPEN' THEN 0 ELSE 1 END, q.id DESC LIMIT 200`);
+  const today = istDate();
+  const ageDays = (q) => Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${q.created_at.slice(0, 10)}T00:00:00Z`)) / 86400000));
+  const agedOpen = rows.filter((q) => q.status === 'OPEN' && ageDays(q) >= 7).length;
   const canAssign = can(r.user, 'maintenance.manage');
   const officers = canAssign ? many(r.c.db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name COLLATE NOCASE") : [];
   const labels = { CORRECTION: 'Profile correction', MAINTENANCE: 'Maintenance complaint', GRIEVANCE: 'Grievance', ERASURE: 'Data erasure' };
@@ -679,11 +682,13 @@ function requestsPage(r) {
         ${card('Open requests', String(rows.filter((q) => q.status === 'OPEN').length), 'Needs office attention', rows.some((q) => q.status === 'OPEN') ? 'warn' : 'good')}
         ${card('Closed requests', String(rows.filter((q) => q.status === 'DONE').length), 'Marked complete')}
         ${card('Total received', String(rows.length), 'Latest 200 requests')}
+        ${card('Open 7+ days', String(agedOpen), 'Ageing indicator, not an invented SLA', agedOpen ? 'warn' : 'good')}
       </section>
       ${table(
-        [{ label: 'Received' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Action' }],
+        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Action' }],
         rows.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
+          q.status === 'OPEN' && ageDays(q) >= 14 ? badge(`${ageDays(q)} days open`, 'bad') : q.status === 'OPEN' && ageDays(q) >= 7 ? badge(`${ageDays(q)} days open`, 'warn') : `${ageDays(q)} days`,
           q.wing ? `${q.wing}-${q.number} · ${q.member_name ?? 'Member'}` : (q.member_name ?? 'Member'),
           labels[q.kind] ?? q.kind,
           q.body,

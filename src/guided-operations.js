@@ -30,7 +30,7 @@ function dailyBriefPage(r) {
   // request register has no officer-assignment field, so open requests must be
   // surfaced as needing triage rather than appearing falsely assigned.
   const requests = many(db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Needs triage') AS owner,
-      q.assignee_user_id, NULL AS due_on, q.status, CASE WHEN q.assignee_user_id IS NOT NULL THEN 1 ELSE 0 END AS has_owner, NULL AS priority, 'Member request' AS kind
+      q.assignee_user_id, NULL AS due_on, q.status, q.created_at, CASE WHEN q.assignee_user_id IS NOT NULL THEN 1 ELSE 0 END AS has_owner, NULL AS priority, 'Member request' AS kind
     FROM member_requests q LEFT JOIN users u ON u.id = q.assignee_user_id
     WHERE q.status = 'OPEN'`);
   const compliance = many(db, `SELECT id, title, 'Compliance owner' AS owner,
@@ -48,12 +48,13 @@ function dailyBriefPage(r) {
 
   const all = [...actions, ...jobs, ...requests, ...compliance, ...obligations, ...renewals].map((item) => ({
     ...item,
+    ageDays: item.created_at ? Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${item.created_at.slice(0, 10)}T00:00:00Z`)) / 86400000)) : null,
     overdue: Boolean(item.due_on && item.due_on < today),
     dueSoon: Boolean(item.due_on && item.due_on >= today && item.due_on <= weekEnd),
     unassigned: item.has_owner === 0,
     href: ({ 'Work order': '/admin/work-orders', 'Committee action': '/admin/actions', 'Member request': '/admin/requests', Compliance: '/admin/compliance', 'Contract obligation': '/admin/contracts', 'Contract renewal': '/admin/contracts' })[item.kind] ?? '/admin/today',
   })).sort((a, b) => {
-    const rank = (x) => x.overdue ? 0 : x.priority === 'URGENT' ? 1 : x.priority === 'HIGH' ? 2 : x.unassigned ? 3 : x.dueSoon ? 4 : 5;
+    const rank = (x) => x.overdue ? 0 : x.priority === 'URGENT' ? 1 : x.priority === 'HIGH' ? 2 : x.unassigned ? 3 : x.ageDays >= 7 ? 4 : x.dueSoon ? 5 : 6;
     return rank(a) - rank(b) || (a.due_on || '9999').localeCompare(b.due_on || '9999');
   });
 
@@ -72,8 +73,8 @@ function dailyBriefPage(r) {
     html`<a href="${x.href}">${x.title}</a>`,
     x.kind,
     x.owner,
-    x.due_on ? fmtDate(x.due_on) : 'Date not set',
-    x.overdue ? badge('Overdue', 'bad') : x.priority === 'URGENT' ? badge('Urgent', 'bad') : x.priority === 'HIGH' ? badge('High priority', 'warn') : x.unassigned ? badge('Assign owner', 'warn') : x.dueSoon ? badge('Due soon', 'warn') : badge('Open', 'info'),
+    x.kind === 'Member request' ? `Received ${x.ageDays} days ago` : x.due_on ? fmtDate(x.due_on) : 'Date not set',
+    x.overdue ? badge('Overdue', 'bad') : x.priority === 'URGENT' ? badge('Urgent', 'bad') : x.priority === 'HIGH' ? badge('High priority', 'warn') : x.unassigned ? badge('Needs triage', 'warn') : x.kind === 'Member request' && x.ageDays >= 14 ? badge(`Open ${x.ageDays} days`, 'bad') : x.kind === 'Member request' && x.ageDays >= 7 ? badge(`Open ${x.ageDays} days`, 'warn') : x.dueSoon ? badge('Due soon', 'warn') : badge('Open', 'info'),
   ]);
 
   render(r, { title: 'Today · Guided operations', body: html`
@@ -95,11 +96,12 @@ function dailyBriefPage(r) {
       ${card('Overdue', String(overdue.length), 'Past their target date', overdue.length ? 'bad' : 'good')}
       ${card('Need an owner', String(unassigned.length), 'Assignment is missing', unassigned.length ? 'warn' : 'good')}
       ${card('Due in 7 days', String(dueSoon.length), 'Upcoming commitments', dueSoon.length ? 'warn' : 'good')}
+      ${card('Requests 7+ days', String(all.filter((x) => x.kind === 'Member request' && x.ageDays >= 7).length), 'Ageing, not an SLA breach', all.some((x) => x.kind === 'Member request' && x.ageDays >= 7) ? 'warn' : 'good')}
     </section>
 
     <h2 data-en="Start here · Priority queue" data-mr="येथून सुरुवात करा · प्राधान्य यादी">Start here · Priority queue</h2>
     <p class="muted" data-en="Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record." data-mr="प्रथम मुदत संपलेली कामे, त्यानंतर जबाबदार व्यक्ती नसलेली आणि जवळ येणारी कामे दिसतात. नोंद तपासण्यासाठी किंवा बदलण्यासाठी संबंधित नोंदवही उघडा.">Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record.</p>
-    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date' }, { label: 'Next signal' }], focusRows, { empty: 'No open items were found in the connected registers. Check source records and real-world obligations separately.' })}
+    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date / received' }, { label: 'Next signal' }], focusRows, { empty: 'No open items were found in the connected registers. Check source records and real-world obligations separately.' })}
 
     <h2 data-en="A simple 4-step routine" data-mr="सोपे ४ टप्प्यांचे नियोजन">A simple 4-step routine</h2>
     <section class="grid-cards">

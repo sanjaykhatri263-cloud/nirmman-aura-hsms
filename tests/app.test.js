@@ -385,11 +385,13 @@ describe('society app', () => {
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
     assert.equal(request.status, 'OPEN');
+    run(app.c.db, 'UPDATE member_requests SET created_at = ? WHERE id = ?', new Date(Date.now() - 10 * 86400000).toISOString(), request.id);
     const page = await chair.get('/admin/requests');
     assert.equal(page.status, 200);
     assert.match(page.text, /Society service desk/);
     assert.match(page.text, /The carpet area on my flat record looks wrong/);
     assert.match(page.text, /Needs triage/);
+    assert.match(page.text, /Open 7\+ days/);
     const chairId = one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id;
     const memberPage = await member.get('/me/requests');
     const forbidden = await member.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(memberPage.text), assignee_user_id: String(chairId) });
@@ -402,6 +404,9 @@ describe('society app', () => {
     assert.match(personalQueue.text, /The carpet area on my flat record looks wrong/);
     const taskBoard = await chair.get('/admin/tasks');
     assert.match(taskBoard.text, /The carpet area on my flat record looks wrong/);
+    assert.match(taskBoard.text, /Received \d+ days ago/);
+    const dailyBrief = await chair.get('/admin/today');
+    assert.match(dailyBrief.text, /Requests 7\+ days/);
     const closed = await chair.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(page.text) });
     assert.equal(closed.status, 303);
     assert.equal(closed.location, '/admin/requests');
