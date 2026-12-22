@@ -33,9 +33,33 @@
   const root = document.documentElement;
   const themeButton = document.querySelector('[data-theme-toggle]');
   const languageButton = document.querySelector('[data-language-toggle]');
+  const simpleButton = document.querySelector('[data-simple-toggle]');
   const search = document.querySelector('#nav-search');
   const navLinks = [...document.querySelectorAll('.nav a[href]')];
   const savedTheme = (() => { try { return localStorage.getItem('aura-theme'); } catch { return null; } })();
+  const savedNavigation = (() => { try { return localStorage.getItem('aura-navigation-mode'); } catch { return null; } })();
+  let language = 'en';
+  document.body.dataset.simpleMode = savedNavigation === 'all' ? 'false' : 'true';
+  const paintSimpleMode = () => {
+    if (!simpleButton) return;
+    const simple = document.body.dataset.simpleMode === 'true';
+    const suffix = language === 'mr' ? 'Mr' : 'En';
+    simpleButton.textContent = simple ? simpleButton.dataset['simple' + suffix] : simpleButton.dataset['expanded' + suffix];
+    simpleButton.setAttribute('aria-pressed', String(simple));
+    simpleButton.setAttribute('aria-label', simple
+      ? (language === 'mr' ? 'सर्व साधने दाखवा' : 'Show all navigation tools')
+      : (language === 'mr' ? 'सुलभ नेव्हिगेशन दाखवा' : 'Show simple navigation'));
+  };
+  if (simpleButton) {
+    paintSimpleMode();
+    simpleButton.addEventListener('click', () => {
+      const enabled = document.body.dataset.simpleMode !== 'true';
+      document.body.dataset.simpleMode = enabled ? 'true' : 'false';
+      try { localStorage.setItem('aura-navigation-mode', enabled ? 'simple' : 'all'); } catch {}
+      paintSimpleMode();
+    });
+  }
+
   if (savedTheme === 'light' || savedTheme === 'dark') root.dataset.theme = savedTheme;
   if (themeButton) {
     const paint = () => { themeButton.textContent = root.dataset.theme === 'light' ? '☾ Dark' : '☼ Light'; };
@@ -47,17 +71,18 @@
     });
   }
   const translations = [...document.querySelectorAll('[data-en][data-mr]')];
-  let language = 'en';
   if (languageButton) languageButton.addEventListener('click', () => {
     language = language === 'en' ? 'mr' : 'en';
     root.lang = language === 'mr' ? 'mr' : 'en';
     for (const node of translations) node.textContent = node.dataset[language];
     languageButton.textContent = language === 'en' ? 'मराठी' : 'English';
+    paintSimpleMode();
     if (search) search.placeholder = language === 'en' ? 'Find a page… (press /)' : 'पृष्ठ शोधा… ( / दाबा )';
   });
   if (search) {
     search.addEventListener('input', () => {
       const q = search.value.trim().toLocaleLowerCase();
+      document.body.dataset.searching = q ? 'true' : 'false';
       for (const link of navLinks) link.hidden = !!q && !link.textContent.toLocaleLowerCase().includes(q);
     });
     search.addEventListener('keydown', (event) => {
