@@ -308,6 +308,58 @@ describe('society app', () => {
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
   });
 
+  test('the committee manages vendors, building assets and repair work orders end to end', async () => {
+    const vendorsPage = await chair.get('/admin/vendors');
+    assert.equal(vendorsPage.status, 200);
+    const vendorSave = await chair.post('/admin/vendors', {
+      _csrf: csrfOf(vendorsPage.text), name: 'Sample Lift Services', category: 'Lift AMC',
+      contact_person: 'Service Desk', phone: '9000000099', email: 'lift@example.invalid', notes: 'Demo vendor record',
+    });
+    assert.equal(vendorSave.status, 303);
+    const vendor = one(app.c.db, 'SELECT id FROM vendors WHERE name = ?', 'Sample Lift Services');
+    assert.ok(vendor);
+
+    const assetsPage = await chair.get('/admin/assets');
+    assert.equal(assetsPage.status, 200);
+    const assetSave = await chair.post('/admin/assets', {
+      _csrf: csrfOf(assetsPage.text), name: 'A Wing Lift 1', category: 'Lift', location: 'A Wing',
+      installed_on: '2020-01-15', warranty_until: '2027-01-15', service_interval_months: '3',
+      next_service_on: '2026-12-31', vendor_id: String(vendor.id), notes: 'Demo asset',
+    });
+    assert.equal(assetSave.status, 303);
+    const asset = one(app.c.db, 'SELECT id, vendor_id FROM assets WHERE name = ?', 'A Wing Lift 1');
+    assert.equal(asset.vendor_id, vendor.id);
+
+    const jobsPage = await chair.get('/admin/work-orders');
+    assert.equal(jobsPage.status, 200);
+    const jobSave = await chair.post('/admin/work-orders', {
+      _csrf: csrfOf(jobsPage.text), title: 'Inspect lift vibration',
+      description: 'Check unusual vibration during travel in A Wing.',
+      asset_id: String(asset.id), vendor_id: String(vendor.id), priority: 'HIGH',
+      due_on: '2026-12-29', estimated_cost: '4500',
+    });
+    assert.equal(jobSave.status, 303);
+    const job = one(app.c.db, 'SELECT id, status, estimated_cost_paise FROM work_orders WHERE title = ?', 'Inspect lift vibration');
+    assert.equal(job.status, 'OPEN');
+    assert.equal(job.estimated_cost_paise, 450000);
+
+    const refreshed = await chair.get('/admin/work-orders');
+    const started = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(refreshed.text), status: 'IN_PROGRESS' });
+    assert.equal(started.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'IN_PROGRESS');
+    const inProgress = await chair.get('/admin/work-orders');
+    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(inProgress.text), status: 'COMPLETED' });
+    assert.equal(completed.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'COMPLETED');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_STATUS_CHANGED' AND entity_id = ?", String(job.id)));
+  });
+
+  test('members cannot access committee vendor and maintenance registers', async () => {
+    assert.equal((await member.get('/admin/vendors')).status, 403);
+    assert.equal((await member.get('/admin/assets')).status, 403);
+    assert.equal((await member.get('/admin/work-orders')).status, 403);
+  });
+
   test('a form posted from another website is refused', async () => {
     const res = await anon.post('/login', { identifier: 'chair@example.invalid' }, { headers: { origin: 'https://evil.example' } });
     assert.equal(res.status, 403);
@@ -453,6 +505,7 @@ describe('society app', () => {
     const pages = [
       '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
       '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
+      '/admin/vendors', '/admin/assets', '/admin/work-orders',
       '/admin/exports', '/admin/backup', '/admin/audit',
     ];
     for (const path of pages) {
