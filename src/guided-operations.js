@@ -73,7 +73,7 @@ function dailyBriefPage(r) {
     html`<a href="${x.href}">${x.title}</a>`,
     x.kind,
     x.owner,
-    x.due_on ? fmtDate(x.due_on) : 'Date not set',
+    x.kind === 'Member request' ? `Received ${x.ageDays} days ago` : x.due_on ? fmtDate(x.due_on) : 'Date not set',
     x.overdue ? badge('Overdue', 'bad') : x.priority === 'URGENT' ? badge('Urgent', 'bad') : x.priority === 'HIGH' ? badge('High priority', 'warn') : x.unassigned ? badge('Needs triage', 'warn') : x.kind === 'Member request' && x.ageDays >= 14 ? badge(`Open ${x.ageDays} days`, 'bad') : x.kind === 'Member request' && x.ageDays >= 7 ? badge(`Open ${x.ageDays} days`, 'warn') : x.dueSoon ? badge('Due soon', 'warn') : badge('Open', 'info'),
   ]);
 
@@ -101,7 +101,7 @@ function dailyBriefPage(r) {
 
     <h2 data-en="Start here · Priority queue" data-mr="येथून सुरुवात करा · प्राधान्य यादी">Start here · Priority queue</h2>
     <p class="muted" data-en="Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record." data-mr="प्रथम मुदत संपलेली कामे, त्यानंतर जबाबदार व्यक्ती नसलेली आणि जवळ येणारी कामे दिसतात. नोंद तपासण्यासाठी किंवा बदलण्यासाठी संबंधित नोंदवही उघडा.">Overdue work appears first, followed by unassigned and upcoming work. Open a register to review or update the record.</p>
-    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date' }, { label: 'Next signal' }], focusRows, { empty: 'No open items were found in the connected registers. Check source records and real-world obligations separately.' })}
+    ${table([{ label: 'Work item' }, { label: 'Type' }, { label: 'Responsible person / vendor' }, { label: 'Target date / received' }, { label: 'Next signal' }], focusRows, { empty: 'No open items were found in the connected registers. Check source records and real-world obligations separately.' })}
 
     <h2 data-en="A simple 4-step routine" data-mr="सोपे ४ टप्प्यांचे नियोजन">A simple 4-step routine</h2>
     <section class="grid-cards">
