@@ -1549,6 +1549,35 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('asset cost intelligence separates approved vouchers, service-event cost and stock quantities', async () => {
+    const now = new Date().toISOString();
+    const chairId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const assetId = run(app.c.db, "INSERT INTO assets (name,category,next_service_on,created_at,updated_at) VALUES (?,?,?,?,?)",
+      'Intelligence Test Lift', 'Lift', '2026-12-01', now, now).lastId;
+    const workId = run(app.c.db, "INSERT INTO work_orders (asset_id,title,description,priority,status,opened_on,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+      assetId, 'Repeat lift door repair', 'Test linked asset work order', 'HIGH', 'OPEN', '2026-12-10', chairId, now, now).lastId;
+    const voucherId = run(app.c.db, "INSERT INTO vouchers (voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,invoice_no,paid_on,mode,expense_category,status,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      'VCH-ASSET-INT-01', 'Lift Test Vendor', 'OTHER', 2500000, 0, 2500000, 'Lift repair invoice', 'INV-ASSET-01', '2026-12-12', 'BANK', 'REPAIRS', 'APPROVED', chairId, now).lastId;
+    run(app.c.db, "INSERT INTO voucher_work_order_links (voucher_id,work_order_id,linked_by,created_at) VALUES (?,?,?,?)", voucherId, workId, chairId, now);
+    for (const [day,kind] of [['2026-12-11','Breakdown repair'],['2026-12-18','Breakdown repair']]) {
+      run(app.c.db, "INSERT INTO asset_service_events (asset_id,work_order_id,service_on,service_type,cost_paise,downtime_hours,evidence_reference,recorded_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        assetId, workId, day, kind, 1000000, 2.5, 'DOC-ASSET-INT-'+day, chairId, now);
+    }
+    const itemId = run(app.c.db, "INSERT INTO inventory_items (item_code,name,category,unit,minimum_stock_milli,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+      'INT-TEST-BELT', 'Lift drive belt', 'Lift', 'pcs', 1, chairId, now, now).lastId;
+    run(app.c.db, "INSERT INTO inventory_movements (item_id,movement_type,quantity_delta_milli,movement_reference,evidence_reference,work_order_id,note,recorded_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+      itemId, 'ISSUE', -1500, 'INT-ISSUE-01', 'DOC-INT-ISSUE-01', workId, 'Issued to test lift repair', chairId, now);
+    const page = await chair.get('/admin/asset-intelligence');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Asset cost &amp; reliability intelligence|Asset cost & reliability intelligence/);
+    assert.match(page.text, /Intelligence Test Lift/);
+    assert.match(page.text, /Repeat breakdown/);
+    assert.match(page.text, /25,000/);
+    assert.match(page.text, /20,000/);
+    assert.match(page.text, /1\.5 units/);
+    assert.equal((await member.get('/admin/asset-intelligence')).status, 403);
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
