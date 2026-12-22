@@ -560,6 +560,14 @@ describe('society app', () => {
     assert.equal(saved.status, 303);
     assert.equal(one(app.c.db, 'SELECT budget_paise FROM expense_budgets WHERE financial_year = ? AND category = ?', fy, 'WATER').budget_paise, 12000000);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'EXPENSE_BUDGET_UPDATED'"));
+    const custom = await chair.post('/admin/finance/budget', {
+      _csrf: csrfOf(page.text), financial_year: fy, category: '', new_category: 'Fire safety inspection',
+      budget: '25000', note: 'Committee approved',
+    });
+    assert.equal(custom.status, 303);
+    assert.equal(one(app.c.db, "SELECT label FROM expense_categories WHERE code = 'FIRE_SAFETY_INSPECTION'").label, 'Fire safety inspection');
+    assert.equal(one(app.c.db, 'SELECT budget_paise FROM expense_budgets WHERE financial_year = ? AND category = ?', fy, 'FIRE_SAFETY_INSPECTION').budget_paise, 2500000);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'EXPENSE_CATEGORY_CREATED' AND entity_id = 'FIRE_SAFETY_INSPECTION'"));
     assert.equal((await member.get('/admin/finance')).status, 403);
   });
 
