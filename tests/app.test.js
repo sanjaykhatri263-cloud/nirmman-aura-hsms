@@ -651,10 +651,10 @@ describe('society app', () => {
     const upload = new FormData();
     upload.append('_csrf', csrfOf(page.text));
     upload.append('csv', new Blob([
-      'name,category,contact_person,phone,email,notes\\r\\n' +
-      'Demo Import Vendor,Electrical,Test Contact,9000000002,test@example.invalid,Imported row\\r\\n' +
-      'Demo Import Vendor,Electrical,,,,Duplicate in same file\\r\\n' +
-      'Demo Plumbing,Plumbing,,,,Second vendor\\r\\n',
+      'name,category,contact_person,phone,email,notes\r\n' +
+      'Demo Import Vendor,Electrical,Test Contact,9000000002,test@example.invalid,Imported row\r\n' +
+      'Demo Import Vendor,Electrical,,,,Duplicate in same file\r\n' +
+      'Demo Plumbing,Plumbing,,,,Second vendor\r\n',
     ], { type: 'text/csv' }), 'vendors.csv');
     const result = await chair.upload('/admin/data-import/vendors', upload);
     assert.equal(result.status, 303);
@@ -669,7 +669,7 @@ describe('society app', () => {
   test('monthly MIS export is available to authorised committee users', async () => {
     const res = await chair.get('/admin/exports/monthly_mis');
     assert.equal(res.status, 200);
-    assert.match(res.headers.get('content-type'), /text\\/csv/);
+    assert.match(res.headers.get('content-type'), /text\/csv/);
     assert.match(res.raw.toString('utf8'), /Bills raised/);
   });
 
