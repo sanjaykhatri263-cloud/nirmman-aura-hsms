@@ -31,6 +31,7 @@ const ADMIN_NAV = [
   ['/admin/exports', 'Exports & MIS', 'अहवाल व MIS', 'export.view'],
   ['/admin/data-import', 'Data import', 'डेटा अपलोड', 'maintenance.manage'],
   ['/admin/backup', 'Backup', 'बॅकअप', 'backup.run'],
+  ['/admin/assurance', 'Audit assurance', 'ऑडिट निरीक्षणे', 'audit.view'],
   ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
 ];
 export function homeFor(user) { return user && user.role !== 'MEMBER' ? '/admin' : '/me'; }

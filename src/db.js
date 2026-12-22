@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -346,6 +346,31 @@ CREATE TABLE IF NOT EXISTS committee_actions (
   completed_on TEXT
 );
 CREATE INDEX IF NOT EXISTS committee_actions_status_due_idx ON committee_actions (status, due_on);
+
+CREATE TABLE IF NOT EXISTS audit_observations (
+  id INTEGER PRIMARY KEY,
+  reference_no TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  finding TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL')),
+  area TEXT NOT NULL,
+  source_reference TEXT,
+  owner_user_id INTEGER REFERENCES users(id),
+  due_on TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','MANAGEMENT_RESPONSE','REMEDIATION','CLOSED','REJECTED')),
+  management_response TEXT,
+  corrective_action TEXT,
+  evidence_reference TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  responded_by INTEGER REFERENCES users(id),
+  responded_at TEXT,
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  closure_note TEXT
+);
+CREATE INDEX IF NOT EXISTS audit_observations_status_due_idx ON audit_observations (status, due_on);
+CREATE INDEX IF NOT EXISTS audit_observations_owner_idx ON audit_observations (owner_user_id, status);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,

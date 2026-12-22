@@ -819,6 +819,23 @@ const EXPORTS = {
         v.description,
       ]),
   },
+  audit_observations: {
+    label: 'Audit observations and remediation register',
+    headers: ['Reference', 'Title', 'Severity', 'Area', 'Finding', 'Source reference', 'Owner', 'Due date', 'Status', 'Management response', 'Corrective action', 'Evidence reference', 'Raised by', 'Raised on', 'Verified by', 'Verified on', 'Closure note'],
+    rows: (db) => many(db, `
+      SELECT o.*, creator.name AS creator_name, owner.name AS owner_name, verifier.name AS verifier_name
+        FROM audit_observations o
+        JOIN users creator ON creator.id = o.created_by
+        LEFT JOIN users owner ON owner.id = o.owner_user_id
+        LEFT JOIN users verifier ON verifier.id = o.verified_by
+       ORDER BY o.id
+    `).map((o) => [
+      o.reference_no, o.title, o.severity, o.area, o.finding, o.source_reference ?? '',
+      o.owner_name ?? '', o.due_on ?? '', o.status, o.management_response ?? '',
+      o.corrective_action ?? '', o.evidence_reference ?? '', o.creator_name, o.created_at,
+      o.verifier_name ?? '', o.verified_at ?? '', o.closure_note ?? '',
+    ]),
+  },
   monthly_mis: {
     label: 'Monthly MIS · bills, receipts and vendor spend',
     headers: ['Month', 'Bills raised (Rs)', 'Cleared receipts (Rs)', 'Vendor vouchers (Rs)', 'Bills raised (count)', 'Receipts (count)', 'Vouchers (count)'],
