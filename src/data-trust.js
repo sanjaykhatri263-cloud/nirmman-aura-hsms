@@ -167,6 +167,22 @@ export function dataTrustFindings(db, today) {
     ownershipMissingEvidence.map(x => x.wing+'-'+x.number+' · '+x.owner_name+' · record '+x.id).join('; '),
     '/admin/ownership', ownershipMissingEvidence.length);
 
+  // Coverage is about records captured in this system, not a conclusion about legal title.
+  const flatsWithoutOwnership = many(db, `
+    SELECT f.id,f.wing,f.number,f.occupancy
+      FROM flats f
+     WHERE f.active=1 AND NOT EXISTS (
+       SELECT 1 FROM flat_ownership o
+        WHERE o.flat_id=f.id AND o.effective_from<=?
+          AND (o.effective_to IS NULL OR o.effective_to>=?)
+     )
+     ORDER BY f.wing,f.number LIMIT 200
+  `, today, today);
+  if (flatsWithoutOwnership.length) add('INFO','OWNERSHIP_NOT_CAPTURED',
+    'Current ownership information is not captured for these active flats',
+    flatsWithoutOwnership.map(x => x.wing+'-'+x.number+' ('+x.occupancy+')').join('; '),
+    '/admin/ownership', flatsWithoutOwnership.length);
+
   const rank = { HIGH: 0, REVIEW: 1, INFO: 2 };
   findings.sort((a,b) => rank[a.severity]-rank[b.severity] || a.title.localeCompare(b.title));
   return findings;
@@ -182,6 +198,8 @@ function dataTrustPage(r) {
     members:one(db,"SELECT COUNT(*) n FROM users WHERE active=1 AND role='MEMBER'").n,
     bills:one(db,"SELECT COUNT(*) n FROM bills WHERE status!='VOID'").n,
     receipts:one(db,'SELECT COUNT(*) n FROM payments').n,
+    ownershipCovered:one(db,`SELECT COUNT(DISTINCT f.id) n FROM flats f JOIN flat_ownership o ON o.flat_id=f.id
+      WHERE f.active=1 AND o.effective_from<=? AND (o.effective_to IS NULL OR o.effective_to>=?)`,today,today).n,
   };
   const high=findings.filter(x=>x.severity==='HIGH').reduce((s,x)=>s+x.count,0);
   const review=findings.filter(x=>x.severity==='REVIEW').reduce((s,x)=>s+x.count,0);
@@ -202,6 +220,7 @@ function dataTrustPage(r) {
       ${card('Active member logins',String(counts.members),'Linked people')}
       ${card('Bills reviewed',String(counts.bills),'Non-void bills')}
       ${card('Receipts reviewed',String(counts.receipts),'All recorded receipts')}
+      ${card('Flats with ownership records',String(counts.ownershipCovered),'Current records captured · not title verification')}
       ${card('Action required',String(high),'High-risk integrity checks',high?'bad':'good')}
       ${card('Review signals',String(review),'Needs human verification',review?'warn':'good')}
     </section>
@@ -213,7 +232,7 @@ function dataTrustPage(r) {
     <h2>Exceptions and next actions</h2>
     ${table([{label:'Priority'},{label:'What needs attention'},{label:'Next step'}],rows,{empty:'No exceptions were found by the current checks. This is not a certification that all source records are complete.'})}
     <h2>Coverage</h2>
-    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Current ownership share totals and unverified/rejected ownership evidence are now included; missing ownership entries, opening balances and source-document completeness remain separate review tasks.</p>
+    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Current ownership share totals, overlapping periods, missing evidence references and flats without a current ownership record are included. A missing record means only that information is not captured in this system; it is not a title defect. Opening balances and broader source-document completeness remain separate review tasks.</p>
     <p><a href="/admin/flats">Flats</a> · <a href="/admin/users">Members</a> · <a href="/admin/billing">Bills</a> · <a href="/admin/payments">Receipts</a> · <a href="/admin/bank-reconciliation">Bank reconciliation</a></p>
   `});
 }
