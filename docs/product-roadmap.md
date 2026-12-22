@@ -64,6 +64,13 @@ This is not implemented across all dropdowns yet. Do not bypass current server-s
 A static demo is a visual sample only: forms do not persist. A free hosting tier may sleep, have ephemeral storage or impose resource limits. Do not store actual member, bank, identity or financial records on a public sample deployment. Before production, verify persistent storage, HTTPS, access controls, backup/restore, notifications, privacy and applicable Maharashtra co-operative housing society requirements with the society's CA and advocate. This software does not certify legal or statutory compliance.
 
 
+## Delivered task accountability experience
+
+- Added a task command centre that combines open committee actions and work orders, highlighting overdue items, work due in seven days and tasks without target dates.
+- Added evidence-first closure: committee actions and work orders cannot be marked complete without a short outcome / service-report note. Closure notes are retained on the record and included in the audit event metadata.
+- The command centre is read-only navigation and does not grant new permissions. Existing maintenance-management checks still govern task updates.
+- Staff-account assignment, automatic escalation notifications and reminder delivery remain future work; the dashboard states this boundary clearly.
+
 ## Delivered workspace experience
 
 - The office overview now opens with a role-specific launchpad for Chairman, Secretary, Treasurer and Auditor.

@@ -147,12 +147,12 @@ function workOrdersPage(r) {
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
     ${table([{ label: 'Issue / job' }, { label: 'Asset' }, { label: 'Vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Action' }],
-      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>`, w.asset_name || 'General', w.vendor_name || 'Unassigned',
+      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.asset_name || 'General', w.vendor_name || 'Unassigned',
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
         badge(label(w.status), toneFor(w.status)),
         editable && ['OPEN', 'IN_PROGRESS'].includes(w.status)
-          ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) }) })
+          ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' })}` })
           : '—']),
       { empty: 'No work orders yet. Record the first repair or maintenance task below.' })}
     ${editable ? html`<h2>Log a repair / work order</h2>${form({ action: '/admin/work-orders', csrf: r.csrf, submit: 'Create work order', body: html`
@@ -193,13 +193,15 @@ function updateWorkOrderStatus(r) {
   requireUser(r, 'maintenance.manage');
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
   const work = one(r.c.db, 'SELECT id, status FROM work_orders WHERE id = ?', id);
+  const closureNote = text(r.fields.closure_note, 1500);
+  if (next === 'COMPLETED' && !closureNote) throw new UserError('Add a short service report or completion evidence before closing this work order.');
   if (!work) throw new HttpError(404, 'Work order not found.');
   const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, updated_at = ? WHERE id = ?', next, next === 'COMPLETED' ? istDate() : null, now, id);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next } });
+    run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
 }
@@ -266,10 +268,10 @@ function actionsPage(r) {
       ${card('Completed', String(rows.filter((a) => a.status === 'DONE').length), 'In this register')}
     </section>
     ${table([{ label: 'Action / task' }, { label: 'Assigned to' }, { label: 'Meeting / source' }, { label: 'Due date' }, { label: 'Status' }, { label: 'Update' }],
-      rows.map((a) => [html`<strong>${a.title}</strong><br><small>${a.details}</small>`, a.assigned_to, a.meeting_title || 'General committee task',
+      rows.map((a) => [html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion note: ${a.closure_note}</small>` : ''}`, a.assigned_to, a.meeting_title || 'General committee task',
         a.due_on ? fmtDate(a.due_on) : '—', badge(label(a.status), toneFor(a.status)),
         editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
-          ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update', body: field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) }) })
+          ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}${field({ label: 'Completion evidence / outcome (required to mark done)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'Record the result, date or document reference.' })}` })
           : '—']),
       { empty: 'No committee actions recorded yet.' })}
     ${editable ? html`<h2>Add an action</h2>${form({ action: '/admin/actions', csrf: r.csrf, submit: 'Add action', body: html`
@@ -303,20 +305,53 @@ function updateCommitteeAction(r) {
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
   if (!ACTION_STATUSES.includes(next)) throw new UserError('Choose a valid action status.');
   const action = one(r.c.db, 'SELECT id, status FROM committee_actions WHERE id = ?', id);
+  const closureNote = text(r.fields.closure_note, 1500);
+  if (next === 'DONE' && !closureNote) throw new UserError('Add a completion outcome or evidence note before marking this action done.');
   if (!action) throw new HttpError(404, 'Committee action not found.');
   const allowed = action.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : action.status === 'IN_PROGRESS' ? ['DONE', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh and choose the next available step.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE committee_actions SET status = ?, completed_on = ?, updated_at = ? WHERE id = ?',
-      next, next === 'DONE' ? istDate() : null, now, id);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_STATUS_CHANGED', entity: 'committee_actions', entityId: id, payload: { from: action.status, to: next } });
+    run(r.c.db, 'UPDATE committee_actions SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'DONE\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?',
+      next, next === 'DONE' ? istDate() : null, next, closureNote || null, now, id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_STATUS_CHANGED', entity: 'committee_actions', entityId: id, payload: { from: action.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
   });
   flashRedirect(r, '/admin/actions', 'ok', `Action moved to ${label(next)}.`);
 }
 
+
+function tasksCommandPage(r) {
+  requireUser(r, 'admin.view');
+  const today = istDate();
+  const soon = new Date(`${today}T00:00:00Z`);
+  soon.setUTCDate(soon.getUTCDate() + 7);
+  const soonOn = soon.toISOString().slice(0, 10);
+  const actions = many(r.c.db, `SELECT id, title, assigned_to AS owner, due_on, status, 'Committee action' AS kind
+    FROM committee_actions WHERE status IN ('OPEN','IN_PROGRESS') ORDER BY due_on IS NULL, due_on LIMIT 300`);
+  const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(v.name, 'Vendor / internal team') AS owner, w.due_on, w.status, 'Work order' AS kind
+    FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id WHERE w.status IN ('OPEN','IN_PROGRESS') ORDER BY w.due_on IS NULL, w.due_on LIMIT 300`);
+  const all = [...actions, ...jobs].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const overdue = all.filter((x) => x.due_on && x.due_on < today);
+  const dueSoon = all.filter((x) => x.due_on && x.due_on >= today && x.due_on <= soonOn);
+  render(r, { title: 'Task command centre', body: html`
+    <h1>Task command centre</h1>
+    <p class="muted">One view of committee commitments and building maintenance. Overdue work is surfaced first; every closure should leave a useful evidence note.</p>
+    <section class="grid-cards task-kpis" aria-label="Task health">
+      ${card('Open tasks', String(all.length), 'Committee actions + work orders')}
+      ${card('Overdue', String(overdue.length), 'Past the target date', overdue.length ? 'bad' : 'good')}
+      ${card('Due in 7 days', String(dueSoon.length), 'Needs near-term attention', dueSoon.length ? 'warn' : 'good')}
+      ${card('Unscheduled', String(all.filter((x) => !x.due_on).length), 'Set a target date')}
+    </section>
+    <h2>Priority follow-up queue</h2>
+    ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.due_on ? fmtDate(x.due_on) : 'No date', x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
+    <p><a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
+    <p class="muted">This queue is a live view of existing registers. It does not assign staff accounts or send automatic reminders yet.</p>
+  `});
+}
+
 export function adminOperationsRoutes(router) {
   router
+    .get('/admin/tasks', tasksCommandPage)
     .get('/admin/vendors', vendorsPage)
     .post('/admin/vendors', createVendor, { back: '/admin/vendors' })
     .get('/admin/assets', assetsPage)

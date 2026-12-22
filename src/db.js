@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -380,6 +380,10 @@ export function migrate(db) {
   if (!voucherColumns.includes('expense_category')) {
     db.exec("ALTER TABLE vouchers ADD COLUMN expense_category TEXT NOT NULL DEFAULT 'OTHER'");
   }
+  const workOrderColumns = db.prepare('PRAGMA table_info(work_orders)').all().map((column) => column.name);
+  if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
+  const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
+  if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
   const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
