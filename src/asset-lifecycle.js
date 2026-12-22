@@ -2,17 +2,8 @@ import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { addDays, istDate } from './dates.js';
 import { many, one, run, transaction } from './db.js';
-import { badge, card, field, fmtDate, form, html, inr, table, toneFor } from './html.js';
-import { HttpError } from './http.js';
+import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
 import { flashRedirect, idParam, optionalDate, render, requireUser, text, UserError } from './pages/common.js';
-
-function monthsBetween(from, to) {
-  if (!from) return null;
-  const a = new Date(`${from}T00:00:00Z`);
-  const b = new Date(`${to}T00:00:00Z`);
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
-  return Math.max(0, (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth());
-}
 
 /**
  * Evidence-led asset lifecycle view. Costs are historical recorded service events only;
