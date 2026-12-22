@@ -971,6 +971,14 @@ describe('society app', () => {
     assert.equal(updated.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM contract_obligations WHERE id=?', obligation.id).status, 'FULFILLED');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='CONTRACT_OBLIGATION_UPDATED' AND entity_id=?", String(obligation.id)));
+    const statusPage = await chair.get('/admin/contracts');
+    const statusChanged = await chair.post('/admin/contracts/' + contract.id + '/status', {
+      _csrf: csrfOf(statusPage.text), status: 'TERMINATED', decision_reference: 'MINUTES-DEMO-2026-12',
+      reason: 'Demo contract close-out after service review.',
+    });
+    assert.equal(statusChanged.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM service_contracts WHERE id=?', contract.id).status, 'TERMINATED');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='SERVICE_CONTRACT_STATUS_CHANGED' AND entity_id=?", String(contract.id)));
     assert.equal((await member.get('/admin/contracts')).status, 403);
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
