@@ -248,6 +248,23 @@ async function addSampleActivity(app, base) {
     kind: 'CORRECTION',
     body: 'The carpet area on my flat record looks wrong.',
   });
+  const resolvedSampleRequest = one(db, "SELECT id FROM member_requests WHERE body = 'The carpet area on my flat record looks wrong.'").id;
+  const resolutionDesk = await chair.get('/admin/requests');
+  const resolution = await chair.post(`/admin/requests/${resolvedSampleRequest}/done`, { _csrf: csrfOf(resolutionDesk.text) });
+  must(resolution.status === 303, 'The sample member request was not resolved');
+  const memberRequestsPage = await member.get('/me/requests');
+  const feedback = await member.post(`/me/requests/${resolvedSampleRequest}/feedback`, {
+    _csrf: csrfOf(memberRequestsPage.text),
+    rating: '2',
+    comment: 'Sample feedback: please explain the next step more clearly.',
+  });
+  must(feedback.status === 303, 'The sample member feedback was not recorded');
+
+  await submit(member, '/me/requests', '/me/requests', {
+    kind: 'MAINTENANCE',
+    body: 'The A Wing water pump is making an unusual noise.',
+  });
+  const maintenanceRequestId = one(db, "SELECT id FROM member_requests WHERE body = 'The A Wing water pump is making an unusual noise.'").id;
 
   await submit(chair, '/admin/backup', '/admin/backup/run', {});
   const backups = readdirSync(app.c.config.backupDir).filter((name) => name.endsWith('.hsmsbak'));
@@ -283,9 +300,17 @@ async function addSampleActivity(app, base) {
     notes: 'Sample asset; service date is generated relative to demo build date.',
   });
   const assetId = one(db, "SELECT id FROM assets WHERE name = 'Passenger Lift – A Wing'").id;
-  await submit(chair, '/admin/work-orders', '/admin/work-orders', {
-    title: 'A Wing lift door sensor inspection',
-    description: 'Sample follow-up job. Inspect the door sensor and record the service report.',
+  const chairId = one(db, "SELECT id FROM users WHERE email = ?", CHAIRMAN.contact).id;
+  await submit(chair, '/admin/requests', `/admin/requests/${maintenanceRequestId}/assign`, {
+    assignee_user_id: String(chairId),
+  });
+  await submit(chair, '/admin/requests', `/admin/requests/${maintenanceRequestId}/update`, {
+    progress_note: 'Technician visit is scheduled; the inspection job is linked below.',
+  });
+  await submit(chair, `/admin/work-orders?request_id=${maintenanceRequestId}`, '/admin/work-orders', {
+    member_request_id: String(maintenanceRequestId),
+    title: 'A Wing water pump inspection',
+    description: 'Sample follow-up job. Inspect the water pump and record the service report.',
     asset_id: String(assetId),
     vendor_id: String(vendorId),
     priority: 'HIGH',
