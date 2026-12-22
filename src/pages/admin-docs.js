@@ -316,6 +316,21 @@ function compliancePage(r) {
       ${canUpdate
         ? form({ action: '/admin/compliance/sync', csrf: r.csrf, submit: 'Refresh the calendar from the rules', className: 'inline', body: '' })
         : ''}
+      ${canUpdate
+        ? html`<h2>Add a society-specific obligation</h2>
+          <p class="muted">Add recurring or one-off tasks such as fire equipment checks, lift AMC renewals, audit follow-ups or AGM actions. This is a tracking register, not legal advice; verify the requirement and deadline before relying on it.</p>
+          ${form({
+            action: '/admin/compliance/custom',
+            csrf: r.csrf,
+            submit: 'Add to calendar',
+            body: html`
+              ${field({ label: 'Obligation / task', name: 'title', required: true, autocomplete: 'off', help: 'Use a clear action, not just a broad topic.' })}
+              ${field({ label: 'Category', name: 'category', required: true, autocomplete: 'off', placeholder: 'e.g. Fire safety, Accounts, Governance' })}
+              ${field({ label: 'Financial year (YYYY-YY)', name: 'fy', required: true, value: fy, help: 'Example: 2026-27.' })}
+              ${field({ label: 'Due date', name: 'due_on', type: 'date', required: true })}
+              ${field({ label: 'Source / reference (optional)', name: 'source', autocomplete: 'off', help: 'Circular, AGM resolution, vendor contract or CA/advocate confirmation.' })}`,
+          })}`
+        : ''}
       ${table(
         [{ label: 'Due' }, { label: 'Item' }, { label: 'Category' }, { label: 'Source' }, { label: 'Status' }, { label: 'Evidence' }, { label: '' }],
         items.map((it) => [
@@ -339,6 +354,27 @@ function syncCalendarRoute(r) {
   flashRedirect(r, '/admin/compliance', 'ok', `Calendar refreshed for ${result.fy}. ${result.inserted} new item(s) added.`);
 }
 
+function createComplianceObligation(r) {
+  requireUser(r, 'compliance.update');
+  const { db } = r.c;
+  const title = text(r.fields.title, 120);
+  const category = text(r.fields.category, 60);
+  const fy = text(r.fields.fy, 7);
+  const dueOn = optionalDate(r.fields.due_on, 'Due date');
+  const source = text(r.fields.source, 180) || 'Committee-created item — verify applicability';
+  if (title.length < 3) throw new UserError('Give this obligation a clear title.');
+  if (category.length < 2) throw new UserError('Enter a category, such as Fire safety, Accounts or Governance.');
+  if (!/^\\d{4}-\\d{2}$/.test(fy) || Number(fy.slice(5)) !== (Number(fy.slice(0, 4)) + 1) % 100) {
+    throw new UserError('Enter a financial year in YYYY-YY format, for example 2026-27.');
+  }
+  if (!dueOn) throw new UserError('Choose a due date.');
+  const code = `CUSTOM-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  transaction(db, () => {
+    const { lastId } = run(db, "INSERT INTO compliance_items (code, fy, title, category, due_on, status, source) VALUES (?, ?, ?, ?, ?, 'OPEN', ?)", code, fy, title, category, dueOn, source);
+    appendAudit(db, { actorId: r.user.id, action: 'COMPLIANCE_OBLIGATION_CREATED', entity: 'compliance_items', entityId: lastId, payload: { code, fy, title, category, dueOn, source } });
+  });
+  flashRedirect(r, '/admin/compliance', 'ok', 'Obligation added to the compliance calendar. Confirm applicability and the due date with your CA or advocate.');
+}
 function markCompliance(r) {
   requireUser(r, 'compliance.update');
   const { db } = r.c;
@@ -535,6 +571,7 @@ export function adminDocsRoutes(router) {
     .get('/admin/documents/:id/file/:version', downloadDocument)
     .get('/admin/compliance', compliancePage)
     .post('/admin/compliance/sync', syncCalendarRoute, { back: '/admin/compliance' })
+    .post('/admin/compliance/custom', createComplianceObligation, { back: '/admin/compliance' })
     .post('/admin/compliance/:id/done', markCompliance, { back: '/admin/compliance' })
     .get('/admin/notices', noticesPage)
     .post('/admin/notices', publishNotice, { back: '/admin/notices' })
