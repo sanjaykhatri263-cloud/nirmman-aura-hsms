@@ -936,6 +936,50 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/procurement')).status, 403);
   });
 
+  test('purchase order delivery, independent inspection and invoice verification are linked', async () => {
+    const po = one(app.c.db, 'SELECT * FROM purchase_orders ORDER BY id DESC LIMIT 1');
+    assert.ok(po);
+    const page = await chair.get('/admin/po-fulfilment');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Delivery, Quality & Invoice Assurance/);
+    const received = await chair.post('/admin/po-fulfilment/deliveries', {
+      _csrf: csrfOf(page.text), purchase_order_id: String(po.id), delivered_on: '2026-12-22',
+      received: '30000', delivery_note: 'Demo lift maintenance milestone', evidence_reference: 'DOC-DEMO-DELIVERY-01',
+    });
+    assert.equal(received.status, 303);
+    const delivery = one(app.c.db, 'SELECT * FROM purchase_order_deliveries WHERE purchase_order_id=?', po.id);
+    assert.ok(delivery);
+    assert.equal(delivery.status, 'RECEIVED');
+    const checkerPage = await treasurer.get('/admin/po-fulfilment');
+    const inspected = await treasurer.post('/admin/po-fulfilment/deliveries/' + delivery.id + '/inspect', {
+      _csrf: csrfOf(checkerPage.text), decision: 'ACCEPTED', accepted: '30000', rejected: '0',
+      inspection_note: 'Demo inspection passed against scope.', inspection_evidence: 'DOC-DEMO-INSPECTION-01',
+    });
+    assert.equal(inspected.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM purchase_order_deliveries WHERE id=?', delivery.id).status, 'ACCEPTED');
+    assert.equal(one(app.c.db, 'SELECT status FROM purchase_orders WHERE id=?', po.id).status, 'COMPLETED');
+
+    const invoicePage = await chair.get('/admin/po-fulfilment');
+    const captured = await chair.post('/admin/po-fulfilment/invoices', {
+      _csrf: csrfOf(invoicePage.text), purchase_order_id: String(po.id), invoice_ref: 'DEMO-INV-PO-001',
+      invoice_date: '2026-12-22', base: '25000', tax: '5000', evidence_reference: 'DOC-DEMO-INVOICE-01',
+    });
+    assert.equal(captured.status, 303);
+    const invoice = one(app.c.db, 'SELECT * FROM vendor_invoices WHERE invoice_ref=?', 'DEMO-INV-PO-001');
+    assert.ok(invoice);
+    assert.equal(invoice.total_paise, 3000000);
+    const reviewPage = await treasurer.get('/admin/po-fulfilment');
+    const reviewed = await treasurer.post('/admin/po-fulfilment/invoices/' + invoice.id + '/review', {
+      _csrf: csrfOf(reviewPage.text), decision: 'VERIFIED', review_note: 'Invoice matched the accepted delivery and supporting document.',
+    });
+    assert.equal(reviewed.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM vendor_invoices WHERE id=?', invoice.id).status, 'VERIFIED');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='PO_DELIVERY_INSPECTED' AND entity_id=?", String(delivery.id)));
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='VENDOR_INVOICE_REVIEWED' AND entity_id=?", String(invoice.id)));
+    assert.equal((await member.get('/admin/po-fulfilment')).status, 403);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('contract lifecycle connects vendor, asset, obligations and evidence controls', async () => {
     const page = await chair.get('/admin/contracts');
     assert.equal(page.status, 200);
