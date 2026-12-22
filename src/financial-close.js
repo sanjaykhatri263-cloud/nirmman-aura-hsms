@@ -3,7 +3,7 @@ import { appendAudit, verifyAuditChain } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
-import { flashRedirect, idParam, parseCount, render, requireUser, text, UserError } from './pages/common.js';
+import { flashRedirect, idParam, optionalDate, parseCount, render, requireUser, text, UserError } from './pages/common.js';
 
 const TASKS=[
   ['BANK_STATEMENTS','Collect bank statements','All operating, deposit and reserve accounts; retain source references.'],
@@ -151,7 +151,7 @@ function updateTask(r){
   requireUser(r,'financial.close.manage');
   const db=r.c.db,id=idParam(r.params.id),task=one(db,'SELECT t.*,p.status period_status FROM financial_close_tasks t JOIN financial_close_periods p ON p.id=t.period_id WHERE t.id=?',id);
   if(!task||!['IN_PROGRESS','REOPENED'].includes(task.period_status))throw new UserError('This close task is not editable in the current period status.');
-  const ownerId=r.fields.owner_user_id?idParam(r.fields.owner_user_id):null,due=text(r.fields.due_on,10),status=text(r.fields.status,20),evidence=text(r.fields.evidence_reference,240),note=text(r.fields.completion_note,1200);
+  const ownerId=r.fields.owner_user_id?idParam(r.fields.owner_user_id):null,due=optionalDate(r.fields.due_on,'Task due date'),status=text(r.fields.status,20),evidence=text(r.fields.evidence_reference,240),note=text(r.fields.completion_note,1200);
   if(!['OPEN','IN_PROGRESS','COMPLETED','NOT_APPLICABLE'].includes(status))throw new UserError('Choose a valid task status.');
   if(due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))throw new UserError('Enter a valid due date.');
   if(ownerId&&!one(db,"SELECT id FROM users WHERE id=? AND active=1 AND role!='MEMBER'",ownerId))throw new UserError('Choose an active committee officer.');
@@ -186,6 +186,8 @@ function reviewSnapshot(r){
   const period=one(db,'SELECT * FROM financial_close_periods WHERE id=?',id);
   if(!period||period.status!=='READY_FOR_REVIEW'||!period.snapshot_hash)throw new UserError('This period is not awaiting review.');
   if(period.created_by===r.user.id)throw new UserError('The period maker cannot review their own close snapshot.');
+  const actualHash=createHash('sha256').update(period.snapshot_json||'').digest('hex');
+  if(actualHash!==period.snapshot_hash)throw new UserError('Snapshot integrity check failed. Do not approve; reopen the record for technical investigation.');
   if(!['REVIEWED','RETURNED'].includes(decision)||!note)throw new UserError('Choose a review decision and enter the review note.');
   transaction(db,()=>{
     const now=new Date().toISOString();
