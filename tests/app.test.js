@@ -360,6 +360,42 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/work-orders')).status, 403);
   });
 
+  test('committee meeting minutes create accountable actions with deadlines', async () => {
+    const meetings = await chair.get('/admin/meetings');
+    assert.equal(meetings.status, 200);
+    const savedMeeting = await chair.post('/admin/meetings', {
+      _csrf: csrfOf(meetings.text), title: 'December committee meeting',
+      meeting_type: 'COMMITTEE', meeting_on: '2026-12-20',
+      minutes: 'Discussed lift AMC renewal and water tanker monitoring.',
+    });
+    assert.equal(savedMeeting.status, 303);
+    const meeting = one(app.c.db, 'SELECT id FROM committee_meetings WHERE title = ?', 'December committee meeting');
+    assert.ok(meeting);
+
+    const actions = await chair.get('/admin/actions');
+    assert.equal(actions.status, 200);
+    const savedAction = await chair.post('/admin/actions', {
+      _csrf: csrfOf(actions.text), title: 'Collect lift AMC quotations',
+      details: 'Obtain at least three comparable quotations and present them to the committee.',
+      assigned_to: 'Secretary', due_on: '2026-12-30', meeting_id: String(meeting.id),
+    });
+    assert.equal(savedAction.status, 303);
+    const action = one(app.c.db, 'SELECT id, meeting_id, status FROM committee_actions WHERE title = ?', 'Collect lift AMC quotations');
+    assert.equal(action.meeting_id, meeting.id);
+    assert.equal(action.status, 'OPEN');
+
+    const actionPage = await chair.get('/admin/actions');
+    const completed = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
+    assert.equal(completed.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM committee_actions WHERE id = ?', action.id).status, 'DONE');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_STATUS_CHANGED' AND entity_id = ?", String(action.id)));
+  });
+
+  test('members cannot access committee meeting minutes or action tracking', async () => {
+    assert.equal((await member.get('/admin/meetings')).status, 403);
+    assert.equal((await member.get('/admin/actions')).status, 403);
+  });
+
   test('a form posted from another website is refused', async () => {
     const res = await anon.post('/login', { identifier: 'chair@example.invalid' }, { headers: { origin: 'https://evil.example' } });
     assert.equal(res.status, 403);
@@ -505,7 +541,7 @@ describe('society app', () => {
     const pages = [
       '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
       '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
-      '/admin/vendors', '/admin/assets', '/admin/work-orders',
+      '/admin/vendors', '/admin/assets', '/admin/work-orders', '/admin/meetings', '/admin/actions',
       '/admin/exports', '/admin/backup', '/admin/audit',
     ];
     for (const path of pages) {
