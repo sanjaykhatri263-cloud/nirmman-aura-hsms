@@ -322,7 +322,12 @@ export function adminOperationsRoutes(router) {
     .get('/admin/assets', assetsPage)
     .post('/admin/assets', createAsset, { back: '/admin/assets' })
     .post('/admin/assets/:id/status', updateAssetStatus, { back: '/admin/assets' })
-    .get('/admin/meetings', meetingsPage)\n    .post('/admin/meetings', createMeeting, { back: '/admin/meetings' })\n    .get('/admin/actions', actionsPage)\n    .post('/admin/actions', createCommitteeAction, { back: '/admin/actions' })\n    .post('/admin/actions/:id/status', updateCommitteeAction, { back: '/admin/actions' })\n    .get('/admin/work-orders', workOrdersPage)
+    .get('/admin/meetings', meetingsPage)
+    .post('/admin/meetings', createMeeting, { back: '/admin/meetings' })
+    .get('/admin/actions', actionsPage)
+    .post('/admin/actions', createCommitteeAction, { back: '/admin/actions' })
+    .post('/admin/actions/:id/status', updateCommitteeAction, { back: '/admin/actions' })
+    .get('/admin/work-orders', workOrdersPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
     .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' });
 }
