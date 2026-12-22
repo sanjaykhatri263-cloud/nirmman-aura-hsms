@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -164,6 +164,25 @@ CREATE TABLE IF NOT EXISTS deposits (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS opening_balance_records (
+  id INTEGER PRIMARY KEY,
+  flat_id INTEGER NOT NULL REFERENCES flats(id),
+  balance_type TEXT NOT NULL CHECK (balance_type IN ('RECEIVABLE','ADVANCE','DEPOSIT_LIABILITY','CREDIT')),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  as_of_date TEXT NOT NULL,
+  evidence_reference TEXT NOT NULL CHECK (length(trim(evidence_reference)) >= 5),
+  note TEXT NOT NULL CHECK (length(trim(note)) >= 10),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  review_note TEXT,
+  CHECK ((status = 'PENDING' AND reviewed_by IS NULL AND reviewed_at IS NULL) OR
+         (status IN ('APPROVED','REJECTED') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS opening_balance_flat_idx ON opening_balance_records(flat_id,as_of_date);
+CREATE INDEX IF NOT EXISTS opening_balance_review_idx ON opening_balance_records(status,as_of_date);
 CREATE TABLE IF NOT EXISTS approvals (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('INTEREST_WAIVER','DEPOSIT_REFUND','BILL_VOID','PAYMENT_REVERSAL','VOUCHER_PAYMENT')),
