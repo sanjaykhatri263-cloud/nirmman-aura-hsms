@@ -21,7 +21,7 @@ function governancePage(r){
   const agendas=many(db,'SELECT * FROM meeting_agenda_items ORDER BY meeting_id,item_no');
   const attendance=many(db,`SELECT a.*,u.name,u.role FROM meeting_attendance a JOIN users u ON u.id=a.user_id ORDER BY a.meeting_id,u.name`);
   const resolutions=many(db,`SELECT x.*,m.title meeting_title,p.name proposer,s.name seconder FROM meeting_resolutions x
-    JOIN committee_meetings m ON m.id=x.meeting_id JOIN users p ON p.id=x.proposer_user_id JOIN users s ON s.id=x.seconder_user_id
+    JOIN committee_meetings m ON m.id=x.meeting_id LEFT JOIN users p ON p.id=x.proposer_user_id LEFT JOIN users s ON s.id=x.seconder_user_id
     ORDER BY x.created_at DESC LIMIT 200`);
   const today=new Date().toISOString().slice(0,10);
   render(r,{title:'AGM & governance engine',body:html`
@@ -81,15 +81,16 @@ function governancePage(r){
     <section class="panel">
       <h2>Resolution book & voting record</h2>
       ${table([{label:'Resolution'},{label:'Meeting / agenda'},{label:'Motion'},{label:'Proposed / seconded'},{label:'Votes for / against / abstain'},{label:'Outcome'},{label:'Evidence'}],
-        resolutions.map(x=>[html`<strong>${x.resolution_no}</strong><br>${x.title}`,x.meeting_title+(x.agenda_item_id?' · Agenda #'+(agendas.find(g=>g.id===x.agenda_item_id)?.item_no||'') : ''),x.motion_text,x.proposer+' / '+x.seconder,`${x.votes_for} / ${x.votes_against} / ${x.abstentions}`,badge(x.outcome,x.outcome==='PASSED'?'good':x.outcome==='REJECTED'?'bad':'warn'),x.evidence_reference]),
+        resolutions.map(x=>[html`<strong>${x.resolution_no}</strong><br>${x.title}`,x.meeting_title+(x.agenda_item_id?' · Agenda #'+(agendas.find(g=>g.id===x.agenda_item_id)?.item_no||'') : ''),x.motion_text,(x.proposer||'—')+' / '+(x.seconder||'—'),`${x.votes_for} / ${x.votes_against} / ${x.abstentions}`,badge(x.outcome,x.outcome==='PASSED'?'good':x.outcome==='REJECTED'?'bad':'warn'),x.evidence_reference]),
         {empty:'No resolutions recorded yet.'})}
       ${editable?form({action:'/admin/governance/resolutions',csrf:r.csrf,submit:'Record motion & voting result',body:html`
         ${field({label:'Meeting',name:'meeting_id',type:'select',required:true,options:[{value:'',label:'Choose meeting'},...meetings.map(m=>({value:m.id,label:fmtDate(m.meeting_on)+' · '+m.title}))]})}
         ${field({label:'Agenda item (optional)',name:'agenda_item_id',type:'select',options:[{value:'',label:'Not linked'},...agendas.map(g=>({value:g.id,label:g.item_no+'. '+g.title}))]})}
         ${field({label:'Resolution title',name:'title',required:true})}
         ${field({label:'Exact motion / resolution wording',name:'motion_text',type:'textarea',required:true})}
-        ${field({label:'Proposer',name:'proposer_user_id',type:'select',required:true,options:[{value:'',label:'Choose registered attendee'},...users.map(u=>({value:u.id,label:u.name}))]})}
-        ${field({label:'Seconder',name:'seconder_user_id',type:'select',required:true,options:[{value:'',label:'Choose registered attendee'},...users.map(u=>({value:u.id,label:u.name}))]})}
+        ${field({label:'Record type',name:'decision_type',type:'select',options:[{value:'VOTE',label:'Formal vote (quorum required)'},{value:'DEFERRED',label:'Deferred / no vote recorded'}]})}
+        ${field({label:'Proposer (required for formal vote)',name:'proposer_user_id',type:'select',options:[{value:'',label:'Not recorded'},...users.map(u=>({value:u.id,label:u.name}))]})}
+        ${field({label:'Seconder (required for formal vote)',name:'seconder_user_id',type:'select',options:[{value:'',label:'Not recorded'},...users.map(u=>({value:u.id,label:u.name}))]})}
         ${field({label:'Votes in favour',name:'votes_for',type:'number',min:'0',value:'0'})}
         ${field({label:'Votes against',name:'votes_against',type:'number',min:'0',value:'0'})}
         ${field({label:'Abstentions',name:'abstentions',type:'number',min:'0',value:'0'})}
@@ -131,6 +132,20 @@ function addAgendaItem(r){
   flashRedirect(r,'/admin/governance','ok','Agenda item added.');
 }
 
+function updateAgendaItem(r){
+  requireUser(r,'governance.manage');
+  const db=r.c.db,id=idParam(r.params.id),status=text(r.fields.status,20),note=text(r.fields.discussion_note,2000);
+  if(!['OPEN','COMPLETED','DEFERRED'].includes(status)||!note)throw new UserError('Choose an agenda status and record a discussion note.');
+  const item=one(db,'SELECT * FROM meeting_agenda_items WHERE id=?',id);
+  if(!item)throw new UserError('Agenda item not found.');
+  if(item.status!=='OPEN')throw new UserError('Closed agenda items cannot be edited.');
+  transaction(db,()=>{
+    run(db,'UPDATE meeting_agenda_items SET status=?,discussion_note=? WHERE id=?',status,note,id);
+    appendAudit(db,{actorId:r.user.id,action:'MEETING_AGENDA_ITEM_UPDATED',entity:'meeting_agenda_items',entityId:id,payload:{meeting_id:item.meeting_id,status}});
+  });
+  flashRedirect(r,'/admin/governance','ok','Agenda item outcome recorded.');
+}
+
 function saveAttendance(r){
   requireUser(r,'governance.manage');
   const db=r.c.db,meetingId=idParam(r.params.id??r.fields.meeting_id),userId=idParam(r.fields.user_id),status=text(r.fields.attendance_status,20);
@@ -147,23 +162,29 @@ function saveAttendance(r){
 function createResolution(r){
   requireUser(r,'governance.manage');
   const db=r.c.db,meetingId=idParam(r.fields.meeting_id),agendaId=r.fields.agenda_item_id?idParam(r.fields.agenda_item_id):null;
-  const title=text(r.fields.title,240),motion=text(r.fields.motion_text,4000),proposer=idParam(r.fields.proposer_user_id),seconder=idParam(r.fields.seconder_user_id),evidence=text(r.fields.evidence_reference,240);
+  const title=text(r.fields.title,240),motion=text(r.fields.motion_text,4000),decisionType=text(r.fields.decision_type,20)||'VOTE';
+  const proposer=r.fields.proposer_user_id?idParam(r.fields.proposer_user_id):null,seconder=r.fields.seconder_user_id?idParam(r.fields.seconder_user_id):null,evidence=text(r.fields.evidence_reference,240);
   const votesFor=parseCount(r.fields.votes_for||'0'),votesAgainst=parseCount(r.fields.votes_against||'0'),abstentions=parseCount(r.fields.abstentions||'0');
   const actionTitle=text(r.fields.action_title,240),actionDetails=text(r.fields.action_details,2000),ownerId=r.fields.action_owner_id?idParam(r.fields.action_owner_id):null,due=optionalDate(r.fields.action_due_on,'Action due date');
   if(!title||!motion||!evidence||votesFor===null||votesAgainst===null||abstentions===null||[votesFor,votesAgainst,abstentions].some(x=>x>10000))throw new UserError('Complete the resolution, evidence reference and valid vote counts.');
   if(!one(db,'SELECT id FROM committee_meetings WHERE id=?',meetingId))throw new UserError('Choose a meeting.');
   if(agendaId&&!one(db,'SELECT id FROM meeting_agenda_items WHERE id=? AND meeting_id=?',agendaId,meetingId))throw new UserError('Agenda item must belong to the selected meeting.');
-  if(proposer===seconder)throw new UserError('Proposer and seconder must be different attendees.');
   const attendees=many(db,"SELECT user_id FROM meeting_attendance WHERE meeting_id=? AND attendance_status IN ('PRESENT','ONLINE')",meetingId);
   const attendeeIds=new Set(attendees.map(x=>x.user_id));
-  if(!attendeeIds.has(proposer)||!attendeeIds.has(seconder))throw new UserError('The proposer and seconder must both be recorded as present or online.');
   const meeting=one(db,'SELECT quorum_required FROM committee_meetings WHERE id=?',meetingId);
-  if(!meeting.quorum_required)throw new UserError('Set the quorum threshold and source reference before recording a vote.');
-  if(attendees.length<meeting.quorum_required)throw new UserError('Quorum is not reached. Record this item as deferred in the meeting minutes; do not enter a vote.');
-  if(votesFor+votesAgainst+abstentions>attendees.length||votesFor+votesAgainst+abstentions===0)throw new UserError('Vote counts must be non-zero and cannot exceed recorded attendees.');
+  if(!['VOTE','DEFERRED'].includes(decisionType))throw new UserError('Choose a valid decision type.');
+  if(decisionType==='VOTE'){
+    if(!proposer||!seconder||proposer===seconder)throw new UserError('Formal voting requires different proposer and seconder.');
+    if(!attendeeIds.has(proposer)||!attendeeIds.has(seconder))throw new UserError('The proposer and seconder must both be recorded as present or online.');
+    if(!meeting.quorum_required)throw new UserError('Set the quorum threshold and source reference before recording a vote.');
+    if(attendees.length<meeting.quorum_required)throw new UserError('Quorum is not reached. Record a deferred disposition instead of a vote.');
+    if(votesFor+votesAgainst+abstentions>attendees.length||votesFor+votesAgainst+abstentions===0)throw new UserError('Vote counts must be non-zero and cannot exceed recorded attendees.');
+  }else if(votesFor!==0||votesAgainst!==0||abstentions!==0){
+    throw new UserError('A deferred disposition must not contain vote counts.');
+  }
   if(actionTitle&&(!actionDetails||!ownerId||!due))throw new UserError('A follow-up action needs details, an accountable officer and a due date.');
   if(ownerId&&!one(db,"SELECT id,name FROM users WHERE id=? AND active=1 AND role!='MEMBER'",ownerId))throw new UserError('Choose an active committee officer for the follow-up action.');
-  const outcome=votesFor>votesAgainst?'PASSED':'REJECTED';
+  const outcome=decisionType==='DEFERRED'?'DEFERRED':votesFor>votesAgainst?'PASSED':'REJECTED';
   transaction(db,()=>{
     const n=nextCounter(db,'meeting_resolution'),ref=resolutionRef(n),now=new Date().toISOString();
     const saved=run(db,`INSERT INTO meeting_resolutions(resolution_no,meeting_id,agenda_item_id,title,motion_text,proposer_user_id,seconder_user_id,votes_for,votes_against,abstentions,outcome,evidence_reference,recorded_by,created_at)
@@ -182,6 +203,7 @@ export function governanceRoutes(router){
   router.get('/admin/governance',governancePage)
     .post('/admin/governance/meeting-settings',saveMeetingSettings,{back:'/admin/governance'})
     .post('/admin/governance/agenda',addAgendaItem,{back:'/admin/governance'})
+    .post('/admin/governance/agenda/:id',updateAgendaItem,{back:'/admin/governance'})
     .post('/admin/governance/attendance',saveAttendance,{back:'/admin/governance'})
     .post('/admin/governance/attendance/:id',saveAttendance,{back:'/admin/governance'})
     .post('/admin/governance/resolutions',createResolution,{back:'/admin/governance'});
