@@ -209,3 +209,11 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Independent Chairman/Auditor review is required and the period maker cannot review their own snapshot. Review decision and snapshot hash are retained. A Chairman can reopen a reviewed period only with a recorded reason.
 - This is a readiness and evidence-pack workflow, not a ledger lock, accounting close entry, statutory audit, tax return or certification. It does not establish source completeness, opening/closing bank balance reconciliation or tax correctness; professional review remains necessary.
 - Schema version 16 adds close periods, tasks and review history.
+
+
+## Communication accountability
+
+- Published notices support explicit, authenticated member acknowledgements.
+- Office-bearers can review eligible, acknowledged and pending counts.
+- Acknowledgements are idempotent and recorded in the hash-chained audit log.
+- An in-app acknowledgement records a portal action only; it is not proof of legal service, delivery, reading or understanding.
