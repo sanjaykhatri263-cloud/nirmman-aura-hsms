@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -236,9 +236,22 @@ CREATE TABLE IF NOT EXISTS vouchers (
   invoice_no TEXT,
   paid_on TEXT NOT NULL,
   mode TEXT NOT NULL,
+  expense_category TEXT NOT NULL DEFAULT 'OTHER',
   created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS expense_budgets (
+  id INTEGER PRIMARY KEY,
+  financial_year TEXT NOT NULL,
+  category TEXT NOT NULL,
+  budget_paise INTEGER NOT NULL CHECK (budget_paise >= 0),
+  note TEXT NOT NULL DEFAULT '',
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (financial_year, category)
+);
+CREATE INDEX IF NOT EXISTS expense_budgets_fy_idx ON expense_budgets (financial_year, category);
 
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY,
@@ -354,6 +367,11 @@ export function openDatabase(path) {
  */
 export function migrate(db) {
   db.exec(SCHEMA);
+  // Upgrade databases created before expense categorisation was introduced.
+  const voucherColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
+  if (!voucherColumns.includes('expense_category')) {
+    db.exec("ALTER TABLE vouchers ADD COLUMN expense_category TEXT NOT NULL DEFAULT 'OTHER'");
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
 
