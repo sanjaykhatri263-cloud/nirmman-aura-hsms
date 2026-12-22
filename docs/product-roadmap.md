@@ -141,3 +141,14 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Shows current approved voucher value and pending maker-checker count, unallocated cleared receipt value, unmatched statement debits/credits and data coverage context.
 - Every check links back to its authoritative register. Opening the page is read-only and does not alter ledger records.
 - Limitations are explicit: no opening/closing bank balance reconciliation, statutory audit opinion, completeness certification, or automatic financial correction. Exact vendor-name matching is only a review prompt.
+
+## Procurement & contract intelligence — initial workflow
+
+- Added procurement requirement register with reference numbering, scope, budget ceiling and required-by date.
+- Added multi-vendor quote capture with base amount, tax/additional charges, delivery days, validity and evidence reference.
+- Added per-requirement conflict-of-interest declarations for all active non-member officers; award is blocked until each has declared.
+- Added independent Chairman/Treasurer award gate: two distinct vendor quotations minimum, awarding officer must have a no-conflict declaration, selected total must fit the requirement ceiling, and rationale plus committee resolution reference are mandatory.
+- Successful award creates a purchase-order commitment record and audit event. It does not initiate payment or imply delivery.
+- Schema version 11 introduces procurement requests, quotations, declarations and purchase orders with foreign keys, uniqueness constraints and indexes.
+- Permissions separate requirement/quote/declaration management from award authority.
+- Limitations: no payment, contract signing, delivery acceptance, quotation document upload or vendor scorecard yet; retain source quotations and committee minutes in the document vault and record references.
