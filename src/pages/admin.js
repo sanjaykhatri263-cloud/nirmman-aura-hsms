@@ -306,6 +306,17 @@ function flatPage(r) {
   const unverifiedOwners = ownership.filter((x) => !x.effective_to && x.verification_status === 'UNVERIFIED').length;
   const bills = st.bills.slice(0, 24);
   const payments = st.payments.slice(0, 24);
+  const activeMemberCount = members.filter((x) => x.active && x.role === 'MEMBER').length;
+  const currentOwnershipCount = ownership.filter((x) => !x.effective_to).length;
+  const approvedOpeningTypes = new Set(openingBalances.map((x) => x.balance_type));
+  const flatReadiness = [
+    [ 'Ownership information', currentOwnershipCount ? (unverifiedOwners ? 'Review needed' : 'Recorded') : 'Not recorded', currentOwnershipCount ? (unverifiedOwners ? 'Current entries still need source checking.' : 'Current entries have an internal source check.') : 'No current ownership entry is captured for this flat.', '/admin/ownership', currentOwnershipCount && !unverifiedOwners ? 'good' : currentOwnershipCount ? 'warn' : 'muted' ],
+    [ 'Member login', activeMemberCount ? 'Linked' : 'Not linked', activeMemberCount ? activeMemberCount+' active member login(s) are linked.' : 'No active MEMBER login is linked to this flat.', '/admin/users', activeMemberCount ? 'good' : 'warn' ],
+    [ 'Opening balance', openingBalances.length ? 'Approved records' : 'Not recorded', openingBalances.length ? 'Approved historical entries: '+[...approvedOpeningTypes].join(', ')+'.' : 'No approved historical opening balance is recorded; this does not mean the balance is zero.', '/admin/member-ledger', openingBalances.length ? 'good' : 'muted' ],
+    [ 'Required documents', docs.percent+'% verified', docs.missing.length ? docs.missing.length+' required document type(s) still need attention.' : 'All configured required document types are verified.', '/admin/documents', docs.percent === 100 ? 'good' : 'warn' ],
+    [ 'Maintenance dues', st.totals.overduePaise > 0 ? 'Overdue' : 'No recorded overdue amount', st.totals.overduePaise > 0 ? 'Recorded overdue bills total '+inr(st.totals.overduePaise)+'.' : 'No overdue amount appears in the current bill records.', '/admin/member-ledger/flat/'+flat.id, st.totals.overduePaise > 0 ? 'warn' : 'good' ],
+    [ 'Recent service requests', openRequests ? 'Open in recent history' : 'No open recent requests', openRequests ? openRequests+' open request(s) appear in the latest 20 flat-linked records.' : 'No open request appears in the latest 20 flat-linked records.', '/admin/requests', openRequests ? 'warn' : 'good' ],
+  ];
 
   render(r, {
     title: `Flat ${flat.wing}-${flat.number}`,
@@ -334,6 +345,22 @@ function flatPage(r) {
           ${card('Required documents', `${docs.percent}% verified`, docs.missing.length ? `${docs.missing.length} required type(s) not yet verified` : 'Required document types verified', docs.percent === 100 ? 'good' : 'warn')}
         </div>
         <p><a href="/admin/member-ledger/flat/${flat.id}">Member Financial Statement ↗</a> · <a href="/admin/ownership">Ownership register ↗</a> · <a href="/admin/requests">Society service desk ↗</a> · <a href="/admin/documents">Document vault ↗</a></p>
+      </section>
+
+      <section class="panel" aria-label="Flat record readiness">
+        <div class="panel-heading"><div><p class="eyebrow">FLAT 360° · NEXT BEST ACTIONS</p><h2>Record completeness & next steps</h2></div><span class="badge tone-muted">Evidence-led · advisory</span></div>
+        <p class="muted">A simple operational checklist built from records currently entered in this system. “Not recorded” means information is missing here; it does not mean the real-world record or right does not exist. No automatic correction is made.</p>
+        ${table(
+          [{label:'Area'},{label:'Current status'},{label:'What this means'},{label:'Open register'}],
+          flatReadiness.map(([area,status,detail,href,tone])=>[
+            html`<strong>${area}</strong>`,badge(status,tone),detail,html`<a href="${href}">Review ↗</a>`
+          ]),
+        )}
+        <div class="actions">
+          <a class="button" href="/admin/member-ledger/flat/${flat.id}">Open detailed financial statement</a>
+          <a class="button secondary" href="/admin/ownership">Review ownership evidence</a>
+          <a class="button secondary" href="/admin/requests">Open service desk</a>
+        </div>
       </section>
 
       <h2>Ownership history & evidence</h2>
