@@ -136,7 +136,7 @@ function importVendors(r) {
     seen.add(key); return true;
   });
   const fingerprint = (awaitHash(file.data));
-  let inserted = 0, duplicates = 0;
+  let inserted = 0, duplicates = candidates.length - unique.length;
   transaction(r.c.db, () => {
     for (const v of unique) {
       const exists = many(r.c.db, 'SELECT id FROM vendors WHERE name = ? COLLATE NOCASE LIMIT 1', v.name)[0];
