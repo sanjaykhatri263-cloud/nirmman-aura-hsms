@@ -177,6 +177,8 @@ describe('society app', () => {
     assert.equal(admin.status, 200);
     assert.match(admin.text, /Overview/);
     assert.match(admin.text, /YOUR WORKSPACE/);
+    assert.match(admin.text, /data-simple-toggle/);
+    assert.match(admin.text, /data-nav-tier="advanced"/);
     assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
   });
 
