@@ -137,6 +137,36 @@ export function dataTrustFindings(db, today) {
     ownershipEvidenceReview.map(x => x.wing+'-'+x.number+' · '+x.owner_name+' ('+x.verification_status+')').join('; '),
     '/admin/ownership', ownershipEvidenceReview.length);
 
+  const overlappingOwnership = many(db, `
+    SELECT a.id AS first_id,b.id AS second_id,a.owner_name,f.wing,f.number
+      FROM flat_ownership a
+      JOIN flat_ownership b ON b.flat_id=a.flat_id AND b.id>a.id
+       AND lower(trim(b.owner_name))=lower(trim(a.owner_name))
+       AND b.relation=a.relation
+       AND b.effective_from<=COALESCE(a.effective_to,'9999-12-31')
+       AND a.effective_from<=COALESCE(b.effective_to,'9999-12-31')
+      JOIN flats f ON f.id=a.flat_id
+     WHERE f.active=1
+     ORDER BY f.wing,f.number,a.owner_name LIMIT 100
+  `);
+  if (overlappingOwnership.length) add('REVIEW','OWNERSHIP_PERIOD_OVERLAP',
+    'Same owner and interest have overlapping history periods',
+    overlappingOwnership.map(x => x.wing+'-'+x.number+' · '+x.owner_name+' · records '+x.first_id+'/'+x.second_id).join('; '),
+    '/admin/ownership', overlappingOwnership.length);
+
+  const ownershipMissingEvidence = many(db, `
+    SELECT o.id,o.owner_name,f.wing,f.number
+      FROM flat_ownership o JOIN flats f ON f.id=o.flat_id
+     WHERE f.active=1 AND o.effective_from<=?
+       AND (o.effective_to IS NULL OR o.effective_to>=?)
+       AND (o.evidence_reference IS NULL OR trim(o.evidence_reference)='')
+     ORDER BY f.wing,f.number,o.owner_name LIMIT 200
+  `, today, today);
+  if (ownershipMissingEvidence.length) add('REVIEW','OWNERSHIP_EVIDENCE_REFERENCE_MISSING',
+    'Current ownership entries have no source reference',
+    ownershipMissingEvidence.map(x => x.wing+'-'+x.number+' · '+x.owner_name+' · record '+x.id).join('; '),
+    '/admin/ownership', ownershipMissingEvidence.length);
+
   const rank = { HIGH: 0, REVIEW: 1, INFO: 2 };
   findings.sort((a,b) => rank[a.severity]-rank[b.severity] || a.title.localeCompare(b.title));
   return findings;
