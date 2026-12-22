@@ -13,8 +13,9 @@ function overview(r) {
   requireUser(r, 'admin.view');
   const notices = many(r.c.db, 'SELECT n.*,u.name AS publisher FROM notices n LEFT JOIN users u ON u.id=n.published_by ORDER BY n.id DESC LIMIT 100');
   const rows = notices.map((n) => {
-    const eligible = eligibleRecipients(r.c.db, n.audience).length;
-    const acknowledged = one(r.c.db, 'SELECT COUNT(*) AS n FROM notice_acknowledgements a JOIN users u ON u.id=a.user_id WHERE a.notice_id=? AND u.active=1', n.id).n;
+    const people = eligibleRecipients(r.c.db, n.audience);
+    const eligible = people.length;
+    const acknowledged = people.filter((person) => one(r.c.db, 'SELECT 1 AS yes FROM notice_acknowledgements WHERE notice_id=? AND user_id=?', n.id, person.id)).length;
     return [html`<a href="/admin/notice-accountability/${n.id}">${n.title}</a>`, labelOf(Object.fromEntries(NOTICE_AUDIENCES), n.audience), fmtDateTime(n.published_at), n.publisher || '—', String(eligible), String(acknowledged), String(Math.max(0, eligible-acknowledged)), eligible ? Math.round(acknowledged*100/eligible)+'%' : '—'];
   });
   render(r, { title:'Notice accountability', body:html`
@@ -37,7 +38,7 @@ function detail(r) {
     const flat=person.flat_id?one(r.c.db,'SELECT wing,number FROM flats WHERE id=?',person.flat_id):null;
     return [person.name,flat?flat.wing+'-'+flat.number:person.role,ack?badge('Acknowledged','good'):badge('Pending','warn'),ack?fmtDateTime(ack.acknowledged_at):'—',person.email||person.phone||'No contact on file'];
   });
-  const count=one(r.c.db,'SELECT COUNT(*) AS n FROM notice_acknowledgements a JOIN users u ON u.id=a.user_id WHERE a.notice_id=? AND u.active=1',id).n;
+  const count=recipients.filter((person)=>one(r.c.db,'SELECT 1 AS yes FROM notice_acknowledgements WHERE notice_id=? AND user_id=?',id,person.id)).length;
   render(r,{title:'Notice status',body:html`
     <p><a href="/admin/notice-accountability">← All communications</a></p>
     <h1>${notice.title}</h1><p class="muted">Published ${fmtDateTime(notice.published_at)} by ${notice.publisher||'—'} · ${labelOf(Object.fromEntries(NOTICE_AUDIENCES),notice.audience)}</p>
