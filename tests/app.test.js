@@ -1045,7 +1045,7 @@ describe('society app', () => {
     assert.ok(meeting);
     const chairmanId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
     const treasurerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
-    const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email='secretary@example.invalid'").id;
+    const actionOwnerId = treasurerId;
 
     let page = await chair.get('/admin/governance');
     const configured = await chair.post('/admin/governance/meeting-settings', {
@@ -1081,7 +1081,7 @@ describe('society app', () => {
       decision_type: 'VOTE', proposer_user_id: String(chairmanId), seconder_user_id: String(treasurerId),
       votes_for: '2', votes_against: '0', abstentions: '0', evidence_reference: 'DOC-DEMO-AGM-MINUTES-01',
       action_title: 'Issue signed lift AMC', action_details: 'Complete execution and file the signed copy.',
-      action_owner_id: String(secretaryId), action_due_on: '2027-01-15',
+      action_owner_id: String(actionOwnerId), action_due_on: '2027-01-15',
     });
     assert.equal(resolution.status, 303);
     const record = one(app.c.db, 'SELECT * FROM meeting_resolutions WHERE meeting_id=?', meeting.id);
@@ -1089,7 +1089,7 @@ describe('society app', () => {
     assert.equal(record.outcome, 'PASSED');
     const linkedAction = one(app.c.db, 'SELECT * FROM committee_actions WHERE resolution_id=?', record.id);
     assert.ok(linkedAction);
-    assert.equal(linkedAction.assignee_user_id, secretaryId);
+    assert.equal(linkedAction.assignee_user_id, actionOwnerId);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEETING_RESOLUTION_RECORDED' AND entity_id=?", String(record.id)));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
     assert.equal((await member.get('/admin/governance')).status, 403);
