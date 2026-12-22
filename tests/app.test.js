@@ -1653,6 +1653,7 @@ describe('society app', () => {
     assert.match(page.text, /Inventory below minimum/);
     assert.match(page.text, /Priority action queue/);
     assert.match(page.text, /never silently changes records/);
+    assert.match(page.text, /<small>Brain<\/small>/);
     assert.equal((await member.get('/admin/society-brain')).status, 403);
   });
   test('financial control cockpit connects PO, accepted delivery, invoice, voucher and bank evidence without double counting', async () => {
