@@ -333,7 +333,7 @@ function flatPage(r) {
           ${card('Open service requests', String(openRequests), `${flatRequests.length} recent request(s) shown`, openRequests ? 'warn' : 'good')}
           ${card('Required documents', `${docs.percent}% verified`, docs.missing.length ? `${docs.missing.length} required type(s) not yet verified` : 'Required document types verified', docs.percent === 100 ? 'good' : 'warn')}
         </div>
-        <p><a href="/admin/ownership">Ownership register ↗</a> · <a href="/admin/requests">Society service desk ↗</a> · <a href="/admin/documents">Document vault ↗</a></p>
+        <p><a href="/admin/member-ledger/flat/${flat.id}">Member Financial Statement ↗</a> · <a href="/admin/ownership">Ownership register ↗</a> · <a href="/admin/requests">Society service desk ↗</a> · <a href="/admin/documents">Document vault ↗</a></p>
       </section>
 
       <h2>Ownership history & evidence</h2>
