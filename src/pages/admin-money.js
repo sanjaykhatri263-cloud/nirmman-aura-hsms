@@ -369,6 +369,10 @@ function describeTarget(db, a) {
     const d = one(db, 'SELECT d.kind, f.wing, f.number FROM deposits d JOIN flats f ON f.id = d.flat_id WHERE d.id = ?', a.ref_id);
     return d ? `${depositKindLabel(d.kind)} · ${d.wing}-${d.number}` : `Deposit ${a.ref_id}`;
   }
+  if (a.kind === 'VOUCHER_PAYMENT') {
+    const v = one(db, 'SELECT voucher_no, vendor_name, description FROM vouchers WHERE id = ?', a.ref_id);
+    return v ? `${v.voucher_no} · ${v.vendor_name} · ${v.description}` : `Voucher ${a.ref_id}`;
+  }
   const b = one(db, 'SELECT bill_no FROM bills WHERE id = ?', a.ref_id);
   return b ? b.bill_no : `Bill ${a.ref_id}`;
 }
@@ -402,7 +406,7 @@ function approvalsPage(r) {
     title: 'Approvals',
     body: html`
       <h1>Approvals</h1>
-      <p class="muted">A second officer must approve each change to money or to a bill. The person who asked cannot approve their own request. Approval applies the change at once, in the same step.</p>
+      <p class="muted">A second authorised officer must approve each money-control request, including vendor vouchers. The maker cannot approve their own request. Voucher approval changes its control status; it does not initiate a bank transfer or prove that funds were paid.</p>
 
       <h2>Waiting for a decision</h2>
       ${table(
@@ -493,7 +497,7 @@ function vouchersPage(r) {
   const fyFrom = `${startYear}-${pad(m)}-01`;
   const fyTo = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
   const vouchers = many(db, 'SELECT * FROM vouchers WHERE paid_on >= ? AND paid_on <= ? ORDER BY paid_on, id', fyFrom, fyTo);
-  const summary = quarterlySummary(vouchers, fy);
+  const summary = quarterlySummary(vouchers.filter((v) => v.status === 'APPROVED'), fy);
   const sections = Object.keys(rules.tds.sections);
   const expenseCategories = expenseCategoryRows(db);
   const sectionLabel = (s) => (s ? `${s} · ${rules.tds.sections[s]?.label ?? ''}` : 'No TDS');
@@ -511,30 +515,32 @@ function vouchersPage(r) {
       </form>
 
       ${can(r.user, 'voucher.manage')
-        ? html`<h2>Record a payment to a vendor</h2>
+        ? html`<h2>Submit a vendor payment voucher</h2>
+          <p class="muted">Every new voucher enters a pending queue. A different authorised officer must approve it before it appears in approved-spend reports. Approval does not send money or replace bank verification.</p>
           ${form({
             action: '/admin/vouchers',
             csrf: r.csrf,
-            submit: 'Save voucher',
+            submit: 'Submit for second-officer approval',
             body: html`
               ${field({ label: 'Vendor name', name: 'vendor_name', required: true, autocomplete: 'off' })}
               ${field({ label: 'Vendor is', name: 'payee_type', type: 'select', required: true, options: [{ value: 'INDIVIDUAL_HUF', label: 'An individual or HUF' }, { value: 'OTHER', label: 'A company, firm or other' }] })}
               ${field({ label: 'TDS section', name: 'tds_section', type: 'select', options: [{ value: '', label: 'No TDS' }, ...sections.map((s) => ({ value: s, label: sectionLabel(s) }))] })}
-              ${field({ label: 'Amount paid in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
+              ${field({ label: 'Gross amount in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
               ${field({ label: 'Expense category', name: 'expense_category', type: 'select', options: expenseCategories.map((x) => ({ value: x.code, label: x.label })) })}
               ${field({ label: 'Or add a new category', name: 'new_expense_category', placeholder: 'e.g. Fire safety inspection', help: 'If filled, this creates a new category and uses it for this voucher.' })}
               ${field({ label: 'What it was for', name: 'description', required: true })}
               ${field({ label: 'Invoice number', name: 'invoice_no', autocomplete: 'off' })}
-              ${field({ label: 'Date paid', name: 'paid_on', type: 'date', required: true, value: today })}
+              ${field({ label: 'Payment date entered in voucher', name: 'paid_on', type: 'date', required: true, value: today })}
               ${field({ label: 'Mode', name: 'mode', type: 'select', required: true, value: 'NEFT', options: PAYMENT_MODES.map((x) => ({ value: x, label: x })) })}`,
           })}`
         : ''}
 
       <h2>Vouchers in ${fy}</h2>
       ${table(
-        [{ label: 'Voucher' }, { label: 'Paid on' }, { label: 'Vendor' }, { label: 'Section' }, { label: 'Amount', align: 'right' }, { label: 'TDS', align: 'right' }, { label: 'Net', align: 'right' }, { label: 'For' }],
+        [{ label: 'Voucher' }, { label: 'Status' }, { label: 'Date' }, { label: 'Vendor' }, { label: 'Section' }, { label: 'Amount', align: 'right' }, { label: 'TDS', align: 'right' }, { label: 'Net', align: 'right' }, { label: 'For' }],
         vouchers.map((v) => [
           v.voucher_no,
+          badge(v.status === 'APPROVED' ? 'Approved' : v.status === 'PENDING_APPROVAL' ? 'Awaiting approval' : 'Rejected', v.status === 'APPROVED' ? 'good' : v.status === 'PENDING_APPROVAL' ? 'warn' : 'muted'),
           fmtDate(v.paid_on),
           v.vendor_name,
           v.tds_section ?? '—',
@@ -573,7 +579,7 @@ function financePage(r) {
   const to = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
   const budgets = many(db, 'SELECT * FROM expense_budgets WHERE financial_year = ?', fy);
   const budgetByCategory = new Map(budgets.map((b) => [b.category, b]));
-  const actuals = many(db, 'SELECT expense_category AS category, COALESCE(SUM(gross_paise),0) AS actual, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category', from, to);
+  const actuals = many(db, "SELECT expense_category AS category, COALESCE(SUM(gross_paise),0) AS actual, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY expense_category", from, to);
   const actualByCategory = new Map(actuals.map((a) => [a.category, a]));
   const categories = expenseCategoryRows(db);
   const categoryRows = categories.map(({ code: key, label }) => {
@@ -584,8 +590,8 @@ function financePage(r) {
   });
   const budgetTotal = budgets.reduce((sum, b) => sum + b.budget_paise, 0);
   const actualTotal = actuals.reduce((sum, a) => sum + a.actual, 0);
-  const monthly = many(db, 'SELECT substr(paid_on,1,7) AS month, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY substr(paid_on,1,7) ORDER BY month', from, to);
-  const vendors = many(db, 'SELECT vendor_name, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY vendor_name COLLATE NOCASE ORDER BY total DESC LIMIT 20', from, to);
+  const monthly = many(db, "SELECT substr(paid_on,1,7) AS month, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY substr(paid_on,1,7) ORDER BY month", from, to);
+  const vendors = many(db, "SELECT vendor_name, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ? GROUP BY vendor_name COLLATE NOCASE ORDER BY total DESC LIMIT 20", from, to);
   render(r, {
     title: 'Financial transparency',
     body: html`
@@ -682,7 +688,7 @@ function saveVoucher(r) {
       // Earlier payments to the same vendor in the same section and year count towards the thresholds.
       const prior = many(
         db,
-        'SELECT gross_paise FROM vouchers WHERE tds_section = ? AND vendor_name = ? COLLATE NOCASE AND paid_on >= ? AND paid_on <= ?',
+        "SELECT gross_paise FROM vouchers WHERE tds_section = ? AND vendor_name = ? COLLATE NOCASE AND paid_on >= ? AND paid_on <= ? AND status IN ('APPROVED','PENDING_APPROVAL')",
         section,
         vendor,
         fyFrom,
@@ -694,8 +700,8 @@ function saveVoucher(r) {
     voucherNo = `VCH/${fy}/${String(seq).padStart(4, '0')}`;
     const { lastId } = run(
       db,
-      `INSERT INTO vouchers (voucher_no, vendor_name, payee_type, tds_section, gross_paise, tds_paise, net_paise, description, invoice_no, paid_on, mode, expense_category, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO vouchers (voucher_no, vendor_name, payee_type, tds_section, gross_paise, tds_paise, net_paise, description, invoice_no, paid_on, mode, expense_category, status, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?)`,
       voucherNo,
       vendor,
       payeeType,
@@ -711,15 +717,16 @@ function saveVoucher(r) {
       r.user.id,
       new Date().toISOString(),
     );
+    requestApproval(db, { kind: 'VOUCHER_PAYMENT', refId: lastId, amountPaise: gross, reason: `Voucher ${voucherNo}: ${description}`, makerId: r.user.id });
     appendAudit(db, {
       actorId: r.user.id,
-      action: 'VOUCHER_RECORDED',
+      action: 'VOUCHER_SUBMITTED_FOR_APPROVAL',
       entity: 'vouchers',
       entityId: lastId,
       payload: { voucherNo, section: section || null, grossPaise: gross, tdsPaise: tds.tdsPaise },
     });
   });
-  flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Recorded ${voucherNo}.`);
+  flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Submitted ${voucherNo} for approval. A different authorised officer must review it.`);
 }
 
 /** CSV exports. Contacts are masked. Amounts are rupees with two decimals for spreadsheets. */
@@ -803,10 +810,11 @@ const EXPORTS = {
   },
   vouchers: {
     label: 'Vouchers and TDS',
-    headers: ['Voucher', 'Paid on', 'Vendor', 'Payee type', 'TDS section', 'Amount (Rs)', 'TDS (Rs)', 'Net (Rs)', 'Mode', 'Invoice', 'For'],
+    headers: ['Voucher', 'Status', 'Date', 'Vendor', 'Payee type', 'TDS section', 'Amount (Rs)', 'TDS (Rs)', 'Net (Rs)', 'Mode', 'Invoice', 'For'],
     rows: (db) =>
       many(db, 'SELECT * FROM vouchers ORDER BY id').map((v) => [
         v.voucher_no,
+        v.status,
         v.paid_on,
         v.vendor_name,
         v.payee_type,

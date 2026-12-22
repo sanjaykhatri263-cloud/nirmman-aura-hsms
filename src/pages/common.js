@@ -218,6 +218,7 @@ export const APPROVAL_LABELS = {
   DEPOSIT_REFUND: 'Refund a deposit',
   BILL_VOID: 'Cancel a bill',
   INTEREST_WAIVER: 'Waive interest',
+  VOUCHER_PAYMENT: 'Vendor payment voucher',
 };
 
 export const purposeLabel = (value) => ({ MAINTENANCE: 'Maintenance', DEPOSIT: 'Deposit', OTHER: 'Other charges' })[value] ?? value;

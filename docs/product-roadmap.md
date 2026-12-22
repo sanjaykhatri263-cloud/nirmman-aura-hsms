@@ -111,3 +111,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Added data-quality warnings for assets without a next-service date and member requests older than seven days.
 - Rules are explicit and deterministic; the page does not make autonomous decisions, label people, or claim that an alert proves wrongdoing or statutory non-compliance.
 - Budget signals use recorded voucher entries only; they are not bank reconciliation. The radar is only as complete as the data entered and must be reviewed by committee members.
+
+
+## Delivered financial voucher maker-checker control
+
+- New vendor vouchers are created as PENDING_APPROVAL and create a linked approval request in the same database transaction.
+- The approval queue identifies the voucher, vendor, description, amount, maker and decision history. The maker cannot approve their own request.
+- A second authorised officer's approval changes the voucher to APPROVED; rejection changes it to REJECTED. Failed decisions leave the approval and voucher unchanged.
+- Approved-spend, budget variance, monthly spend, vendor spend and TDS quarter summaries now exclude pending and rejected vouchers. TDS threshold calculations consider approved and pending vouchers to avoid ignoring already-submitted vendor amounts.
+- Existing historical vouchers migrate as APPROVED so prior records are preserved.
+- Voucher approval is an internal control over the recorded voucher. It does not initiate a bank transfer, confirm a bank debit, or replace bank reconciliation and invoice verification.

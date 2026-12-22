@@ -10,7 +10,7 @@ import { reversePayment } from './payments.js';
  * the request pending and the ledger untouched.
  */
 
-export const APPROVAL_KINDS = ['PAYMENT_REVERSAL', 'DEPOSIT_REFUND', 'BILL_VOID', 'INTEREST_WAIVER'];
+export const APPROVAL_KINDS = ['PAYMENT_REVERSAL', 'DEPOSIT_REFUND', 'BILL_VOID', 'INTEREST_WAIVER', 'VOUCHER_PAYMENT'];
 
 /**
  * @param {import('node:sqlite').DatabaseSync} db
@@ -57,6 +57,7 @@ export function decideApproval(db, { approvalId, checkerId, decision, note = '',
     if (a.maker_id === checkerId) throw new Error('The person who asked for this cannot approve it. Another authorised officer must.');
     if (decision === 'APPROVED') applyApproval(db, a, checkerId, now);
     else if (a.kind === 'DEPOSIT_REFUND') run(db, "UPDATE deposits SET status = 'HELD' WHERE id = ? AND status = 'REFUND_PENDING'", a.ref_id);
+    else if (a.kind === 'VOUCHER_PAYMENT') run(db, "UPDATE vouchers SET status = 'REJECTED' WHERE id = ? AND status = 'PENDING_APPROVAL'", a.ref_id);
     run(db, 'UPDATE approvals SET status = ?, checker_id = ?, decided_at = ? WHERE id = ?', decision, checkerId, now.toISOString(), approvalId);
     appendAudit(db, {
       actorId: checkerId,
@@ -88,6 +89,11 @@ export function assertTarget(db, kind, refId, amountPaise) {
     if (one(db, 'SELECT COUNT(*) AS n FROM interest_postings WHERE source_bill_id = ?', refId).n > 0) {
       throw new Error("This bill's interest has been carried to later bills. Waive that interest first.");
     }
+  } else if (kind === 'VOUCHER_PAYMENT') {
+    const v = one(db, 'SELECT status, gross_paise FROM vouchers WHERE id = ?', refId);
+    if (!v) throw new Error('Voucher not found');
+    if (v.status !== 'PENDING_APPROVAL') throw new Error('This voucher is no longer waiting for approval');
+    if (amountPaise !== v.gross_paise) throw new Error('The approval amount does not match the voucher');
   } else if (kind === 'INTEREST_WAIVER') {
     const b = one(db, 'SELECT * FROM bills WHERE id = ?', refId);
     if (!b || b.status === 'VOID') throw new Error('Bill not found');
@@ -107,6 +113,9 @@ function applyApproval(db, a, checkerId, now) {
   } else if (a.kind === 'BILL_VOID') {
     const result = run(db, "UPDATE bills SET status = 'VOID' WHERE id = ? AND paid_paise = 0 AND status != 'VOID'", a.ref_id);
     if (result.changes !== 1) throw new Error('The bill can no longer be voided');
+  } else if (a.kind === 'VOUCHER_PAYMENT') {
+    const result = run(db, "UPDATE vouchers SET status = 'APPROVED' WHERE id = ? AND status = 'PENDING_APPROVAL'", a.ref_id);
+    if (result.changes !== 1) throw new Error('The voucher is no longer waiting for approval');
   } else if (a.kind === 'INTEREST_WAIVER') {
     waiveInterest(db, a.ref_id, a.amount_paise, a.reason);
   }
