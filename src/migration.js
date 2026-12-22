@@ -154,7 +154,7 @@ function stage(r) {
     if(item.notes!==undefined)item.notes=text(item.notes,1000);
     if(item.location!==undefined)item.location=text(item.location,120);
     if(item.vendor_name!==undefined)item.vendor_name=text(item.vendor_name,120);
-    if(entity!=='FLATS'&&(!item.name||!item.category))errors.push('Row '+(i+1)+': name and category required.');
+    if(!['FLATS','MEMBERS'].includes(entity)&&(!item.name||!item.category))errors.push('Row '+(i+1)+': name and category required.');
     if(entity==='ASSETS'){
       for(const key of ['installed_on','warranty_until']) if(item[key]&&!validDate(item[key]))errors.push('Row '+(i+1)+': '+key+' must be YYYY-MM-DD.');
       if(item.service_interval_months && (!/^\d{1,3}$/.test(item.service_interval_months)||Number(item.service_interval_months)>120))errors.push('Row '+(i+1)+': service interval must be 1–120 months.');
