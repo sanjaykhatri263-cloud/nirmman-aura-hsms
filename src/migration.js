@@ -112,8 +112,9 @@ function stage(r) {
     const item=Object.fromEntries(headers.map((h,j)=>[h,String(rows[i][j]??'').trim()]));
     if(entity==='FLATS'){
       item.wing=text(item.wing,20).toUpperCase(); item.number=text(item.number,20).toUpperCase();
+      item.floor=String(item.floor??'').trim(); item.carpet_sqft=String(item.carpet_sqft??'').trim();
       if(!item.wing||!item.number)errors.push('Row '+(i+1)+': wing and flat number are required.');
-      if(item.floor && !/^-?\d{1,3}$/.test(item.floor))errors.push('Row '+(i+1)+': floor must be a whole number.');
+      if(item.floor && (!/^-?\d{1,3}$/.test(item.floor)||Number(item.floor)<-20||Number(item.floor)>200))errors.push('Row '+(i+1)+': floor must be a whole number between -20 and 200.');
       if(item.carpet_sqft && (!/^\d{1,6}(\.\d{1,2})?$/.test(item.carpet_sqft)||Number(item.carpet_sqft)<=0||Number(item.carpet_sqft)>100000))errors.push('Row '+(i+1)+': carpet area must be greater than 0 and no more than 100000 sq ft.');
       item.occupancy=(item.occupancy||'OWNER_OCCUPIED').toUpperCase();
       if(!['OWNER_OCCUPIED','RENTED','VACANT'].includes(item.occupancy))errors.push('Row '+(i+1)+': occupancy must be OWNER_OCCUPIED, RENTED or VACANT.');
