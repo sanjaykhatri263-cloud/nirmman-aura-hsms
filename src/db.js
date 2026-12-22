@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -293,6 +293,7 @@ CREATE TABLE IF NOT EXISTS member_requests (
   kind TEXT NOT NULL CHECK (kind IN ('CORRECTION','ERASURE','GRIEVANCE','MAINTENANCE')),
   body TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DONE')),
+  assignee_user_id INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL
 );
 
@@ -797,6 +798,8 @@ export function migrate(db) {
   const meetingColumns = db.prepare('PRAGMA table_info(committee_meetings)').all().map((column) => column.name);
   if (!meetingColumns.includes('quorum_required')) db.exec('ALTER TABLE committee_meetings ADD COLUMN quorum_required INTEGER');
   if (!meetingColumns.includes('notice_reference')) db.exec('ALTER TABLE committee_meetings ADD COLUMN notice_reference TEXT');
+  const requestColumns = db.prepare('PRAGMA table_info(member_requests)').all().map((column) => column.name);
+  if (!requestColumns.includes('assignee_user_id')) db.exec('ALTER TABLE member_requests ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
   if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');

@@ -29,9 +29,9 @@ function dailyBriefPage(r) {
   // A member who submitted a request is not its operational owner. The current
   // request register has no officer-assignment field, so open requests must be
   // surfaced as needing triage rather than appearing falsely assigned.
-  const requests = many(db, `SELECT q.id, q.body AS title, 'Needs triage' AS owner,
-      NULL AS assignee_user_id, NULL AS due_on, q.status, 0 AS has_owner, NULL AS priority, 'Member request' AS kind
-    FROM member_requests q
+  const requests = many(db, `SELECT q.id, q.body AS title, COALESCE(u.name, 'Needs triage') AS owner,
+      q.assignee_user_id, NULL AS due_on, q.status, CASE WHEN q.assignee_user_id IS NOT NULL THEN 1 ELSE 0 END AS has_owner, NULL AS priority, 'Member request' AS kind
+    FROM member_requests q LEFT JOIN users u ON u.id = q.assignee_user_id
     WHERE q.status = 'OPEN'`);
   const compliance = many(db, `SELECT id, title, 'Compliance owner' AS owner,
       NULL AS assignee_user_id, due_on, status, 1 AS has_owner, NULL AS priority, 'Compliance' AS kind

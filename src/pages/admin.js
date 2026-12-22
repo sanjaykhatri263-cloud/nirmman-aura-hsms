@@ -661,11 +661,14 @@ function auditPage(r) {
 function requestsPage(r) {
   requireUser(r, 'admin.view');
   const rows = many(r.c.db,
-    `SELECT q.*, u.name AS member_name, f.wing, f.number
+    `SELECT q.*, u.name AS member_name, f.wing, f.number, a.name AS assignee_name
        FROM member_requests q
        LEFT JOIN users u ON u.id = q.user_id
+       LEFT JOIN users a ON a.id = q.assignee_user_id
        LEFT JOIN flats f ON f.id = q.flat_id
       ORDER BY CASE q.status WHEN 'OPEN' THEN 0 ELSE 1 END, q.id DESC LIMIT 200`);
+  const canAssign = can(r.user, 'maintenance.manage');
+  const officers = canAssign ? many(r.c.db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name COLLATE NOCASE") : [];
   const labels = { CORRECTION: 'Profile correction', MAINTENANCE: 'Maintenance complaint', GRIEVANCE: 'Grievance', ERASURE: 'Data erasure' };
   render(r, {
     title: 'Member requests',
@@ -678,12 +681,15 @@ function requestsPage(r) {
         ${card('Total received', String(rows.length), 'Latest 200 requests')}
       </section>
       ${table(
-        [{ label: 'Received' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Status' }, { label: 'Action' }],
+        [{ label: 'Received' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Action' }],
         rows.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           q.wing ? `${q.wing}-${q.number} · ${q.member_name ?? 'Member'}` : (q.member_name ?? 'Member'),
           labels[q.kind] ?? q.kind,
           q.body,
+          q.status === 'OPEN' && canAssign
+            ? form({ action: `/admin/requests/${q.id}/assign`, csrf: r.csrf, submit: 'Save owner', body: field({ label: 'Internal owner', name: 'assignee_user_id', type: 'select', value: q.assignee_user_id ?? '', options: [{ value: '', label: 'Needs triage / unassign' }, ...officers.map((u) => ({ value: u.id, label: `${u.name} · ${u.role}` }))] }) })
+            : (q.assignee_name || (q.status === 'OPEN' ? 'Needs triage' : '—')),
           badge(q.status === 'DONE' ? 'Closed' : 'Open', q.status === 'DONE' ? 'good' : 'warn'),
           q.status === 'OPEN'
             ? html`<form method="post" action="/admin/requests/${q.id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark resolved</button></form>`
@@ -694,6 +700,26 @@ function requestsPage(r) {
       <p class="muted">For privacy, do not copy sensitive identity or bank details into request notes.</p>
     `,
   });
+}
+
+function assignRequest(r) {
+  requireUser(r, 'maintenance.manage');
+  const id = idParam(r.params.id);
+  const row = one(r.c.db, 'SELECT id, status, assignee_user_id FROM member_requests WHERE id = ?', id);
+  if (!row) throw new HttpError(404, 'That request could not be found.');
+  if (row.status !== 'OPEN') throw new UserError('Only open requests can be assigned. Reopen the request through the approved process before changing ownership.');
+  const rawAssignee = String(r.fields.assignee_user_id ?? '').trim();
+  let assigneeId = null;
+  if (rawAssignee) {
+    if (!/^\d+$/.test(rawAssignee) || !Number.isSafeInteger(Number(rawAssignee)) || Number(rawAssignee) <= 0) throw new UserError('Choose a valid committee officer.');
+    assigneeId = Number(rawAssignee);
+    if (!one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeId)) throw new UserError('Choose an active committee officer.');
+  }
+  transaction(r.c.db, () => {
+    run(r.c.db, 'UPDATE member_requests SET assignee_user_id = ? WHERE id = ? AND status = \'OPEN\'', assigneeId, id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_ASSIGNED', entity: 'member_requests', entityId: id, payload: { from: row.assignee_user_id, to: assigneeId } });
+  });
+  flashRedirect(r, '/admin/requests', 'ok', assigneeId ? 'Request owner updated.' : 'Request returned to the triage queue.');
 }
 
 function resolveRequest(r) {
@@ -724,5 +750,6 @@ export function adminRoutes(router) {
     .post('/admin/users/:id/toggle', toggleUser, { back: '/admin/users' })
     .get('/admin/audit', auditPage)
     .get('/admin/requests', requestsPage)
+    .post('/admin/requests/:id/assign', assignRequest, { back: '/admin/requests' })
     .post('/admin/requests/:id/done', resolveRequest, { back: '/admin/requests' });
 }
