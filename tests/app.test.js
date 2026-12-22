@@ -542,11 +542,26 @@ describe('society app', () => {
       '/admin', '/admin/flats', '/admin/users', '/admin/billing', '/admin/payments', '/admin/deposits',
       '/admin/approvals', '/admin/documents', '/admin/compliance', '/admin/notices', '/admin/vouchers',
       '/admin/vendors', '/admin/assets', '/admin/work-orders', '/admin/meetings', '/admin/actions',
-      '/admin/exports', '/admin/backup', '/admin/audit',
+      '/admin/finance', '/admin/exports', '/admin/backup', '/admin/audit',
     ];
     for (const path of pages) {
       assert.equal((await chair.get(path)).status, 200, path);
     }
+  });
+
+  test('finance dashboard uses vouchers and saves category budgets with an audit event', async () => {
+    const page = await chair.get('/admin/finance');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Budget versus actual/);
+    const fy = /name="financial_year" value="(\\d{4}-\\d{2})"/.exec(page.text)?.[1];
+    assert.ok(fy);
+    const saved = await chair.post('/admin/finance/budget', {
+      _csrf: csrfOf(page.text), financial_year: fy, category: 'WATER', budget: '120000', note: 'AGM approved',
+    });
+    assert.equal(saved.status, 303);
+    assert.equal(one(app.c.db, 'SELECT budget_paise FROM expense_budgets WHERE financial_year = ? AND category = ?', fy, 'WATER').budget_paise, 12000000);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'EXPENSE_BUDGET_UPDATED'"));
+    assert.equal((await member.get('/admin/finance')).status, 303);
   });
 
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
