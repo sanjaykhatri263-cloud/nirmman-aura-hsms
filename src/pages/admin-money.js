@@ -690,7 +690,7 @@ function saveVoucher(r) {
   if (selectedVendorId && !one(db, 'SELECT id FROM vendors WHERE id=? AND active=1', selectedVendorId)) throw new UserError('Choose an active vendor from the register.');
   if (linkedInvoice && selectedVendorId && selectedVendorId !== linkedInvoice.vendor_id) throw new UserError('The selected vendor does not match the verified invoice vendor.');
   const vendorId = linkedInvoice?.vendor_id ?? selectedVendorId;
-  const registeredVendor = vendorId ? one(db, 'SELECT id,name FROM vendors WHERE id=? AND active=1', vendorId) : null;
+  const registeredVendor = vendorId ? one(db, linkedInvoice ? 'SELECT id,name FROM vendors WHERE id=?' : 'SELECT id,name FROM vendors WHERE id=? AND active=1', vendorId) : null;
   if (vendorId && !registeredVendor) throw new UserError('Choose an active vendor from the register.');
   const enteredVendorName = text(r.fields.vendor_name, 120);
   const vendor = registeredVendor?.name ?? enteredVendorName;
