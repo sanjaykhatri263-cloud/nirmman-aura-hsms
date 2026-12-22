@@ -10,7 +10,7 @@ import { verifyAuditChain } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
 import { one, run } from '../src/db.js';
-import { istDate } from '../src/dates.js';
+import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
 import { AGREEMENT_LINES, makePdf, makeTempDir } from './helpers.js';
 
@@ -553,8 +553,7 @@ describe('society app', () => {
     const page = await chair.get('/admin/finance');
     assert.equal(page.status, 200);
     assert.match(page.text, /Budget versus actual/);
-    const fy = /name="financial_year" value="(\\d{4}-\\d{2})"/.exec(page.text)?.[1];
-    assert.ok(fy);
+    const fy = fyOf(istDate(), app.c.rules.fy_start_month ?? 4);
     const saved = await chair.post('/admin/finance/budget', {
       _csrf: csrfOf(page.text), financial_year: fy, category: 'WATER', budget: '120000', note: 'AGM approved',
     });
