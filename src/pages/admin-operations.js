@@ -341,14 +341,18 @@ function tasksCommandPage(r) {
     FROM committee_actions a LEFT JOIN users u ON u.id = a.assignee_user_id WHERE a.status IN ('OPEN','IN_PROGRESS') ORDER BY a.due_on IS NULL, a.due_on LIMIT 300`);
   const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(u.name, v.name, 'Unassigned') AS owner, w.assignee_user_id, w.due_on, w.status, 'Work order' AS kind
     FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id WHERE w.status IN ('OPEN','IN_PROGRESS') ORDER BY w.due_on IS NULL, w.due_on LIMIT 300`);
-  const all = [...actions, ...jobs].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const obligations = many(r.c.db, `SELECT o.id, o.title, COALESCE(u.name, 'Unassigned') AS owner,
+      o.assignee_user_id, o.due_on, o.status, 'Contract obligation' AS kind
+    FROM contract_obligations o LEFT JOIN users u ON u.id = o.owner_user_id
+    WHERE o.status IN ('OPEN','IN_PROGRESS') ORDER BY o.due_on IS NULL, o.due_on LIMIT 300`);
+  const all = [...actions, ...jobs, ...obligations].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   const dueSoon = all.filter((x) => x.due_on && x.due_on >= today && x.due_on <= soonOn);
   render(r, { title: 'Task command centre', body: html`
     <h1>Task command centre</h1>
-    <p class="muted">One view of committee commitments and building maintenance. Overdue work is surfaced first; every closure should leave a useful evidence note.</p>
+    <p class="muted">One view of committee decisions, building maintenance and vendor-contract obligations. Overdue work is surfaced first; every closure should leave a useful evidence note.</p>
     <section class="grid-cards task-kpis" aria-label="Task health">
-      ${card('Open tasks', String(all.length), 'Committee actions + work orders')}
+      ${card('Open tasks', String(all.length), 'Committee actions + work orders + contract obligations')}
       ${card('Overdue', String(overdue.length), 'Past the target date', overdue.length ? 'bad' : 'good')}
       ${card('Due in 7 days', String(dueSoon.length), 'Needs near-term attention', dueSoon.length ? 'warn' : 'good')}
       ${card('Unscheduled', String(all.filter((x) => !x.due_on).length), 'Set a target date')}
@@ -368,18 +372,22 @@ function myWorkPage(r) {
     FROM committee_actions a WHERE a.assignee_user_id = ? AND a.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
   const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(v.name, 'Internal team') AS vendor, w.due_on, w.status, 'Work order' AS kind
     FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id WHERE w.assignee_user_id = ? AND w.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
-  const all = [...actions, ...jobs].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const obligations = many(r.c.db, `SELECT o.id, o.title, COALESCE(v.name, 'Contract obligation') AS vendor, o.due_on, o.status, 'Contract obligation' AS kind
+    FROM contract_obligations o JOIN service_contracts c ON c.id = o.contract_id
+    LEFT JOIN vendors v ON v.id = c.vendor_id
+    WHERE o.owner_user_id = ? AND o.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
+  const all = [...actions, ...jobs, ...obligations].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   render(r, { title: 'My work queue', body: html`
     <h1>My assigned work</h1>
-    <p class="muted">Your personal queue of committee actions and maintenance jobs. Update the relevant register when work starts or is completed.</p>
+    <p class="muted">Your personal queue of committee actions, maintenance jobs and contract obligations. Update the relevant register when work starts or is completed.</p>
     <section class="grid-cards task-kpis">
       ${card('Assigned to me', String(all.length), 'Open and in progress')}
       ${card('Overdue', String(overdue.length), 'Needs immediate attention', overdue.length ? 'bad' : 'good')}
       ${card('Due soon', String(all.filter(x => x.due_on && x.due_on >= today && x.due_on <= addDays(today, 7)).length), 'Next seven days')}
     </section>
     ${table([{label:'Task'},{label:'Type'},{label:'Vendor / owner'},{label:'Due date'},{label:'Status'}], all.map(x => [x.title,x.kind,x.vendor || x.owner || 'Committee',x.due_on ? fmtDate(x.due_on) : 'No date',x.due_on && x.due_on < today ? badge('Overdue','bad') : badge(label(x.status),toneFor(x.status))]), {empty:'Nothing assigned to you right now. New assignments will appear here.'})}
-    <p><a href="/admin/tasks">Back to all tasks</a> · <a href="/admin/actions">Update committee actions</a> · <a href="/admin/work-orders">Update work orders</a></p>
+    <p><a href="/admin/tasks">Back to all tasks</a> · <a href="/admin/actions">Update committee actions</a> · <a href="/admin/work-orders">Update work orders</a> · <a href="/admin/contracts">Review contract obligations</a></p>
   `});
 }
 
