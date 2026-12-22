@@ -38,6 +38,10 @@ import {
 
 const pad = (n) => String(n).padStart(2, '0');
 
+const EXPENSE_CATEGORIES = {
+  SECURITY: 'Security', HOUSEKEEPING: 'Housekeeping', ELECTRICITY: 'Common electricity', WATER: 'Water and tankers', LIFT: 'Lift and AMC', REPAIRS: 'Repairs and plumbing', GARDEN: 'Garden and amenities', DIESEL: 'DG and diesel', ADMIN: 'Administration', INSURANCE: 'Insurance and taxes', OTHER: 'Other expenses',
+};
+
 function reasonForm(r, action, submit, label, confirm) {
   return form({
     action,
@@ -496,6 +500,7 @@ function vouchersPage(r) {
               ${field({ label: 'Vendor is', name: 'payee_type', type: 'select', required: true, options: [{ value: 'INDIVIDUAL_HUF', label: 'An individual or HUF' }, { value: 'OTHER', label: 'A company, firm or other' }] })}
               ${field({ label: 'TDS section', name: 'tds_section', type: 'select', options: [{ value: '', label: 'No TDS' }, ...sections.map((s) => ({ value: s, label: sectionLabel(s) }))] })}
               ${field({ label: 'Amount paid in rupees (before TDS)', name: 'gross', required: true, placeholder: '25,000.00' })}
+              ${field({ label: 'Expense category', name: 'expense_category', type: 'select', required: true, options: Object.entries(EXPENSE_CATEGORIES).map(([value, label]) => ({ value, label })) })}
               ${field({ label: 'What it was for', name: 'description', required: true })}
               ${field({ label: 'Invoice number', name: 'invoice_no', autocomplete: 'off' })}
               ${field({ label: 'Date paid', name: 'paid_on', type: 'date', required: true, value: today })}
@@ -533,6 +538,86 @@ function vouchersPage(r) {
   });
 }
 
+
+function financePage(r) {
+  requireUser(r, 'admin.view');
+  const { db, rules } = r.c;
+  const m = rules.fy_start_month ?? 4;
+  const today = istDate();
+  const requested = String(r.url.searchParams.get('fy') ?? '');
+  const fy = fyChoices(today, m).includes(requested) ? requested : fyOf(today, m);
+  const startYear = Number(fy.slice(0, 4));
+  const from = `${startYear}-${pad(m)}-01`;
+  const to = addDays(`${startYear + 1}-${pad(m)}-01`, -1);
+  const budgets = many(db, 'SELECT * FROM expense_budgets WHERE financial_year = ?', fy);
+  const budgetByCategory = new Map(budgets.map((b) => [b.category, b]));
+  const actuals = many(db, 'SELECT expense_category AS category, COALESCE(SUM(gross_paise),0) AS actual, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY expense_category', from, to);
+  const actualByCategory = new Map(actuals.map((a) => [a.category, a]));
+  const categoryRows = Object.entries(EXPENSE_CATEGORIES).map(([key, label]) => {
+    const budget = budgetByCategory.get(key)?.budget_paise ?? 0;
+    const actual = actualByCategory.get(key)?.actual ?? 0;
+    const variance = budget - actual;
+    return [label, inr(budget), inr(actual), budget ? badge(variance >= 0 ? `Under by ${inr(variance)}` : `Over by ${inr(-variance)}`, variance >= 0 ? 'good' : 'bad') : badge('Budget not set', 'warn')];
+  });
+  const budgetTotal = budgets.reduce((sum, b) => sum + b.budget_paise, 0);
+  const actualTotal = actuals.reduce((sum, a) => sum + a.actual, 0);
+  const monthly = many(db, 'SELECT substr(paid_on,1,7) AS month, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY substr(paid_on,1,7) ORDER BY month', from, to);
+  const vendors = many(db, 'SELECT vendor_name, SUM(gross_paise) AS total, COUNT(*) AS count FROM vouchers WHERE paid_on >= ? AND paid_on <= ? GROUP BY vendor_name COLLATE NOCASE ORDER BY total DESC LIMIT 20', from, to);
+  render(r, {
+    title: 'Financial transparency',
+    body: html`
+      <h1>Financial transparency</h1>
+      <p class="muted">Budget versus actual spending, monthly trends and vendor-wise payments. Actual expenses come only from recorded vouchers (gross amount before TDS); this is not a substitute for bank reconciliation or a statutory audit.</p>
+      <form method="get" action="/admin/finance" class="inline-form">
+        <label for="finance-fy">Financial year</label>
+        <select id="finance-fy" name="fy">${fyChoices(today, m).map((x) => html`<option value="${x}" ${x === fy ? 'selected' : ''}>${x}</option>`)}</select>
+        <button type="submit" class="secondary">Show</button>
+      </form>
+      <section class="grid-cards" aria-label="Financial summary">
+        ${card('Total budget', inr(budgetTotal), 'Configured categories')}
+        ${card('Actual voucher spend', inr(actualTotal), 'Gross paid, before TDS')}
+        ${card('Budget balance', inr(budgetTotal - actualTotal), budgetTotal ? (actualTotal > budgetTotal ? 'Over budget' : 'Budget remaining') : 'Set category budgets', actualTotal > budgetTotal ? 'bad' : 'good')}
+        ${card('Recorded vouchers', String(actuals.reduce((sum, a) => sum + a.count, 0)), 'In selected financial year')}
+      </section>
+      <h2>Budget versus actual · ${fy}</h2>
+      <p class="muted">Enter approved annual category budgets below. A zero or missing budget is shown as “Budget not set”, not as unlimited spending.</p>
+      ${table([{label:'Expense category'},{label:'Budget',align:'right'},{label:'Actual',align:'right'},{label:'Variance'}], categoryRows, {empty:'No categories.'})}
+      ${can(r.user, 'voucher.manage') ? html`<h3>Set or update a category budget</h3>
+        ${form({action:'/admin/finance/budget',csrf:r.csrf,submit:'Save budget',body:html`
+          ${field({label:'Category',name:'category',type:'select',required:true,options:Object.entries(EXPENSE_CATEGORIES).map(([value,label])=>({value,label}))})}
+          ${field({label:'Approved annual budget (₹)',name:'budget',required:true,placeholder:'e.g. 120000'})}
+          ${field({label:'Note / approval reference',name:'note',placeholder:'AGM date or resolution number'})}
+          <input type="hidden" name="financial_year" value="${fy}">
+        `})}` : ''}
+      <h2>Monthly spending trend</h2>
+      ${table([{label:'Month'},{label:'Vouchers',align:'right'},{label:'Gross spend',align:'right'}], monthly.map(x=>[x.month,String(x.count),inr(x.total)]), {empty:'No vouchers recorded in this financial year.'})}
+      <h2>Vendor-wise spending</h2>
+      ${table([{label:'Vendor'},{label:'Vouchers',align:'right'},{label:'Gross paid',align:'right'}], vendors.map(x=>[x.vendor_name,String(x.count),inr(x.total)]), {empty:'No vendor payments recorded.'})}
+      <p class="muted">Important: this report includes voucher entries only. Maintenance receipts, deposits held, unpaid bills and unrecorded cash/bank transactions are not expenses and are intentionally excluded. Confirm categorisation and opening balances with the society accountant.</p>
+    `,
+  });
+}
+
+function saveBudget(r) {
+  requireUser(r, 'voucher.manage');
+  const { db, rules } = r.c;
+  const category = text(r.fields.category, 30);
+  if (!Object.hasOwn(EXPENSE_CATEGORIES, category)) throw new UserError('Choose a valid expense category.');
+  const amount = parseRupees(r.fields.budget);
+  if (amount === null || amount < 0) throw new UserError('Enter a valid budget amount in rupees.');
+  const fy = text(r.fields.financial_year, 9);
+  if (!/^\\d{4}-\\d{2}$/.test(fy) || !fyChoices(istDate(), rules.fy_start_month ?? 4).includes(fy)) throw new UserError('Choose a valid financial year.');
+  const note = text(r.fields.note, 300);
+  transaction(db, () => {
+    run(db, `INSERT INTO expense_budgets (financial_year, category, budget_paise, note, updated_by, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(financial_year, category) DO UPDATE SET
+      budget_paise = excluded.budget_paise, note = excluded.note, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    fy, category, amount, note, r.user.id, new Date().toISOString());
+    appendAudit(db, {actorId:r.user.id, action:'EXPENSE_BUDGET_UPDATED', entity:'expense_budgets', entityId:`${fy}:${category}`, payload:{financialYear:fy,category,budgetPaise:amount}});
+  });
+  flashRedirect(r, `/admin/finance?fy=${fy}`, 'ok', 'Budget saved.');
+}
+
 function saveVoucher(r) {
   requireUser(r, 'voucher.manage');
   const { db, rules } = r.c;
@@ -553,6 +638,8 @@ function saveVoucher(r) {
   const mode = text(r.fields.mode, 10);
   if (!PAYMENT_MODES.includes(mode)) throw new UserError('Choose how it was paid.');
   const invoice = text(r.fields.invoice_no, 60) || null;
+  const expenseCategory = text(r.fields.expense_category, 30);
+  if (!Object.hasOwn(EXPENSE_CATEGORIES, expenseCategory)) throw new UserError('Choose a valid expense category.');
   const fy = fyOf(paidOn, m);
   const startYear = Number(fy.slice(0, 4));
   const fyFrom = `${startYear}-${pad(m)}-01`;
@@ -577,8 +664,8 @@ function saveVoucher(r) {
     voucherNo = `VCH/${fy}/${String(seq).padStart(4, '0')}`;
     const { lastId } = run(
       db,
-      `INSERT INTO vouchers (voucher_no, vendor_name, payee_type, tds_section, gross_paise, tds_paise, net_paise, description, invoice_no, paid_on, mode, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO vouchers (voucher_no, vendor_name, payee_type, tds_section, gross_paise, tds_paise, net_paise, description, invoice_no, paid_on, mode, expense_category, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       voucherNo,
       vendor,
       payeeType,
@@ -590,6 +677,7 @@ function saveVoucher(r) {
       invoice,
       paidOn,
       mode,
+      expenseCategory,
       r.user.id,
       new Date().toISOString(),
     );
@@ -744,6 +832,8 @@ export function adminMoneyRoutes(router) {
     .post('/admin/approvals/:id/decide', decideRoute, { back: '/admin/approvals' })
     .get('/admin/vouchers', vouchersPage)
     .post('/admin/vouchers', saveVoucher, { back: '/admin/vouchers' })
+    .get('/admin/finance', financePage)
+    .post('/admin/finance/budget', saveBudget, { back: '/admin/finance' })
     .get('/admin/exports', exportsPage)
     .get('/admin/exports/:name', exportCsv);
 }
