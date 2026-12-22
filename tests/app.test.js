@@ -1604,6 +1604,18 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/asset-intelligence')).status, 403);
   });
 
+  test('vendor intelligence joins procurement, inspection, invoice, contract and voucher history without issuing an opaque score', async () => {
+    const page = await chair.get('/admin/vendor-intelligence');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Vendor intelligence &amp; assurance|Vendor intelligence & assurance/);
+    assert.match(page.text, /PO commitments/);
+    assert.match(page.text, /Awaiting inspection/);
+    assert.match(page.text, /Verified invoices/);
+    assert.match(page.text, /Approved voucher history/);
+    assert.match(page.text, /name-matched/i);
+    assert.equal((await member.get('/admin/vendor-intelligence')).status, 403);
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
