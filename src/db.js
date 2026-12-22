@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -306,6 +306,7 @@ CREATE TABLE IF NOT EXISTS work_orders (
   id INTEGER PRIMARY KEY,
   asset_id INTEGER REFERENCES assets(id),
   vendor_id INTEGER REFERENCES vendors(id),
+  assignee_user_id INTEGER REFERENCES users(id),
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   priority TEXT NOT NULL DEFAULT 'MEDIUM' CHECK (priority IN ('LOW','MEDIUM','HIGH','URGENT')),
@@ -336,6 +337,7 @@ CREATE TABLE IF NOT EXISTS committee_actions (
   title TEXT NOT NULL,
   details TEXT NOT NULL,
   assigned_to TEXT NOT NULL,
+  assignee_user_id INTEGER REFERENCES users(id),
   due_on TEXT,
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','IN_PROGRESS','DONE','CANCELLED')),
   created_by INTEGER REFERENCES users(id),
@@ -384,6 +386,8 @@ export function migrate(db) {
   if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
+  if (!workOrderColumns.includes('assignee_user_id')) db.exec('ALTER TABLE work_orders ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
+  if (!actionColumns.includes('assignee_user_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
   const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
