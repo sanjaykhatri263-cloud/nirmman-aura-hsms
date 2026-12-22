@@ -315,7 +315,7 @@ function flatPage(r) {
     [ 'Opening balance', openingBalances.length ? 'Approved records' : 'Not recorded', openingBalances.length ? 'Approved historical entries: '+[...approvedOpeningTypes].join(', ')+'.' : 'No approved historical opening balance is recorded; this does not mean the balance is zero.', '/admin/member-ledger', openingBalances.length ? 'good' : 'muted' ],
     [ 'Required documents', docs.percent+'% verified', docs.missing.length ? docs.missing.length+' required document type(s) still need attention.' : 'All configured required document types are verified.', '/admin/documents', docs.percent === 100 ? 'good' : 'warn' ],
     [ 'Maintenance dues', st.totals.overduePaise > 0 ? 'Overdue' : 'No recorded overdue amount', st.totals.overduePaise > 0 ? 'Recorded overdue bills total '+inr(st.totals.overduePaise)+'.' : 'No overdue amount appears in the current bill records.', '/admin/member-ledger/flat/'+flat.id, st.totals.overduePaise > 0 ? 'warn' : 'good' ],
-    [ 'Service requests', openRequests ? 'Open requests' : 'No open requests', openRequests ? openRequests+' open request(s) need a recorded next step.' : 'No open request appears in the recent flat-linked service history.', '/admin/requests', openRequests ? 'warn' : 'good' ],
+    [ 'Recent service requests', openRequests ? 'Open in recent history' : 'No open recent requests', openRequests ? openRequests+' open request(s) appear in the latest 20 flat-linked records.' : 'No open request appears in the latest 20 flat-linked records.', '/admin/requests', openRequests ? 'warn' : 'good' ],
   ];
 
   render(r, {
