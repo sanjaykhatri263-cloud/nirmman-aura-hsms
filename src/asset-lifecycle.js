@@ -3,6 +3,7 @@ import { can } from './auth.js';
 import { addDays, istDate } from './dates.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
+import { HttpError } from './http.js';
 import { flashRedirect, idParam, optionalDate, render, requireUser, text, UserError } from './pages/common.js';
 
 /**
@@ -81,10 +82,19 @@ function lifecyclePage(r) {
   const { rows, forecasts, summary, today, horizon, horizon12 } = assetLifecycleSnapshot(r.c.db);
   const editable = can(r.user, 'maintenance.manage');
   const assets = many(r.c.db, "SELECT id,name FROM assets WHERE status!='RETIRED' ORDER BY name COLLATE NOCASE");
-  const workOrders = many(r.c.db, "SELECT id,title,asset_id FROM work_orders WHERE status='COMPLETED' ORDER BY id DESC LIMIT 100");
-  const events = many(r.c.db, `SELECT e.*,a.name AS asset_name,u.name AS recorder
+  const workOrders = many(r.c.db, `SELECT w.id,w.title,w.asset_id,w.completed_on,a.name AS asset_name
+    FROM work_orders w JOIN assets a ON a.id=w.asset_id
+    WHERE w.status='COMPLETED' AND a.status!='RETIRED'
+      AND NOT EXISTS (SELECT 1 FROM asset_service_events e WHERE e.work_order_id=w.id)
+    ORDER BY w.id DESC LIMIT 100`);
+  const requestedWorkOrderRaw = r.url.searchParams.get('work_order_id') ?? '';
+  const requestedWorkOrderId = requestedWorkOrderRaw ? idParam(requestedWorkOrderRaw) : null;
+  const selectedWorkOrder = requestedWorkOrderId ? workOrders.find(w => w.id === requestedWorkOrderId) : null;
+  if (requestedWorkOrderId && !selectedWorkOrder) throw new HttpError(404, 'Completed asset work order not found, or its service history is already recorded.');
+  const events = many(r.c.db, `SELECT e.*,a.name AS asset_name,u.name AS recorder,w.title AS work_order_title
     FROM asset_service_events e JOIN assets a ON a.id=e.asset_id
-    LEFT JOIN users u ON u.id=e.recorded_by ORDER BY e.service_on DESC,e.id DESC LIMIT 100`);
+    LEFT JOIN users u ON u.id=e.recorded_by LEFT JOIN work_orders w ON w.id=e.work_order_id
+    ORDER BY e.service_on DESC,e.id DESC LIMIT 100`);
   const spend = summary.serviceSpend12m;
   const baselineNote = rows.some(x => x.event_count > 0)
     ? 'Based on recorded service events in the trailing 365 days; incomplete history will understate cost.'
@@ -129,24 +139,25 @@ function lifecyclePage(r) {
         }), {empty:'No active assets have been registered.'})}
     </section>
     ${editable ? html`<section class="panel">
-      <h2>Record a completed service / inspection</h2>
+      <h2>${selectedWorkOrder ? `Record service history for work order #${selectedWorkOrder.id}` : 'Record a completed service / inspection'}</h2>
       <p class="muted">Record only work that has actually happened. Evidence reference is mandatory. This log does not create a voucher or confirm payment.</p>
+      ${selectedWorkOrder ? html`<p class="notice">Completed job: <strong>${selectedWorkOrder.title}</strong> · Asset: ${selectedWorkOrder.asset_name}. The link is carried into the permanent asset history.</p>` : ''}
       ${form({action:'/admin/asset-lifecycle/events',csrf:r.csrf,submit:'Save service history',body:html`
-        ${field({label:'Asset',name:'asset_id',type:'select',required:true,options:[{value:'',label:'Choose asset'},...assets.map(a=>({value:a.id,label:a.name}))]})}
-        ${field({label:'Service / inspection date',name:'service_on',type:'date',required:true,value:today})}
-        ${field({label:'Service type',name:'service_type',required:true,placeholder:'Preventive maintenance, breakdown repair, safety inspection…'})}
+        ${field({label:'Asset',name:'asset_id',type:'select',required:true,value:selectedWorkOrder?.asset_id ?? '',options:[{value:'',label:'Choose asset'},...assets.map(a=>({value:a.id,label:a.name}))]})}
+        ${field({label:'Service / inspection date',name:'service_on',type:'date',required:true,value:selectedWorkOrder?.completed_on || today})}
+        ${field({label:'Service type',name:'service_type',required:true,value:selectedWorkOrder ? `Repair / maintenance: ${selectedWorkOrder.title}` : '',placeholder:'Preventive maintenance, breakdown repair, safety inspection…'})}
         ${field({label:'Service cost (₹)',name:'cost_rupees',type:'number',min:'0',step:'0.01',value:'0',required:true})}
         ${field({label:'Downtime (hours)',name:'downtime_hours',type:'number',min:'0',step:'0.1',value:'0'})}
         ${field({label:'Next service due',name:'next_service_on',type:'date'})}
-        ${field({label:'Completed work order (optional)',name:'work_order_id',type:'select',options:[{value:'',label:'Not linked'},...workOrders.map(w=>({value:w.id,label:`#${w.id} · ${w.title}`}))]})}
+        ${field({label:'Completed work order (optional)',name:'work_order_id',type:'select',value:selectedWorkOrder?.id ?? '',options:[{value:'',label:'Not linked'},...workOrders.map(w=>({value:w.id,label:`#${w.id} · ${w.title}`}))]})}
         ${field({label:'Evidence reference',name:'evidence_reference',required:true,placeholder:'Document vault ID / invoice / service report reference'})}
         ${field({label:'Outcome / notes',name:'notes',type:'textarea',rows:3})}
       `})}
     </section>` : ''}
     <section class="panel">
       <h2>Recent service history</h2>
-      ${table([{label:'Date'},{label:'Asset'},{label:'Service'},{label:'Cost',align:'right'},{label:'Downtime'},{label:'Evidence'},{label:'Recorded by'}],
-        events.map(e=>[fmtDate(e.service_on),e.asset_name,e.service_type,inr(e.cost_paise),`${Number(e.downtime_hours).toFixed(1)} h`,e.evidence_reference,e.recorder||'—']),
+      ${table([{label:'Date'},{label:'Asset'},{label:'Service'},{label:'Work order'},{label:'Cost',align:'right'},{label:'Downtime'},{label:'Evidence'},{label:'Recorded by'}],
+        events.map(e=>[fmtDate(e.service_on),e.asset_name,e.service_type,e.work_order_id ? html`<a href="/admin/work-orders">#${e.work_order_id} · ${e.work_order_title || 'Completed job'}</a>` : 'Standalone entry',inr(e.cost_paise),`${Number(e.downtime_hours).toFixed(1)} h`,e.evidence_reference,e.recorder||'—']),
         {empty:'No service events recorded. Start building a verifiable history from the next completed visit.'})}
     </section>
     <p class="muted">${baselineNote} The dashboard does not infer remaining useful life, replacement dates, engineering condition or vendor performance. Those require verified asset specifications, inspection findings and complete records.</p>
@@ -178,8 +189,14 @@ function recordServiceEvent(r) {
   if (workOrderId && !one(r.c.db, "SELECT id FROM work_orders WHERE id=? AND asset_id=? AND status='COMPLETED'", workOrderId, assetId)) {
     throw new UserError('The linked work order must be completed and belong to this asset.');
   }
+  if (workOrderId && one(r.c.db, 'SELECT id FROM asset_service_events WHERE work_order_id=?', workOrderId)) {
+    throw new UserError('This work order already has a service-history record. Open the existing asset history instead of recording it again.');
+  }
   const notes = text(r.fields.notes, 1000);
   transaction(r.c.db, () => {
+    if (workOrderId && one(r.c.db, 'SELECT id FROM asset_service_events WHERE work_order_id=?', workOrderId)) {
+      throw new UserError('This work order already has a service-history record. Refresh the page and review the existing entry.');
+    }
     const saved = run(r.c.db, `INSERT INTO asset_service_events
       (asset_id,work_order_id,service_on,service_type,cost_paise,downtime_hours,next_service_on,evidence_reference,notes,recorded_by,created_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`, assetId, workOrderId, serviceOn, serviceType, costPaise, downtime, nextService, evidence, notes || null, r.user.id, new Date().toISOString());
