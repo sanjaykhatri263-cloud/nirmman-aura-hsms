@@ -202,6 +202,11 @@ function statementPage(r) {
   const st = statementFor(db, flat.id, today);
   const t = st.totals;
   const deposits = st.deposits;
+  const openingRows = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note
+    FROM opening_balance_records WHERE flat_id=? AND status='APPROVED'
+    ORDER BY as_of_date DESC,id DESC`, flat.id);
+  const openingDate = openingRows[0]?.as_of_date ?? null;
+  const openingSnapshot = openingDate ? openingRows.filter(x=>x.as_of_date===openingDate) : [];
   render(r, {
     title: 'Statement',
     body: html`
@@ -214,6 +219,21 @@ function statementPage(r) {
         ${card('Total paid', inr(t.paidPaise))}
         ${card('Outstanding', inr(t.outstandingPaise), '', t.outstandingPaise > 0 ? 'warn' : 'good')}
         ${card('Advance', inr(t.advancePaise), 'Applied to the next bill')}
+      </section>
+
+      <section class="notice" aria-labelledby="historical-opening">
+        <h2 id="historical-opening">Historical opening balance · approved records</h2>
+        <p class="muted">${openingDate ? 'Latest approved snapshot as at '+fmtDate(openingDate)+'.' : 'No approved historical opening balance has been recorded for this flat.'} These are historical records and are shown separately from current bills and receipts. They are not a new receipt or a demand for payment.</p>
+        ${table(
+          [{label:'Category'},{label:'Amount',align:'right'},{label:'Source reference'}],
+          openingSnapshot.map(x=>[
+            ({RECEIVABLE:'Historical maintenance receivable',ADVANCE:'Member advance / credit',DEPOSIT_LIABILITY:'Deposit liability',CREDIT:'Other member credit'})[x.balance_type],
+            inr(x.amount_paise),
+            html`<strong>${x.evidence_reference}</strong><br><span class="muted">${x.note}</span>`,
+          ]),
+          {empty:'No approved opening snapshot is available. This does not mean the historical balance is zero.'}
+        )}
+        <p class="muted">The opening snapshot is not automatically added to the current outstanding figure. If you believe a source record is incorrect or missing, raise a correction request with the office and attach the supporting reference.</p>
       </section>
 
       <h2>Ageing of unpaid bills</h2>
