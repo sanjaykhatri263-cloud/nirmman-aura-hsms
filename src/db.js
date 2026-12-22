@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -365,6 +365,51 @@ CREATE TABLE IF NOT EXISTS committee_meetings (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS meeting_agenda_items (
+  id INTEGER PRIMARY KEY,
+  meeting_id INTEGER NOT NULL REFERENCES committee_meetings(id),
+  item_no INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  presenter TEXT,
+  allotted_minutes INTEGER CHECK (allotted_minutes IS NULL OR allotted_minutes BETWEEN 1 AND 600),
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','COMPLETED','DEFERRED')),
+  discussion_note TEXT,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  UNIQUE(meeting_id,item_no)
+);
+CREATE INDEX IF NOT EXISTS meeting_agenda_meeting_idx ON meeting_agenda_items(meeting_id,item_no);
+
+CREATE TABLE IF NOT EXISTS meeting_attendance (
+  id INTEGER PRIMARY KEY,
+  meeting_id INTEGER NOT NULL REFERENCES committee_meetings(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  attendance_status TEXT NOT NULL CHECK (attendance_status IN ('PRESENT','ONLINE','ABSENT')),
+  recorded_by INTEGER NOT NULL REFERENCES users(id),
+  recorded_at TEXT NOT NULL,
+  UNIQUE(meeting_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS meeting_attendance_meeting_idx ON meeting_attendance(meeting_id,attendance_status);
+
+CREATE TABLE IF NOT EXISTS meeting_resolutions (
+  id INTEGER PRIMARY KEY,
+  resolution_no TEXT NOT NULL UNIQUE,
+  meeting_id INTEGER NOT NULL REFERENCES committee_meetings(id),
+  agenda_item_id INTEGER REFERENCES meeting_agenda_items(id),
+  title TEXT NOT NULL,
+  motion_text TEXT NOT NULL,
+  proposer_user_id INTEGER NOT NULL REFERENCES users(id),
+  seconder_user_id INTEGER NOT NULL REFERENCES users(id),
+  votes_for INTEGER NOT NULL DEFAULT 0 CHECK (votes_for >= 0),
+  votes_against INTEGER NOT NULL DEFAULT 0 CHECK (votes_against >= 0),
+  abstentions INTEGER NOT NULL DEFAULT 0 CHECK (abstentions >= 0),
+  outcome TEXT NOT NULL CHECK (outcome IN ('PASSED','REJECTED','DEFERRED')),
+  evidence_reference TEXT NOT NULL,
+  recorded_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS meeting_resolutions_meeting_idx ON meeting_resolutions(meeting_id,created_at);
+
 CREATE TABLE IF NOT EXISTS committee_actions (
   id INTEGER PRIMARY KEY,
   meeting_id INTEGER REFERENCES committee_meetings(id),
@@ -619,8 +664,12 @@ export function migrate(db) {
   if (!voucherStatusColumns.includes('status')) db.exec("ALTER TABLE vouchers ADD COLUMN status TEXT NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING_APPROVAL','APPROVED','REJECTED'))");
   const workOrderColumns = db.prepare('PRAGMA table_info(work_orders)').all().map((column) => column.name);
   if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
+  const meetingColumns = db.prepare('PRAGMA table_info(committee_meetings)').all().map((column) => column.name);
+  if (!meetingColumns.includes('quorum_required')) db.exec('ALTER TABLE committee_meetings ADD COLUMN quorum_required INTEGER');
+  if (!meetingColumns.includes('notice_reference')) db.exec('ALTER TABLE committee_meetings ADD COLUMN notice_reference TEXT');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
+  if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');
   if (!workOrderColumns.includes('assignee_user_id')) db.exec('ALTER TABLE work_orders ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
   if (!actionColumns.includes('assignee_user_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
