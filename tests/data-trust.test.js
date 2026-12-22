@@ -27,6 +27,10 @@ function payment(flatId,receipt='R-1',amount=10000,unallocated=0) {
 test('clean member, bill and receipt links produce no false positive',()=>{
   setup();
   const a=flat('A','101'); member('Demo Member',a);
+  const creator=member('Demo Office Bearer',a);
+  run(db,`INSERT INTO flat_ownership
+    (flat_id,owner_name,relation,effective_from,evidence_reference,verification_status,created_by,created_at)
+    VALUES (?,'Demo Member','OWNER','2020-01-01','DEMO-AGREEMENT-101','VERIFIED',?,'2026-04-01T00:00:00.000Z')`,a,creator);
   const b=bill(a,'A101'); const p=payment(a);
   run(db,'INSERT INTO allocations (payment_id,bill_id,amount_paise,allocated_on) VALUES (?,?,10000,?)',p,b,'2026-04-02');
   assert.deepEqual(dataTrustFindings(db,'2026-12-22'),[]);
@@ -89,4 +93,16 @@ test('detects receipt arithmetic mismatch and active member without a flat',()=>
   const codes=dataTrustFindings(db,'2026-12-22').map(x=>x.code);
   assert.ok(codes.includes('MEMBER_FLAT_LINK'));
   assert.ok(codes.includes('PAYMENT_ALLOCATION_GAP'));
+});
+
+
+test('flags active flats with no current ownership information without alleging a title defect',()=>{
+  setup();
+  flat('D','401');
+  const findings=dataTrustFindings(db,'2026-12-22');
+  const gap=findings.find(x=>x.code==='OWNERSHIP_NOT_CAPTURED');
+  assert.equal(gap?.severity,'INFO');
+  assert.equal(gap?.count,1);
+  assert.match(gap?.title||'',/not captured/i);
+  assert.equal(gap?.href,'/admin/ownership');
 });
