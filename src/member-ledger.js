@@ -154,9 +154,94 @@ function reviewOpeningBalance(r) {
   flashRedirect(r,'/admin/member-ledger','ok',decision==='APPROVED'?'Opening balance approved as a historical evidence record. No receipt or bill was created.':'Opening balance rejected. No live financial record was changed.');
 }
 
+
+/**
+ * Read-only collection ageing built from recorded bill balances. It deliberately does not
+ * infer legal liability, add interest, send reminders, or mutate bills/payments.
+ */
+function collectionsAgeingPage(r) {
+  requireUser(r, 'admin.view');
+  const db = r.c.db;
+  const today = istDate();
+  const rows = many(db, `
+    SELECT b.id,b.bill_no,b.period,b.issued_on,b.due_on,b.total_paise,b.paid_paise,
+           (b.total_paise-b.paid_paise) AS outstanding_paise,
+           f.wing,f.number,
+           COALESCE((SELECT group_concat(u.name, ', ') FROM users u
+                     WHERE u.flat_id=f.id AND u.active=1 AND u.role='MEMBER'),'—') AS member_names,
+           CAST(julianday(?) - julianday(b.due_on) AS INTEGER) AS days_overdue
+      FROM bills b JOIN flats f ON f.id=b.flat_id
+     WHERE b.status!='VOID' AND b.total_paise>b.paid_paise
+     ORDER BY days_overdue DESC,f.wing,f.number,b.due_on
+     LIMIT 2000
+  `, today);
+  const buckets = [
+    {key:'CURRENT',label:'Not yet due',test:x=>x.days_overdue<=0},
+    {key:'D1_30',label:'1–30 days',test:x=>x.days_overdue>=1&&x.days_overdue<=30},
+    {key:'D31_60',label:'31–60 days',test:x=>x.days_overdue>=31&&x.days_overdue<=60},
+    {key:'D61_90',label:'61–90 days',test:x=>x.days_overdue>=61&&x.days_overdue<=90},
+    {key:'D90_PLUS',label:'Over 90 days',test:x=>x.days_overdue>90},
+  ];
+  const totals = buckets.map(b=>({...b,count:0,amount:0,flats:new Set()}));
+  for (const row of rows) {
+    const bucket=totals.find(x=>x.test(row));
+    if(bucket){bucket.count++;bucket.amount+=row.outstanding_paise;bucket.flats.add(row.wing+'-'+row.number);}
+  }
+  const totalOutstanding=rows.reduce((s,x)=>s+x.outstanding_paise,0);
+  const overdue=rows.filter(x=>x.days_overdue>0);
+  const overdueAmount=overdue.reduce((s,x)=>s+x.outstanding_paise,0);
+  const flatCount=new Set(rows.map(x=>x.wing+'-'+x.number)).size;
+  render(r,{
+    title:'Collections & ageing intelligence',
+    body:html`
+      <header class="page-heading">
+        <p class="eyebrow">MEMBER FINANCIAL 360° · COLLECTIONS CONTROL</p>
+        <h1>Collections & ageing intelligence</h1>
+        <p class="muted">A read-only view of recorded unpaid bill balances, grouped by due-date ageing. Start with the oldest exposure, open the source statement, then verify the receipt and bank evidence before contacting anyone.</p>
+        <p><a class="button" href="/admin/member-ledger">← Member Financial 360°</a></p>
+      </header>
+      <section class="grid-cards">
+        ${card('Recorded outstanding',inr(totalOutstanding),rows.length+' unpaid bill lines')}
+        ${card('Past due',inr(overdueAmount),overdue.length+' overdue bill lines',overdue.length?'warn':'good')}
+        ${card('Flats with unpaid bills',String(flatCount),'Based on recorded bills only')}
+        ${card('Oldest overdue',overdue.length?Math.max(...overdue.map(x=>x.days_overdue))+' days':'—','Due-date age, not a legal notice')}
+      </section>
+      <section class="panel">
+        <h2>Ageing distribution</h2>
+        <p class="muted">Amounts are calculated as bill total less recorded paid amount. No additional interest or penalties are calculated here.</p>
+        ${table([{label:'Age bucket'},{label:'Bill lines',align:'right'},{label:'Flats',align:'right'},{label:'Recorded balance',align:'right'}],
+          totals.map(x=>[x.label,String(x.count),String(x.flats.size),inr(x.amount)]),
+          {empty:'No outstanding bills are recorded.'})}
+      </section>
+      <section class="panel">
+        <h2>Priority follow-up queue</h2>
+        <p class="muted">Oldest due dates first. A member name is a linked login label, not proof of ownership or sole liability.</p>
+        ${table([{label:'Flat'},{label:'Linked member login(s)'},{label:'Bill / period'},{label:'Due date'},{label:'Age'},{label:'Outstanding',align:'right'},{label:'Source'}],
+          rows.map(x=>[
+            x.wing+'-'+x.number,x.member_names,x.bill_no+' / '+x.period,fmtDate(x.due_on),
+            x.days_overdue>0?x.days_overdue+' days overdue':'Not yet due',inr(x.outstanding_paise),
+            html`<a href="/admin/member-ledger/statements/${x.wing}/${x.number}">Open statement</a>`
+          ]),
+          {empty:'No unpaid bill balances found in the recorded bill register.'})}
+      </section>
+      <section class="notice">
+        <h2>Before taking collection action</h2>
+        <ul>
+          <li>Check whether a receipt is awaiting entry, allocation, bank clearance or reversal.</li>
+          <li>Check approved opening balances separately; this report does not silently net historical snapshots.</li>
+          <li>Review disputes, approved credits, applicable bye-laws and the society's CA-approved interest policy.</li>
+          <li>Do not treat a linked login name or an ageing bucket as proof of legal ownership, demand validity or default.</li>
+        </ul>
+        <p class="muted">This is an operational prioritisation report, not a statutory demand notice, certified ledger or legal conclusion. No reminders are sent and no records are changed.</p>
+      </section>
+    `
+  });
+}
+
 export function memberLedgerRoutes(router) {
   router
     .get('/admin/member-ledger',page)
+    .get('/admin/collections-ageing',collectionsAgeingPage)
     .post('/admin/member-ledger/opening-balances',createOpeningBalance,{back:'/admin/member-ledger'})
     .post('/admin/member-ledger/opening-balances/:id/review',reviewOpeningBalance,{back:'/admin/member-ledger'});
 }
