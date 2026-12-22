@@ -47,7 +47,11 @@ function contractPage(r){
       <h2>Agreement register</h2>
       <p class="muted">Only mark an agreement ACTIVE after it is signed/executed and its evidence is stored in the document vault. Enter the vault reference—not confidential bank details.</p>
       ${table([{label:'Contract / scope'},{label:'Vendor / asset'},{label:'Term'},{label:'Value'},{label:'Renewal'},{label:'Obligations'},{label:'Status'}],
-        contracts.map(c=>[html`<strong>${c.contract_no}</strong><br>${c.title}<br><small>${c.contract_type} · ${c.document_reference||'No evidence reference'}</small>`,c.vendor_name+(c.asset_name?' · '+c.asset_name:''),fmtDate(c.start_on)+' – '+fmtDate(c.end_on),inr(c.value_paise),c.renewal_mode.replaceAll('_',' '),String(c.open_obligations)+(c.next_obligation?' · next '+fmtDate(c.next_obligation):''),badge(c.status,c.status==='ACTIVE'?'good':c.status==='DRAFT'?'warn':'muted')]),
+        contracts.map(c=>[html`<strong>${c.contract_no}</strong><br>${c.title}<br><small>${c.contract_type} · ${c.document_reference||'No evidence reference'}</small>`,c.vendor_name+(c.asset_name?' · '+c.asset_name:''),fmtDate(c.start_on)+' – '+fmtDate(c.end_on),inr(c.value_paise),c.renewal_mode.replaceAll('_',' '),String(c.open_obligations)+(c.next_obligation?' · next '+fmtDate(c.next_obligation):''),html`<div>${badge(c.status,c.status==='ACTIVE'?'good':c.status==='DRAFT'?'warn':'muted')}${editable&&!['EXPIRED','TERMINATED'].includes(c.status)?form({action:`/admin/contracts/${c.id}/status`,csrf:r.csrf,submit:'Record decision',body:html`
+            ${field({label:'New status',name:'status',type:'select',value:c.status,options:(c.status==='DRAFT'?[{value:'DRAFT',label:'Keep draft'},{value:'ACTIVE',label:'Activate signed agreement'},{value:'TERMINATED',label:'Withdraw draft'}]:[{value:'ACTIVE',label:'Keep active'},{value:'EXPIRED',label:'Expired'},{value:'TERMINATED',label:'Terminated'}])})}
+            ${field({label:'Decision / evidence reference',name:'decision_reference',required:true,value:c.document_reference||''})}
+            ${field({label:'Reason / committee resolution',name:'reason',required:true})}
+          `}) : ''}</div>`]),
         {empty:'No contracts recorded. Start with current security, housekeeping, lift, fire-safety and water/STP agreements.'})}
       ${editable?html`<h3>Register an agreement</h3>
         ${form({action:'/admin/contracts',csrf:r.csrf,submit:'Save contract',body:html`
@@ -122,6 +126,24 @@ function createContract(r){
   flashRedirect(r,'/admin/contracts','ok','Contract registered with a traceable reference.');
 }
 
+function updateContractStatus(r){
+  requireUser(r,'contract.manage');
+  const db=r.c.db,id=idParam(r.params.id),status=text(r.fields.status,20);
+  const reference=text(r.fields.decision_reference,160),reason=text(r.fields.reason,1000);
+  if(!['DRAFT','ACTIVE','EXPIRED','TERMINATED'].includes(status)||!reference||!reason)throw new UserError('Choose a valid status and record the supporting decision reference and reason.');
+  const old=one(db,'SELECT * FROM service_contracts WHERE id=?',id);
+  if(!old)throw new UserError('Contract not found.');
+  const allowed=old.status==='DRAFT'?['DRAFT','ACTIVE','TERMINATED']:old.status==='ACTIVE'?['ACTIVE','EXPIRED','TERMINATED']:[];
+  if(!allowed.includes(status))throw new UserError('This contract status is closed to further changes. Create a new record for a renewal or replacement agreement.');
+  if(status==='ACTIVE'&&!reference)throw new UserError('Activation requires the signed agreement reference.');
+  const now=new Date().toISOString();
+  transaction(db,()=>{
+    run(db,'UPDATE service_contracts SET status=?,document_reference=?,updated_at=? WHERE id=?',status,reference,now,id);
+    appendAudit(db,{actorId:r.user.id,action:'SERVICE_CONTRACT_STATUS_CHANGED',entity:'service_contracts',entityId:id,payload:{from:old.status,to:status,decision_reference:reference,reason}});
+  });
+  flashRedirect(r,'/admin/contracts','ok','Contract status decision recorded.');
+}
+
 function createObligation(r){
   requireUser(r,'contract.manage');
   const db=r.c.db,contractId=Number(r.fields.contract_id),title=text(r.fields.title,160),description=text(r.fields.description,1500),due=optionalDate(r.fields.due_on,'Due date'),ownerId=r.fields.owner_user_id?Number(r.fields.owner_user_id):null;
@@ -155,6 +177,7 @@ function updateObligation(r){
 export function contractRoutes(router){
   router.get('/admin/contracts',contractPage)
     .post('/admin/contracts',createContract,{back:'/admin/contracts'})
+    .post('/admin/contracts/:id/status',updateContractStatus,{back:'/admin/contracts'})
     .post('/admin/contracts/obligations',createObligation,{back:'/admin/contracts'})
     .post('/admin/contracts/obligations/:id',updateObligation,{back:'/admin/contracts'});
 }
