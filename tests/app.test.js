@@ -1615,7 +1615,7 @@ describe('society app', () => {
     assert.match(page.text, /Awaiting inspection/);
     assert.match(page.text, /Verified invoices/);
     assert.match(page.text, /Approved voucher history/);
-    assert.match(page.text, /name-matched/i);
+    assert.match(page.text, /legacy name-match/i);
     assert.equal((await member.get('/admin/vendor-intelligence')).status, 403);
   });
 
