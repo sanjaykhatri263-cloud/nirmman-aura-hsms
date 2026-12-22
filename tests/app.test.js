@@ -765,6 +765,78 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('bank statement imports are fingerprinted and reconcile exact one-to-one receipt and voucher amounts', async () => {
+    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    const paymentPage = await chair.get('/admin/payments');
+    const paymentSaved = await chair.post('/admin/payments', {
+      _csrf: csrfOf(paymentPage.text), flat_id: String(flatId('B', '101')), amount: '2000',
+      mode: 'NEFT', received_on: istDate(), purpose: 'MAINTENANCE', reference: 'BANK-RECON-RECEIPT-01', notes: '',
+    });
+    assert.equal(paymentSaved.status, 303);
+    const payment = one(app.c.db, "SELECT * FROM payments WHERE reference = 'BANK-RECON-RECEIPT-01'");
+    assert.ok(payment);
+    assert.equal(payment.status, 'CLEARED');
+
+    const voucher = one(app.c.db, "SELECT * FROM vouchers WHERE vendor_name = 'Demo Security Services' AND status = 'APPROVED'");
+    assert.ok(voucher);
+    const debit = (voucher.net_paise / 100).toFixed(2);
+    const csv = [
+      'date,description,reference,debit,credit',
+      `${istDate()},Member UPI collection,BANK-RECON-CREDIT-01,,2000.00`,
+      `${istDate()},Security services payment,BANK-RECON-DEBIT-01,${debit},`,
+      `${istDate()},Unidentified bank credit,BANK-RECON-UNKNOWN-01,,999.99`,
+    ].join('\n');
+    const page = await chair.get('/admin/bank-reconciliation');
+    assert.equal(page.status, 200);
+    const upload = new FormData();
+    upload.append('_csrf', csrfOf(page.text));
+    upload.append('account_label', 'Demo society current account');
+    upload.append('csv', new Blob([csv], { type: 'text/csv' }), 'bank-statement.csv');
+    const imported = await chair.upload('/admin/bank-reconciliation/import', upload);
+    assert.equal(imported.status, 303);
+    const batch = one(app.c.db, 'SELECT * FROM bank_statement_batches WHERE filename = ?', 'bank-statement.csv');
+    assert.ok(batch);
+    assert.equal(batch.row_count, 3);
+    assert.equal(batch.inserted_count, 3);
+
+    const creditLine = one(app.c.db, "SELECT * FROM bank_statement_lines WHERE reference = 'BANK-RECON-CREDIT-01'");
+    const debitLine = one(app.c.db, "SELECT * FROM bank_statement_lines WHERE reference = 'BANK-RECON-DEBIT-01'");
+    const unknownLine = one(app.c.db, "SELECT * FROM bank_statement_lines WHERE reference = 'BANK-RECON-UNKNOWN-01'");
+    assert.ok(creditLine && debitLine && unknownLine);
+
+    const wrong = await chair.post(`/admin/bank-reconciliation/${unknownLine.id}/match`, {
+      _csrf: csrfOf((await chair.get('/admin/bank-reconciliation')).text), match_type: 'PAYMENT', match_id: String(payment.id),
+    });
+    assert.equal(wrong.status, 303);
+    assert.equal(one(app.c.db, 'SELECT match_type FROM bank_statement_lines WHERE id = ?', unknownLine.id).match_type, null);
+
+    const matchedCredit = await chair.post(`/admin/bank-reconciliation/${creditLine.id}/match`, {
+      _csrf: csrfOf((await chair.get('/admin/bank-reconciliation')).text), match_type: 'PAYMENT', match_id: String(payment.id),
+    });
+    assert.equal(matchedCredit.status, 303);
+    assert.equal(one(app.c.db, 'SELECT match_type, match_id FROM bank_statement_lines WHERE id = ?', creditLine.id).match_type, 'PAYMENT');
+
+    const matchedDebit = await chair.post(`/admin/bank-reconciliation/${debitLine.id}/match`, {
+      _csrf: csrfOf((await chair.get('/admin/bank-reconciliation')).text), match_type: 'VOUCHER', match_id: String(voucher.id),
+    });
+    assert.equal(matchedDebit.status, 303);
+    assert.equal(one(app.c.db, 'SELECT match_type, match_id FROM bank_statement_lines WHERE id = ?', debitLine.id).match_type, 'VOUCHER');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'BANK_STATEMENT_IMPORTED' AND entity_id = ?", String(batch.id)));
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NOT NULL").n >= 2, true);
+
+    const duplicateUpload = new FormData();
+    duplicateUpload.append('_csrf', csrfOf((await chair.get('/admin/bank-reconciliation')).text));
+    duplicateUpload.append('account_label', 'Demo society current account');
+    duplicateUpload.append('csv', new Blob([csv], { type: 'text/csv' }), 'bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', duplicateUpload)).status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 1);
+
+    assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
+    assert.equal((await auditor.get('/admin/bank-reconciliation')).status, 200);
+    assert.equal((await auditor.post(`/admin/bank-reconciliation/${unknownLine.id}/match`, {})).status, 403);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('vendor CSV imports are permissioned, deduplicated and audited', async () => {
     const page = await chair.get('/admin/data-import');
     assert.equal(page.status, 200);
