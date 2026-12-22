@@ -685,7 +685,7 @@ function requestsPage(r) {
         ${card('Open 7+ days', String(agedOpen), 'Ageing indicator, not an invented SLA', agedOpen ? 'warn' : 'good')}
       </section>
       ${table(
-        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Action' }],
+        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Action' }],
         rows.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           q.status === 'OPEN' && ageDays(q) >= 14 ? badge(`${ageDays(q)} days open`, 'bad') : q.status === 'OPEN' && ageDays(q) >= 7 ? badge(`${ageDays(q)} days open`, 'warn') : `${ageDays(q)} days`,
@@ -695,7 +695,10 @@ function requestsPage(r) {
           q.status === 'OPEN' && canAssign
             ? form({ action: `/admin/requests/${q.id}/assign`, csrf: r.csrf, submit: 'Save owner', body: field({ label: 'Internal owner', name: 'assignee_user_id', type: 'select', value: q.assignee_user_id ?? '', options: [{ value: '', label: 'Needs triage / unassign' }, ...officers.map((u) => ({ value: u.id, label: `${u.name} · ${u.role}` }))] }) })
             : (q.assignee_name || (q.status === 'OPEN' ? 'Needs triage' : '—')),
-          badge(q.status === 'DONE' ? 'Closed' : 'Open', q.status === 'DONE' ? 'good' : 'warn'),
+          html`${badge(q.status === 'DONE' ? 'Closed' : 'Open', q.status === 'DONE' ? 'good' : 'warn')}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`,
+          q.status === 'OPEN' && canAssign
+            ? form({ action: `/admin/requests/${q.id}/update`, csrf: r.csrf, submit: 'Save update', body: field({ label: 'Progress update visible to member', name: 'progress_note', type: 'textarea', rows: 2, value: q.progress_note ?? '', placeholder: 'What has been checked or what happens next?' }) })
+            : (q.progress_note || '—'),
           q.status === 'OPEN'
             ? html`<form method="post" action="/admin/requests/${q.id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark resolved</button></form>`
             : '—',
@@ -727,6 +730,22 @@ function assignRequest(r) {
   flashRedirect(r, '/admin/requests', 'ok', assigneeId ? 'Request owner updated.' : 'Request returned to the triage queue.');
 }
 
+function updateRequestProgress(r) {
+  requireUser(r, 'maintenance.manage');
+  const id = idParam(r.params.id);
+  const row = one(r.c.db, 'SELECT id, status, progress_note FROM member_requests WHERE id = ?', id);
+  if (!row) throw new HttpError(404, 'That request could not be found.');
+  if (row.status !== 'OPEN') throw new UserError('Progress updates can only be added to an open request.');
+  const note = text(r.fields.progress_note, 1000);
+  if (note.length < 5) throw new UserError('Write a useful progress update of at least 5 characters.');
+  const now = new Date().toISOString();
+  transaction(r.c.db, () => {
+    run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { noteLength: note.length, previousNoteLength: (row.progress_note ?? '').length } });
+  });
+  flashRedirect(r, '/admin/requests', 'ok', 'Member-visible progress update saved.');
+}
+
 function resolveRequest(r) {
   requireUser(r, 'admin.view');
   const id = idParam(r.params.id);
@@ -756,5 +775,6 @@ export function adminRoutes(router) {
     .get('/admin/audit', auditPage)
     .get('/admin/requests', requestsPage)
     .post('/admin/requests/:id/assign', assignRequest, { back: '/admin/requests' })
+    .post('/admin/requests/:id/update', updateRequestProgress, { back: '/admin/requests' })
     .post('/admin/requests/:id/done', resolveRequest, { back: '/admin/requests' });
 }
