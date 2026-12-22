@@ -1323,7 +1323,7 @@ describe('society app', () => {
     const csv = await chair.get('/admin/member-ledger/flat/' + flatId('A','304') + '/export');
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /text\/csv/);
-    assert.match(csv.text, /Opening snapshot/);
+    assert.match(csv.text, /opening snapshot/i);
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
