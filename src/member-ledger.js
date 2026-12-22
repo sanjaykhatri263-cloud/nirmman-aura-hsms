@@ -1,6 +1,7 @@
 import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
+import { istDate } from './dates.js';
 import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
 import { flashRedirect, idParam, parseRupees, render, requireUser, text, UserError, validDate } from './pages/common.js';
 
@@ -119,7 +120,7 @@ function createOpeningBalance(r) {
   const amount = parseRupees(r.fields.amount);
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new UserError('Enter a positive amount in rupees.');
   const asOf = validDate(r.fields.as_of_date);
-  if (!asOf || asOf > new Date().toISOString().slice(0,10)) throw new UserError('Choose a valid past or current as-of date.');
+  if (!asOf || asOf > istDate()) throw new UserError('Choose a valid past or current as-of date.');
   const evidence = text(r.fields.evidence_reference,180).trim();
   const note = text(r.fields.note,1000).trim();
   if (evidence.length < 5 || note.length < 10) throw new UserError('Add a meaningful source reference and explanation.');
