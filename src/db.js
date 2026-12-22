@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 29;
+export const SCHEMA_VERSION = 30;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -686,6 +686,16 @@ CREATE TABLE IF NOT EXISTS purchase_delivery_inventory_links (
   UNIQUE(purchase_order_delivery_id,item_id)
 );
 CREATE INDEX IF NOT EXISTS purchase_delivery_inventory_delivery_idx ON purchase_delivery_inventory_links(purchase_order_delivery_id);
+
+CREATE TABLE IF NOT EXISTS vendor_invoice_voucher_links (
+  id INTEGER PRIMARY KEY,
+  vendor_invoice_id INTEGER NOT NULL REFERENCES vendor_invoices(id),
+  voucher_id INTEGER NOT NULL UNIQUE REFERENCES vouchers(id),
+  allocated_paise INTEGER NOT NULL CHECK (allocated_paise > 0),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS vendor_invoice_voucher_invoice_idx ON vendor_invoice_voucher_links(vendor_invoice_id,created_at);
 
 CREATE TABLE IF NOT EXISTS migration_batches (
   id INTEGER PRIMARY KEY,
