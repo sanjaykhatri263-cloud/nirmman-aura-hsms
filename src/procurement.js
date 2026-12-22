@@ -32,6 +32,7 @@ function procurementPage(r) {
     <header class="page-heading">
       <p class="eyebrow">AURA INTELLIGENCE · SOURCING & COMMITMENT CONTROL</p>
       <h1>Procurement & Contract Intelligence</h1>
+      <p><a href="/admin/po-fulfilment">Open delivery, quality inspection & invoice assurance ↗</a></p>
       <p class="muted">Trace a society requirement from budget intent through vendor quotations, conflict declarations and an independently approved purchase order. This module records procurement decisions; it does not transfer money.</p>
     </header>
     <section class="grid-cards">
