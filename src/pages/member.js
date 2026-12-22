@@ -68,7 +68,7 @@ function noticesFor(r, limit) {
   const relation = currentRelation(r);
   const audiences = relation === 'OWNER' || relation === 'CO_OWNER' ? ['ALL', 'OWNERS'] : ['ALL'];
   const marks = audiences.map(() => '?').join(', ');
-  return many(r.c.db, `SELECT * FROM notices WHERE audience IN (${marks}) ORDER BY published_at DESC, id DESC LIMIT ?`, ...audiences, limit);
+  return many(r.c.db, `SELECT n.*, a.acknowledged_at FROM notices n LEFT JOIN notice_acknowledgements a ON a.notice_id=n.id AND a.user_id=? WHERE n.audience IN (${marks}) ORDER BY n.published_at DESC, n.id DESC LIMIT ?`, r.user.id, ...audiences, limit);
 }
 
 /** A receipt as a printable page. Used by members for their own flat and by the office for any flat. */
@@ -586,13 +586,27 @@ async function fetchAndSend(r, doc, version) {
 function noticesPage(r) {
   requireUser(r);
   const list = noticesFor(r, 100);
-  render(r, {
-    title: 'Notices',
-    body: html`<h1>Notices</h1>
-      ${list.length
-        ? list.map((n) => html`<article class="notice"><h2>${n.title}</h2><p class="muted">${fmtDateTime(n.published_at)}</p><p class="prewrap">${n.body}</p></article>`)
-        : html`<p class="muted">No notices yet.</p>`}`,
+  render(r, { title: 'Notices', body: html`<h1>Notices</h1>
+    <p class="muted">Read the notice and, where requested, confirm that you have seen it.</p>
+    ${list.length ? list.map((n) => html`<article class="notice"><h2>${n.title}</h2><p class="muted">${fmtDateTime(n.published_at)}</p><p class="prewrap">${n.body}</p>
+      ${n.acknowledged_at ? html`<p>${badge('Acknowledged', 'good')} <small class="muted">${fmtDateTime(n.acknowledged_at)}</small></p>` : html`<form method="post" action="/me/notices/${n.id}/acknowledge"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit">I have seen this notice</button></form>`}
+    </article>`) : html`<p class="muted">No notices yet.</p>`}</section>` });
+}
+
+function acknowledgeNotice(r) {
+  requireUser(r);
+  const id = idParam(r.params.id);
+  const relation = currentRelation(r);
+  const audiences = relation === 'OWNER' || relation === 'CO_OWNER' ? ['ALL', 'OWNERS'] : ['ALL'];
+  const marks = audiences.map(() => '?').join(',');
+  const notice = one(r.c.db, `SELECT id FROM notices WHERE id=? AND audience IN (${marks})`, id, ...audiences);
+  if (!notice) throw new HttpError(404, 'Notice not found');
+  const created = transaction(r.c.db, () => {
+    const result = run(r.c.db, 'INSERT OR IGNORE INTO notice_acknowledgements (notice_id,user_id,acknowledged_at) VALUES (?,?,?)', id, r.user.id, new Date().toISOString());
+    if (result.changes) appendAudit(r.c.db, { actorId: r.user.id, action: 'NOTICE_ACKNOWLEDGED', entity: 'notices', entityId: id, payload: { acknowledgement: 'IN_APP_SEEN' } });
+    return result.changes;
   });
+  flashRedirect(r, '/me/notices', 'ok', created ? 'Your acknowledgement has been recorded.' : 'Your acknowledgement was already recorded.');
 }
 
 function requestsPage(r) {
@@ -747,6 +761,7 @@ export function memberRoutes(router) {
     .post('/me/documents/:id/confirm', confirmDetails, { back: (p) => `/me/documents/${p.id}/review` })
     .get('/me/documents/:id/file/:version', downloadFile)
     .get('/me/notices', noticesPage)
+    .post('/me/notices/:id/acknowledge', acknowledgeNotice, { back: '/me/notices' })
     .get('/me/requests', requestsPage)
     .post('/me/requests', postRequest, { back: '/me/requests' })
     .post('/me/requests/:id/feedback', submitRequestFeedback, { back: '/me/requests' })
