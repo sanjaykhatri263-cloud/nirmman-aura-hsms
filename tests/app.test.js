@@ -431,6 +431,13 @@ describe('society app', () => {
     const feedbackSummary = await chair.get('/admin/service-experience');
     assert.match(feedbackSummary.text, /Member feedback follow-up/);
     assert.match(feedbackSummary.text, /2\/5/);
+    const submittedPage = await member.get('/me/requests');
+    assert.match(submittedPage.text, /Feedback submitted/);
+    const duplicateFeedback = await member.post(`/me/requests/${request.id}/feedback`, {
+      _csrf: csrfOf(submittedPage.text), rating: '4', comment: 'Second response should not replace the first.',
+    });
+    assert.equal(duplicateFeedback.status, 303, 'duplicate feedback is handled with a clear form message');
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM member_request_feedback WHERE request_id = ?', request.id).n, 1);
     const progressRequest = one(app.c.db, "SELECT id FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     run(app.c.db, "UPDATE member_requests SET status = 'OPEN', resolved_at = NULL WHERE id = ?", progressRequest.id);
     const progressPage = await chair.get('/admin/requests');
