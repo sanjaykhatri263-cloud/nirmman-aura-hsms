@@ -549,6 +549,30 @@ describe('society app', () => {
     }
   });
 
+  test('committee adds custom compliance obligations with validation and an audit event', async () => {
+    const page = await chair.get('/admin/compliance');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Add a society-specific obligation/);
+    const fy = fyOf(istDate(), app.c.rules.fy_start_month ?? 4);
+    const saved = await chair.post('/admin/compliance/custom', {
+      _csrf: csrfOf(page.text), title: 'Annual fire equipment inspection', category: 'Fire safety',
+      fy, due_on: '2027-01-15', source: 'Sample committee action; verify with fire consultant',
+    });
+    assert.equal(saved.status, 303);
+    const obligation = one(app.c.db, "SELECT * FROM compliance_items WHERE title = ?", 'Annual fire equipment inspection');
+    assert.ok(obligation);
+    assert.equal(obligation.fy, fy);
+    assert.equal(obligation.status, 'OPEN');
+    assert.equal(obligation.source, 'Sample committee action; verify with fire consultant');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMPLIANCE_OBLIGATION_CREATED' AND entity_id = ?", String(obligation.id)));
+    const invalid = await chair.post('/admin/compliance/custom', {
+      _csrf: csrfOf((await chair.get('/admin/compliance')).text), title: 'Invalid year item', category: 'Governance',
+      fy: '2026-28', due_on: '2027-01-20', source: 'Test',
+    });
+    assert.equal(invalid.status, 303);
+    assert.match((await chair.get('/admin/compliance')).text, /financial year in YYYY-YY format/i);
+    assert.equal((await member.post('/admin/compliance/custom', { title: 'Member task', category: 'Other', fy, due_on: '2027-01-01' })).status, 403);
+  });
   test('finance dashboard uses vouchers and saves category budgets with an audit event', async () => {
     const page = await chair.get('/admin/finance');
     assert.equal(page.status, 200);
