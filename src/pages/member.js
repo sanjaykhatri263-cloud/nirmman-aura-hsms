@@ -65,6 +65,9 @@ function currentRelation(r) {
 
 /** Notices this member may read. Owner-only notices go to owners and co-owners. Committee notices never reach members. */
 function noticesFor(r, limit) {
+  if (r.user.role !== 'MEMBER') {
+    return many(r.c.db, "SELECT * FROM notices WHERE audience = 'COMMITTEE' ORDER BY published_at DESC, id DESC LIMIT ?", limit);
+  }
   const relation = currentRelation(r);
   const audiences = relation === 'OWNER' || relation === 'CO_OWNER' ? ['ALL', 'OWNERS'] : ['ALL'];
   const marks = audiences.map(() => '?').join(', ');
@@ -589,10 +592,35 @@ function noticesPage(r) {
   render(r, {
     title: 'Notices',
     body: html`<h1>Notices</h1>
+      <p class="muted">Read the notice and acknowledge it when you have reviewed it. Your acknowledgement is recorded against your signed-in account.</p>
       ${list.length
-        ? list.map((n) => html`<article class="notice"><h2>${n.title}</h2><p class="muted">${fmtDateTime(n.published_at)}</p><p class="prewrap">${n.body}</p></article>`)
+        ? list.map((n) => {
+            const ack = one(r.c.db, 'SELECT acknowledged_at FROM notice_acknowledgements WHERE notice_id = ? AND user_id = ?', n.id, r.user.id);
+            return html`<article class="notice"><h2>${n.title}</h2><p class="muted">${fmtDateTime(n.published_at)}</p><p class="prewrap">${n.body}</p>
+              ${ack
+                ? html`<p class="muted">✓ Acknowledged on ${fmtDateTime(ack.acknowledged_at)}</p>`
+                : form({ action: `/me/notices/${n.id}/acknowledge`, csrf: r.csrf, className: 'inline', submit: 'Acknowledge notice', body: html`<p class="muted">This records that you are acknowledging this notice in the portal.</p>` })}
+            </article>`;
+          })
         : html`<p class="muted">No notices yet.</p>`}`,
   });
+}
+
+function acknowledgeNotice(r) {
+  requireUser(r);
+  const noticeId = idParam(r.params.id);
+  const visible = noticesFor(r, 10000).some((n) => n.id === noticeId);
+  if (!visible) throw new HttpError(404, 'Notice not found.');
+  const acknowledgedAt = new Date().toISOString();
+  transaction(r.c.db, () => {
+    const result = run(r.c.db,
+      'INSERT OR IGNORE INTO notice_acknowledgements (notice_id, user_id, acknowledged_at) VALUES (?, ?, ?)',
+      noticeId, r.user.id, acknowledgedAt);
+    if (result.changes > 0) {
+      appendAudit(r.c.db, { actorId: r.user.id, action: 'NOTICE_ACKNOWLEDGED', entity: 'notices', entityId: noticeId, payload: { audience: one(r.c.db, 'SELECT audience FROM notices WHERE id = ?', noticeId)?.audience ?? null } });
+    }
+  });
+  flashRedirect(r, '/me/notices', 'ok', 'Your acknowledgement has been recorded.');
 }
 
 function requestsPage(r) {
@@ -747,6 +775,7 @@ export function memberRoutes(router) {
     .post('/me/documents/:id/confirm', confirmDetails, { back: (p) => `/me/documents/${p.id}/review` })
     .get('/me/documents/:id/file/:version', downloadFile)
     .get('/me/notices', noticesPage)
+    .post('/me/notices/:id/acknowledge', acknowledgeNotice, { back: '/me/notices' })
     .get('/me/requests', requestsPage)
     .post('/me/requests', postRequest, { back: '/me/requests' })
     .post('/me/requests/:id/feedback', submitRequestFeedback, { back: '/me/requests' })

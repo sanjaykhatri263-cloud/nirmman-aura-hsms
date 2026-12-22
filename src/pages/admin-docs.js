@@ -410,17 +410,30 @@ function noticesPage(r) {
         (SELECT COUNT(*) FROM notifications x WHERE x.idempotency_key LIKE 'notice:' || n.id || ':%') AS messages
        FROM notices n LEFT JOIN users u ON u.id = n.published_by
       ORDER BY n.id DESC LIMIT 50`,
-  );
+  ).map((n) => {
+    const counts = one(db, `SELECT COUNT(*) AS eligible,
+        SUM(CASE WHEN a.user_id IS NOT NULL THEN 1 ELSE 0 END) AS acknowledged
+      FROM users recipient
+      LEFT JOIN notice_acknowledgements a ON a.notice_id = ? AND a.user_id = recipient.id
+      WHERE recipient.active = 1 AND (
+        (? = 'ALL' AND recipient.role = 'MEMBER') OR
+        (? = 'OWNERS' AND recipient.role = 'MEMBER' AND recipient.relation IN ('OWNER','CO_OWNER')) OR
+        (? = 'COMMITTEE' AND recipient.role != 'MEMBER')
+      )`, n.id, n.audience, n.audience, n.audience);
+    const acknowledged = counts?.acknowledged ?? 0;
+    const eligible = counts?.eligible ?? 0;
+    return { ...n, eligible, acknowledged, pending: Math.max(0, eligible - acknowledged) };
+  });
   const canPublish = can(r.user, 'notice.publish');
   const audienceLabel = (a) => labelOf(Object.fromEntries(NOTICE_AUDIENCES), a);
   render(r, {
     title: 'Notices',
     body: html`
       <h1>Notices</h1>
-      <p class="muted">Notices appear in the member portal. Tick the box to also send a short message with the title. The notice text itself stays in the portal, so it is not sent by SMS or email.</p>
+      <p class="muted">Notices appear in the member portal. Acknowledgement counts show explicit in-app responses from eligible active accounts; pending means no acknowledgement is recorded. These counts are not proof of legal service or that a person read or understood the notice. Tick the box to also send a short message with the title; the notice text itself stays in the portal.</p>
       ${table(
-        [{ label: 'Published' }, { label: 'Title' }, { label: 'Audience' }, { label: 'By' }, { label: 'Messages', align: 'right' }],
-        notices.map((n) => [fmtDateTime(n.published_at), n.title, audienceLabel(n.audience), n.publisher ?? '—', String(n.messages)]),
+        [{ label: 'Published' }, { label: 'Title' }, { label: 'Audience' }, { label: 'By' }, { label: 'Acknowledged', align: 'right' }, { label: 'Pending', align: 'right' }, { label: 'Messages', align: 'right' }],
+        notices.map((n) => [fmtDateTime(n.published_at), n.title, audienceLabel(n.audience), n.publisher ?? '—', `${n.acknowledged} / ${n.eligible}`, String(n.pending), String(n.messages)]),
         { empty: 'No notices yet.' },
       )}
       ${canPublish
