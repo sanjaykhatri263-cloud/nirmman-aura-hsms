@@ -1,6 +1,6 @@
 import { appendAudit } from './audit.js';
 import { many, one, run, transaction } from './db.js';
-import { badge, field, fmtDate, html, table } from './html.js';
+import { badge, field, fmtDate, form, html, table } from './html.js';
 import { HttpError } from './http.js';
 import { flashRedirect, idParam, optionalDate, render, requireUser, text, UserError } from './pages/common.js';
 
@@ -38,14 +38,15 @@ function ownershipPage(r) {
       <p>Enter the name exactly as shown in the source document. Add a document vault reference or other evidence reference. Keep the entry unverified until an authorised office bearer checks the source. Do not use this page to decide legal title, membership admission or billing liability.</p>
     </section>
     ${canEdit?html`<h2>Add ownership record</h2>
-      ${field({label:'Flat',name:'flat_id',type:'select',required:true,options:[{value:'',label:'Choose a flat'},...flats.map(f=>({value:String(f.id),label:f.wing+'-'+f.number}))]})}
-      ${field({label:'Owner name (as in source document)',name:'owner_name',required:true})}
-      ${field({label:'Ownership relation',name:'relation',type:'select',required:true,value:'OWNER',options:[{value:'OWNER',label:'Owner'},{value:'CO_OWNER',label:'Co-owner'},{value:'OTHER',label:'Other recorded interest'}]})}
-      ${field({label:'Ownership share (%) — optional',name:'ownership_share_percent',type:'number',min:'0.01',max:'100',step:'0.01',help:'Leave blank if the source does not specify a percentage.'})}
-      ${field({label:'Effective from',name:'effective_from',type:'date',required:true})}
-      ${field({label:'Evidence reference',name:'evidence_reference',placeholder:'Document vault reference / agreement reference / page number',help:'Do not enter Aadhaar, PAN or other sensitive identity numbers.'})}
-      ${field({label:'Office note',name:'notes',type:'textarea',rows:2})}
-      ${html`<form method="post" action="/admin/ownership" class="form"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="flat_id" value=""><p class="muted">Use the form fields above in the full application. Submit the ownership record below.</p><button type="submit">Add ownership record</button></form>`}`:''}
+      ${form({action:'/admin/ownership',csrf:r.csrf,submit:'Add ownership record',body:html`
+        ${field({label:'Flat',name:'flat_id',type:'select',required:true,options:[{value:'',label:'Choose a flat'},...flats.map(f=>({value:String(f.id),label:f.wing+'-'+f.number}))]})}
+        ${field({label:'Owner name (as in source document)',name:'owner_name',required:true})}
+        ${field({label:'Ownership relation',name:'relation',type:'select',required:true,value:'OWNER',options:[{value:'OWNER',label:'Owner'},{value:'CO_OWNER',label:'Co-owner'},{value:'OTHER',label:'Other recorded interest'}]})}
+        ${field({label:'Ownership share (%) — optional',name:'ownership_share_percent',type:'number',min:'0.01',max:'100',step:'0.01',help:'Leave blank if the source does not specify a percentage.'})}
+        ${field({label:'Effective from',name:'effective_from',type:'date',required:true})}
+        ${field({label:'Evidence reference',name:'evidence_reference',placeholder:'Document vault reference / agreement reference / page number',help:'Do not enter Aadhaar, PAN or other sensitive identity numbers.'})}
+        ${field({label:'Office note',name:'notes',type:'textarea',rows:2})}
+      `})}`:''}
     <h2>Ownership history</h2>
     ${table([{label:'Flat'},{label:'Owner / interest'},{label:'Share',align:'right'},{label:'Period'},{label:'Evidence'},{label:'Verification'},{label:'Action'}],
       rows.map(o=>[
