@@ -1844,7 +1844,7 @@ describe('society app', () => {
     run(app.c.db, `INSERT INTO opening_balance_records
       (flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at)
       VALUES (?,'RECEIVABLE',2000000,'2026-12-01','FY2026-27 interim signed schedule','Replacement historical receivable snapshot for regression test.','APPROVED',?,? ,?,?)`,
-      flatId('A','304'), record.created_by, new Date().toISOString(), record.reviewed_by, new Date().toISOString());
+      flatId('A','304'), record.created_by, new Date().toISOString(), final.reviewed_by, new Date().toISOString());
     const latestDossier = await chair.get('/admin/flats/' + flatId('A','304'));
     assert.equal(latestDossier.status, 200);
     assert.match(latestDossier.text, /Latest approved snapshot/);
