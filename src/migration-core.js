@@ -45,7 +45,7 @@ export function parseImportCsv(input, options = {}) {
       row.push(cell); cell = ''; afterQuote = false;
       if (row.some((v) => v.trim() !== '')) {
         rows.push(row);
-        if (rows.length > maxRows + 1) throw new ImportValidationError(`The CSV contains more than ' + maxRows.toLocaleString('en-US') + ' data rows.`, 'TOO_MANY_ROWS');
+        if (rows.length > maxRows + 1) throw new ImportValidationError(`The CSV contains more than ${maxRows.toLocaleString('en-US')} data rows.`, 'TOO_MANY_ROWS');
       }
       row = [];
     } else if (!afterQuote) cell += ch;
@@ -133,7 +133,7 @@ export function previewFlatImport(csvText, existingFlats = []) {
     if (!OCCUPANCIES.has(occupancy)) errors.push({ row: record.sourceRow, code: 'INVALID_OCCUPANCY', message: 'Occupancy must be OWNER_OCCUPIED, RENTED or VACANT.' });
     if (floor === undefined || area === undefined || !OCCUPANCIES.has(occupancy)) continue;
     if (area === null) warnings.push({ row: record.sourceRow, code: 'AREA_MISSING', message: 'Carpet area is blank; billing cannot proceed for this flat until the area is verified.' });
-    accepted.push(Object.freeze({ sourceRow: record.sourceRow, wing, number, floor, carpetSqft: area ?? 0, occupancy }));
+    accepted.push(Object.freeze({ sourceRow: record.sourceRow, wing, number, floor, carpetSqft: area, occupancy }));
   }
   const fatalHeader = headerErrors.length > 0;
   const ready = !fatalHeader && errors.length === 0 && accepted.length > 0;
