@@ -326,3 +326,8 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Displays open work without a registered internal owner separately, with direct links to the source registers.
 - Deliberately avoids composite scores, rankings or performance grades. The page explains that task complexity, dependencies, absence, external sub-committees, reassignment history and unrecorded work are not fully represented.
 - Counts are operational prompts based on current register links and event history, not an employee appraisal or proof of committee effectiveness. No source records are changed.
+
+
+## Release readiness and completion gates
+
+The authoritative distinction between public demo, controlled AURA pilot and production readiness is maintained in [`docs/release-readiness.md`](./release-readiness.md). Do not equate feature delivery, green CI or a live static demo with operational readiness. Finance acceptance must reconcile source records and professional review before a pilot; the current operational registers are not a complete double-entry accounting system or certified financial statements.
