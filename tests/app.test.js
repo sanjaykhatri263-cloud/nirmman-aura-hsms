@@ -199,6 +199,16 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/project-lifecycle')).status, 303);
   });
 
+  test('committee briefing pack joins governance, service, finance and contract queues', async () => {
+    const page = await chair.get('/admin/committee-briefing');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Committee Briefing Pack/);
+    assert.match(page.text, /Decision and attention queue/);
+    assert.match(page.text, /Upcoming committee meetings/);
+    assert.match(page.text, /Print briefing pack/);
+    assert.equal((await member.get('/admin/committee-briefing')).status, 303);
+  });
+
   test('the chairman creates a flat-B owner and a treasurer', async () => {
     const page = await chair.get('/admin/users');
     const token = csrfOf(page.text);
