@@ -490,6 +490,12 @@ function tasksCommandPage(r) {
   const soonOn = soon.toISOString().slice(0, 10);
   const actions = many(r.c.db, `SELECT a.id, a.title, COALESCE(u.name, a.assigned_to) AS owner, a.assignee_user_id, a.due_on, a.status, 'Committee action' AS kind
     FROM committee_actions a LEFT JOIN users u ON u.id = a.assignee_user_id WHERE a.status IN ('OPEN','IN_PROGRESS') ORDER BY a.due_on IS NULL, a.due_on LIMIT 300`);
+  const closureReviews = many(r.c.db, `SELECT a.id,a.title,a.assigned_to,a.updated_at,a.closure_note,a.closure_evidence_reference,
+      maker.name AS submitted_by
+    FROM committee_actions a LEFT JOIN users maker ON maker.id=a.completed_by
+    WHERE a.status='DONE' AND a.closure_review_status='PENDING'
+    ORDER BY a.updated_at,a.id LIMIT 200`);
+
   const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(u.name, v.name, 'Unassigned') AS owner, w.assignee_user_id, w.due_on, w.status, 'Work order' AS kind
     FROM work_orders w LEFT JOIN vendors v ON v.id = w.vendor_id LEFT JOIN users u ON u.id = w.assignee_user_id WHERE w.status IN ('OPEN','IN_PROGRESS') ORDER BY w.due_on IS NULL, w.due_on LIMIT 300`);
   const obligations = many(r.c.db, `SELECT o.id, o.title, COALESCE(u.name, 'Unassigned') AS owner,
@@ -515,6 +521,14 @@ function tasksCommandPage(r) {
       ${card('Overdue', String(overdue.length), 'Past the target date', overdue.length ? 'bad' : 'good')}
       ${card('Due in 7 days', String(dueSoon.length), 'Needs near-term attention', dueSoon.length ? 'warn' : 'good')}
       ${card('Unscheduled', String(all.filter((x) => !x.due_on && x.kind !== 'Member request').length), 'Tasks without a target date (requests have no invented due date)')}
+      ${card('Closure reviews', String(closureReviews.length), 'Completed work awaiting independent check', closureReviews.length ? 'warn' : 'good')}
+    </section>
+    <section class="panel">
+      <h2>Independent closure review queue</h2>
+      <p class="muted">These actions have been marked complete by their submitter but still need a different authorised office-bearer to check the outcome and evidence.</p>
+      ${closureReviews.length ? table([{label:'Action'},{label:'Submitted by'},{label:'Evidence reference'},{label:'Submitted'},{label:'Open'}],
+        closureReviews.map(a=>[a.title,a.submitted_by||'Office bearer',a.closure_evidence_reference||'Missing reference',fmtDate(a.updated_at.slice(0,10)),html`<a href="/admin/actions">Review in Action Tracker ↗</a>`]),
+        {empty:'No closure reviews pending.'}) : '<p class="muted">No action closures are currently waiting for independent review. This is not a certification that all work has been completed.</p>'}
     </section>
     <h2>Priority follow-up queue</h2>
     ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due / received' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.kind === 'Member request' ? `Received ${x.age_days} days ago` : x.due_on ? fmtDate(x.due_on) : 'No date', x.kind === 'Member request' && !x.assignee_user_id ? badge('Needs triage', 'warn') : x.kind === 'Member request' && x.age_days >= 14 ? badge('Open 14+ days', 'bad') : x.kind === 'Member request' && x.age_days >= 7 ? badge('Open 7+ days', 'warn') : x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
