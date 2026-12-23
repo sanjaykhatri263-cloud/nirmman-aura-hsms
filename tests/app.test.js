@@ -190,6 +190,16 @@ describe('society app', () => {
     assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
   });
 
+  test('committee companion offers per-task Marathi mentor steps, evidence and traps', async () => {
+    const page = await chair.get('/admin/committee-companion');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /समिती कृती साथी/);
+    assert.match(page.text, /हे काम कसे करायचे\?/);
+    assert.match(page.text, /कोणता पुरावा जतन करायचा/);
+    assert.match(page.text, /ही चूक टाळा/);
+    assert.match(page.text, /मॉडेल उपविधीला संस्थेची नोंदणीकृत प्रत समजू नका/);
+  });
+
   test('project lifecycle intelligence connects procurement, delivery, invoice and contract stages', async () => {
     const page = await chair.get('/admin/project-lifecycle');
     assert.equal(page.status, 200);
