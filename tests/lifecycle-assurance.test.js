@@ -30,7 +30,7 @@ test('combines source snapshots into explicit review reasons without an opaque s
 });
 
 test('missing schedule, service history and cost evidence remain visible as separate gaps',()=>{
-  const asset={...base,id:2,name:'Water Pump B',next_service_on:null,last_service_on:null,cost_events_12m:0,service_spend_12m:0};
+  const asset={...base,id:2,name:'Water Pump B',next_service_on:null,warranty_until:null,last_service_on:null,cost_events_12m:0,service_spend_12m:0};
   const snapshot=buildLifecycleAssurance({
     lifecycleRows:[asset],
     reliabilityRows:[],
@@ -69,7 +69,7 @@ test('clean record set is not labelled safe or certified',()=>{
 
 test('records without matching reliability snapshot are retained and never silently discarded',()=>{
   const snapshot=buildLifecycleAssurance({
-    lifecycleRows:[{...base,id:5,name:'Fire Pump',next_service_on:null,last_service_on:null,cost_events_12m:0}],
+    lifecycleRows:[{...base,id:5,name:'Fire Pump',next_service_on:null,warranty_until:null,last_service_on:null,cost_events_12m:0}],
     reliabilityRows:[],
     today:'2026-12-23',
     dueHorizon:'2027-01-22',
