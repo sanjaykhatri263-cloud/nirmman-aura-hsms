@@ -90,3 +90,18 @@ test('personal mentor start date uses a real India calendar day', () => {
   assert.equal(state.start, '2026-12-24');
   assert.equal(state.day, 1);
 });
+
+test('mentor step completion is persistent per user, reversible, and isolated', async () => {
+ const { mentorStepState, setMentorStepComplete } = await import('../src/committee-mentor.js'); setup();
+ assert.equal(mentorStepState(db, 11, 0, 0), false);
+ assert.deepEqual(setMentorStepComplete(db, 11, 0, 0, true), { previous: false, complete: true });
+ assert.equal(mentorStepState(db, 11, 0, 0), true); assert.equal(mentorStepState(db, 12, 0, 0), false);
+ assert.deepEqual(setMentorStepComplete(db, 11, 0, 0, false), { previous: true, complete: false });
+ assert.equal(mentorStepState(db, 11, 0, 0), false);
+});
+test('mentor step completion rejects unknown steps and invalid users', async () => {
+ const { mentorStepState, setMentorStepComplete } = await import('../src/committee-mentor.js'); setup();
+ assert.throws(() => mentorStepState(db, 11, 99, 0), /कृती ओळखता आली नाही/);
+ assert.throws(() => setMentorStepComplete(db, 0, 0, 0, true), /वापरकर्ता ओळख पडताळता आली नाही/);
+ assert.throws(() => setMentorStepComplete(db, 11, 0, 0, 'yes'), /स्थिती वैध नाही/);
+});
