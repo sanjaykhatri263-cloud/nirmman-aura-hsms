@@ -17,8 +17,8 @@ test('CSV parser rejects malformed quoting and duplicate headings', () => {
 test('CSV parser rejects empty, NUL, oversized and over-limit files', () => {
   assert.throws(() => parseImportCsv(''), /empty/i);
   assert.throws(() => parseImportCsv('wing,number\nA,\u0000101'), /NUL/i);
-  assert.throws(() => parseImportCsv('x'.repeat(20), { maxBytes: 10 }), /2 MB/);
-  assert.throws(() => parseImportCsv('wing,number\n' + Array.from({ length: 3 }, (_, i) => `A,${i}`).join('\n'), { maxRows: 2 }), /5,000/);
+  assert.throws(() => parseImportCsv('x'.repeat(20), { maxBytes: 10 }), /byte import limit/);
+  assert.throws(() => parseImportCsv('wing,number\n' + Array.from({ length: 3 }, (_, i) => `A,${i}`).join('\n'), { maxRows: 2 }), /more than 2 data rows/);
 });
 
 test('flat preview normalises unit keys and never writes or overwrites existing units', () => {
