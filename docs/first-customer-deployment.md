@@ -6,7 +6,7 @@
 
 - Node.js application, Node 22.13 or newer.
 - SQLite database, encrypted document vault and backups stored beneath `/var/data`.
-- One Render web-service instance in Singapore with a 5 GB persistent disk.
+- One Render web-service instance in Singapore on the 0.5 CPU / 512 MB plan with a 5 GB persistent disk. At Render's currently published rates this is approximately USD $7/month compute + $1.25/month disk = USD $8.25/month base, before bandwidth overages, email-provider charges, taxes and currency conversion. Reconfirm pricing at checkout.
 - HTTPS public endpoint and `/healthz` readiness check.
 - GitHub CI checks gate automatic deployments.
 - Email OTP through Resend as the initial notification path. This supports email addresses, not mobile-number OTP. SMS/WhatsApp requires a separately configured gateway and DLT-compliant templates.
