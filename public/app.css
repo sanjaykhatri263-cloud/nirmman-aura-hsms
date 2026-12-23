@@ -1304,7 +1304,7 @@ body {
   line-height: 1.35;
   letter-spacing: .005em;
 }
-:root[data-theme="dark"] .brand-usp,
+:root[data-theme="dark"] .brand-usp { color: #55d9b1; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) .brand-usp { color: #55d9b1; }
 }
