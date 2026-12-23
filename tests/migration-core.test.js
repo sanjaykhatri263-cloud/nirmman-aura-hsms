@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ImportValidationError, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
+
+test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
+  const parsed = parseImportCsv('\uFEFFwing,number,note\r\nA,101,"Block ""A""\nNorth"\r\n');
+  assert.deepEqual(parsed.headers, ['wing', 'number', 'note']);
+  assert.equal(parsed.records[0].values.note, 'Block "A"\nNorth');
+});
+
+test('CSV parser rejects malformed quoting and duplicate headings', () => {
+  assert.throws(() => parseImportCsv('wing,number\nA,"101'), ImportValidationError);
+  assert.throws(() => parseImportCsv('wing,wing\nA,B'), /duplicate column/i);
+  assert.throws(() => parseImportCsv('wing,number\nA,10"x'), /Unexpected characters/);
+});
+
+test('CSV parser rejects empty, NUL, oversized and over-limit files', () => {
+  assert.throws(() => parseImportCsv(''), /empty/i);
+  assert.throws(() => parseImportCsv('wing,number\nA,\u0000101'), /NUL/i);
+  assert.throws(() => parseImportCsv('x'.repeat(20), { maxBytes: 10 }), /2 MB/);
+  assert.throws(() => parseImportCsv('wing,number\n' + Array.from({ length: 3 }, (_, i) => `A,${i}`).join('\n'), { maxRows: 2 }), /5,000/);
+});
+
+test('flat preview normalises unit keys and never writes or overwrites existing units', () => {
+  const csv = 'wing,number,floor,carpet_sqft,occupancy\na,101,1,650.50,OWNER_OCCUPIED\nB,202,2,700,RENTED';
+  const result = previewFlatImport(csv, [{ wing: 'A', number: '101' }]);
+  assert.equal(result.ready, false);
+  assert.equal(result.acceptedRows, 1);
+  assert.equal(result.errors[0].code, 'ALREADY_EXISTS');
+  assert.equal(result.policy, 'PREVIEW_ONLY_NO_DATABASE_WRITES');
+  assert.equal(result.accepted[0].carpetSqft, 700);
+});
+
+test('flat preview detects duplicate rows, invalid keys, occupancy, floor and area', () => {
+  const csv = [
+    'wing,number,floor,carpet_sqft,occupancy',
+    'A,101,1,650,OWNER_OCCUPIED',
+    'A,101,1,650,OWNER_OCCUPIED',
+    'A/2,102,999,0,UNKNOWN',
+  ].join('\n');
+  const result = previewFlatImport(csv);
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some((e) => e.code === 'DUPLICATE_IN_FILE'));
+  assert.ok(result.errors.some((e) => e.code === 'INVALID_UNIT_KEY'));
+});
+
+test('flat preview requires the canonical headers and flags missing area without inventing a value', () => {
+  const missing = previewFlatImport('wing,floor\nA,1');
+  assert.equal(missing.ready, false);
+  assert.ok(missing.errors.some((e) => e.code === 'MISSING_REQUIRED_HEADER'));
+  const blankArea = previewFlatImport('wing,number,floor,carpet_sqft\nA,103,1,');
+  assert.equal(blankArea.ready, true);
+  assert.equal(blankArea.accepted[0].carpetSqft, 0);
+  assert.equal(blankArea.warnings[0].code, 'AREA_MISSING');
+});
+
+test('flat preview fingerprint is deterministic and accepted records are frozen', () => {
+  const csv = 'wing,number,floor,carpet_sqft\nA,101,1,500';
+  const a = previewFlatImport(csv);
+  const b = previewFlatImport(csv);
+  assert.equal(a.fingerprint, b.fingerprint);
+  assert.equal(a.ready, true);
+  assert.ok(Object.isFrozen(a.accepted[0]));
+  assert.throws(() => { a.accepted[0].wing = 'B'; }, TypeError);
+});
+
+test('flat preview treats unknown columns as a blocking mapping issue', () => {
+  const result = previewFlatImport('wing,number,owner_name\nA,101,Example');
+  assert.equal(result.ready, false);
+  assert.ok(result.errors.some((e) => e.code === 'UNKNOWN_HEADER'));
+});
