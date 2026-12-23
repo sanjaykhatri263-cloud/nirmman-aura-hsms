@@ -983,6 +983,7 @@ CREATE TABLE IF NOT EXISTS bylaw_clause_register (
   CHECK ((status='SOURCE_CHECKED' AND verified_by IS NOT NULL AND verified_at IS NOT NULL) OR status<>'SOURCE_CHECKED'),
   CHECK (verified_by IS NULL OR verified_by<>created_by)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS bylaw_clause_register_source_clause_uq ON bylaw_clause_register(source_document_reference,clause_ref);
 CREATE INDEX IF NOT EXISTS bylaw_clause_register_status_idx ON bylaw_clause_register(status,clause_ref);
 CREATE INDEX IF NOT EXISTS bylaw_clause_register_source_idx ON bylaw_clause_register(source_document_reference);
 
@@ -1062,6 +1063,7 @@ export function migrate(db) {
     CHECK ((status='SOURCE_CHECKED' AND verified_by IS NOT NULL AND verified_at IS NOT NULL) OR status<>'SOURCE_CHECKED'),
     CHECK (verified_by IS NULL OR verified_by<>created_by)
   )`);
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bylaw_clause_register_source_clause_uq ON bylaw_clause_register(source_document_reference,clause_ref)');
   db.exec('CREATE INDEX IF NOT EXISTS bylaw_clause_register_status_idx ON bylaw_clause_register(status,clause_ref)');
   db.exec('CREATE INDEX IF NOT EXISTS bylaw_clause_register_source_idx ON bylaw_clause_register(source_document_reference)');
   db.exec(`CREATE TABLE IF NOT EXISTS bylaw_clause_events (
