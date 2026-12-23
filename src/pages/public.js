@@ -36,9 +36,9 @@ function loginPage(r) {
   render(r, {
     title: 'A-to-Z सोसायटी व्यवस्थापन · सुरक्षित लॉगिन',
     body: html`<section class="page-heading">
-      <p class="eyebrow">NIRMMAN AURA · A-TO-Z HOUSING SOCIETY MANAGEMENT</p>
+      <p class="eyebrow">CLEARBLOCK A-TO-Z · SOCIETY OPERATIONS</p>
       <h1 data-en="Every society task. Clear from start to evidence." data-mr="सोसायटीचे प्रत्येक काम — सुरुवातीपासून पुराव्यापर्यंत स्पष्ट.">सोसायटीचे प्रत्येक काम — सुरुवातीपासून पुराव्यापर्यंत स्पष्ट.</h1>
-      <p class="muted" data-en="A Marathi-first society operations platform that connects people, money, decisions and evidence—from daily requests to year-end review." data-mr="लोक, आर्थिक व्यवहार, निर्णय आणि पुरावे यांना जोडणारे मराठी-प्रथम सोसायटी व्यवस्थापन — दैनंदिन विनंत्यांपासून वर्षअखेरच्या तपासणीपर्यंत.">A-to-Z सोसायटी व्यवस्थापन—मराठीमध्ये, तुमच्या स्वतःच्या डिजिटल मेंटॉरसह. दैनंदिन कामकाज आणि मेंटेनन्स बिलिंगपासून नोंदी, प्रशासन आणि वार्षिक ऑडिटच्या तयारीपर्यंत.</p>
+      <p class="muted" data-en="A Marathi-first society operations platform that connects people, money, decisions and evidence—from daily requests to year-end review." data-mr="लोक, आर्थिक व्यवहार, निर्णय आणि पुरावे यांना जोडणारे मराठी-प्रथम सोसायटी व्यवस्थापन — दैनंदिन विनंत्यांपासून वर्षअखेरच्या तपासणीपर्यंत.">लोक, आर्थिक व्यवहार, निर्णय आणि पुरावे यांना जोडणारे मराठी-प्रथम सोसायटी व्यवस्थापन — दैनंदिन विनंत्यांपासून वर्षअखेरच्या तपासणीपर्यंत.</p>
       <p class="muted" data-en="A practical workspace for first-time committee members and experienced professionals alike." data-mr="पहिल्यांदा समितीत आलेल्या सदस्यांपासून अनुभवी पदाधिकाऱ्यांपर्यंत—प्रत्येकासाठी सोपे आणि स्पष्ट कामकाज.">पहिल्यांदा समितीत आलेल्या सदस्यांपासून अनुभवी पदाधिकाऱ्यांपर्यंत—प्रत्येकासाठी सोपे आणि स्पष्ट कामकाज.</p>
     </section>
     <section class="grid-cards" aria-label="Platform pillars">
