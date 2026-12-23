@@ -104,6 +104,10 @@ function alertsFor(status) {
   return items;
 }
 
+function analyticsBar(value, maximum) {
+  return Math.max(3, Math.min(100, maximum > 0 ? (value / maximum) * 100 : 3));
+}
+
 function overview(r) {
   requireUser(r, 'admin.view');
   const { db, rules, society } = r.c;
@@ -136,6 +140,29 @@ function overview(r) {
   const expiries = expiryRadar(db, today).slice(0, 12);
   const status = systemStatus(r.c);
   const problems = alertsFor(status);
+
+  // Three closed/open monthly periods are shown from the same live bill and receipt tables.
+  const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  const trendPeriods = [];
+  for (let offset = 2; offset >= 0; offset -= 1) {
+    const date = new Date(monthStart);
+    date.setUTCMonth(date.getUTCMonth() - offset);
+    trendPeriods.push(date.toISOString().slice(0, 7));
+  }
+  const monthlyTrend = trendPeriods.map((period) => ({
+    period,
+    billed: one(db, "SELECT COALESCE(SUM(total_paise),0) AS v FROM bills WHERE status != 'VOID' AND period = ?", period).v,
+    collected: one(db, "SELECT COALESCE(SUM(amount_paise),0) AS v FROM payments WHERE status = 'CLEARED' AND purpose = 'MAINTENANCE' AND substr(received_on,1,7) = ?", period).v,
+  }));
+  const trendMaximum = Math.max(1, ...monthlyTrend.flatMap((item) => [item.billed, item.collected]));
+  const activityFrom = `${trendPeriods[0]}-01`;
+  const activityMetrics = [
+    { label: 'Gate visits', value: one(db, "SELECT COUNT(*) AS n FROM gate_visits WHERE substr(created_at,1,10) >= ?", activityFrom).n, href: '/gate' },
+    { label: 'Member requests', value: one(db, "SELECT COUNT(*) AS n FROM member_requests WHERE substr(created_at,1,10) >= ?", activityFrom).n, href: '/admin/requests' },
+    { label: 'Work orders', value: one(db, "SELECT COUNT(*) AS n FROM work_orders WHERE substr(created_at,1,10) >= ?", activityFrom).n, href: '/admin/work-orders' },
+    { label: 'Tanker deliveries', value: one(db, "SELECT COUNT(*) AS n FROM utility_records WHERE record_type='TANKER_DELIVERY' AND status='VALID' AND record_on >= ?", activityFrom).n, href: '/admin/utility-register' },
+  ];
+  const activityMaximum = Math.max(1, ...activityMetrics.map((item) => item.value));
 
   // Action-first cockpit: concise, role-filtered signals linked to authoritative registers.
   const nextActions = [
@@ -190,6 +217,27 @@ function overview(r) {
         ${card('Waiting for approval', String(pendingApprovals), 'Maker and checker', pendingApprovals > 0 ? 'warn' : '')}
         ${card('Documents to check', String(docsWaiting), 'Uploaded by members or the office', docsWaiting > 0 ? 'warn' : '')}
         ${card('Flats and members', `${flats} · ${members}`, 'Active flats · active member logins')}
+      </section>
+
+      <section class="cb-analytics" aria-label="Society performance charts">
+        <article class="panel cb-chart-panel">
+          <div class="cb-chart-heading"><div><p class="eyebrow">FINANCE · LAST THREE MONTHS</p><h2>Assessment & collection trend</h2><p class="muted">Monthly bills raised compared with maintenance receipts cleared in the same month.</p></div><a href="/admin/collection-performance">View collection detail ↗</a></div>
+          <div class="cb-chart-legend"><span><i class="cb-dot cb-dot-billed"></i>Assessment billed</span><span><i class="cb-dot cb-dot-collected"></i>Maintenance collected</span></div>
+          <div class="cb-trend-chart" role="img" aria-label="Three month comparison of maintenance bills and receipts">
+            ${monthlyTrend.map((item) => html`<div class="cb-trend-month"><div class="cb-trend-bars">
+              <div class="cb-trend-bar cb-bar-billed" style="height:${analyticsBar(item.billed, trendMaximum)}%" title="Billed: ${inr(item.billed)}"><span>${inr(item.billed)}</span></div>
+              <div class="cb-trend-bar cb-bar-collected" style="height:${analyticsBar(item.collected, trendMaximum)}%" title="Collected: ${inr(item.collected)}"><span>${inr(item.collected)}</span></div>
+            </div><strong>${item.period}</strong></div>`)}
+          </div>
+          <p class="cb-chart-footnote">Amounts are calculated from recorded bills and cleared receipts; a receipt is not automatically matched to a particular month’s bill.</p>
+        </article>
+        <article class="panel cb-chart-panel">
+          <div class="cb-chart-heading"><div><p class="eyebrow">OPERATIONS · SAME PERIOD</p><h2>Activity at a glance</h2><p class="muted">Recorded activity across connected registers.</p></div></div>
+          <div class="cb-horizontal-chart">
+            ${activityMetrics.map((item) => html`<a class="cb-horizontal-row" href="${item.href}"><span>${item.label}</span><span class="cb-horizontal-track"><i style="width:${analyticsBar(item.value, activityMaximum)}%"></i></span><strong>${item.value}</strong></a>`)}
+          </div>
+          <p class="cb-chart-footnote">Counts are records created in the displayed three-month window, not service-quality scores.</p>
+        </article>
       </section>
 
       <h2>Operations pulse</h2>
