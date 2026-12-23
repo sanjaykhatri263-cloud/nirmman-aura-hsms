@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 41;
+export const SCHEMA_VERSION = 42;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -910,6 +910,39 @@ CREATE TABLE IF NOT EXISTS committee_roster (
 );
 CREATE INDEX IF NOT EXISTS committee_roster_term_idx ON committee_roster(review_status,term_start,term_end);
 CREATE INDEX IF NOT EXISTS committee_roster_name_idx ON committee_roster(person_name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS committee_onboarding_tasks (
+  id INTEGER PRIMARY KEY,
+  task_key TEXT NOT NULL UNIQUE,
+  stage TEXT NOT NULL,
+  title TEXT NOT NULL,
+  guidance TEXT NOT NULL,
+  module_path TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','IN_PROGRESS','READY_FOR_REVIEW','VERIFIED','NEEDS_HELP')),
+  owner_user_id INTEGER REFERENCES users(id),
+  due_on TEXT,
+  evidence_reference TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  review_note TEXT,
+  CHECK((status='VERIFIED' AND verified_by IS NOT NULL AND verified_at IS NOT NULL) OR status<>'VERIFIED')
+);
+CREATE INDEX IF NOT EXISTS committee_onboarding_tasks_status_idx ON committee_onboarding_tasks(status,due_on,stage);
+CREATE TABLE IF NOT EXISTS committee_onboarding_task_events (
+  id INTEGER PRIMARY KEY,
+  task_id INTEGER NOT NULL REFERENCES committee_onboarding_tasks(id),
+  event_type TEXT NOT NULL CHECK(event_type IN ('TASK_UPDATED','SUBMITTED_FOR_REVIEW','VERIFIED','RETURNED','HELP_REQUESTED')),
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  note TEXT NOT NULL DEFAULT '',
+  evidence_reference TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS committee_onboarding_task_events_task_idx ON committee_onboarding_task_events(task_id,created_at DESC,id DESC);
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
