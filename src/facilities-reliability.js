@@ -31,7 +31,7 @@ function facilitiesReliabilityPage(r) {
       WHEN a.status='UNDER_REPAIR' THEN 1
       WHEN a.next_service_on<=? THEN 2 ELSE 3 END,
       a.next_service_on IS NULL,a.next_service_on,a.name COLLATE NOCASE LIMIT 500`,
-    today,today,today,today,today,horizon);
+    today,today,today,today,today,today,horizon);
   const openWork = many(db, `SELECT w.id,w.title,w.priority,w.status,w.due_on,w.asset_id,a.name AS asset_name,
       v.name AS vendor_name,u.name AS assignee
     FROM work_orders w LEFT JOIN assets a ON a.id=w.asset_id
