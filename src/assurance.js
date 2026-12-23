@@ -59,12 +59,12 @@ function observationsPage(r) {
   const draftSource = text(r.url.searchParams.get('source_reference'),160);
   const draftFinancialYear = text(r.url.searchParams.get('financial_year'),7);
   const draftReportReference = text(r.url.searchParams.get('audit_report_reference'),160);
-  const hasDraft = Boolean(draftTitle || draftFinding || draftSource || draftReportReference);
+  const hasDraft = Boolean(draftTitle || draftFinding || draftSource || draftFinancialYear || draftReportReference);
   render(r, {
     title: 'Audit observations & assurance',
     body: html`
-      <h1>Audit observations &amp; assurance</h1>
-      <p class="muted">A controlled findings register: identify the issue, assign an accountable owner, capture management response, track remediation and require independent closure verification. This is an internal control workflow, not a statutory audit opinion.</p>
+      <h1>ऑडिट निरीक्षणे व सुधारणा नियंत्रण</h1>
+      <p class="muted">ऑडिटरचे निरीक्षण जसेच्या तसे नोंदवा, जबाबदार अधिकारी द्या, व्यवस्थापनाचा प्रतिसाद व पुरावा जोडा आणि स्वतंत्र पडताळणीनंतरच बंद करा. ही अंतर्गत नियंत्रण प्रक्रिया आहे; वैधानिक ऑडिट मत नाही.</p>
       <section class="grid-cards">
         <article class="card"><strong>${active.length}</strong><span>Open observations</span></article>
         <article class="card"><strong>${overdue.length}</strong><span>Past due</span></article>
@@ -72,7 +72,7 @@ function observationsPage(r) {
         <article class="card"><strong>${rows.filter(x => x.status === 'CLOSED').length}</strong><span>Verified closed</span></article>
       </section>
       ${canCreate ? html`
-        <h2>Record a new observation</h2>
+        <h2>नवीन ऑडिट निरीक्षण नोंदवा</h2>
         <form method="post" action="/admin/assurance" class="form">
           <input type="hidden" name="_csrf" value="${r.csrf}">
           ${hasDraft ? html`<p class="notice">Prefilled from Society Data Trust. Review the wording and source records; this will create an accountable observation only after you submit.</p>` : ''}
@@ -98,7 +98,7 @@ function observationsPage(r) {
           <button type="submit">Create observation</button>
         </form>
       ` : ''}
-      <h2>Findings register</h2>
+      <h2>निरीक्षण नोंदवही</h2>
       ${table(
         [{label:'Reference'},{label:'Severity'},{label:'Finding / source'},{label:'Owner'},{label:'Due'},{label:'Status'},{label:'Workflow'}],
         rows.map(o => [
@@ -112,7 +112,7 @@ function observationsPage(r) {
         ]),
         {empty:'No audit observations have been recorded.'}
       )}
-      <p class="muted">Records shown: latest 300. Use the report export for a complete register when implemented. Do not include sensitive personal identifiers in findings.</p>
+      <p class="muted">सध्या नवीनतम ३०० नोंदी दाखवल्या आहेत. संवेदनशील वैयक्तिक ओळख माहिती निरीक्षणात टाकू नका.</p>
     `
   });
 }
