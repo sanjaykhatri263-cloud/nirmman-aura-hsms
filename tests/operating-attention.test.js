@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { migrate, openDatabase, run } from '../src/db.js';
+import { migrate, one, openDatabase, run } from '../src/db.js';
 import { operatingAttentionSnapshot } from '../src/guided-operations.js';
 
 let db;
@@ -40,5 +40,5 @@ test('signals are prioritised without turning them into source transactions', ()
   const snapshot = operatingAttentionSnapshot(db, '2026-12-23');
   const priorities = snapshot.signals.map(x => x.priority);
   assert.deepEqual(priorities, [...priorities].sort((a,b) => ({HIGH:0,REVIEW:1,INFO:2}[a])-({HIGH:0,REVIEW:1,INFO:2}[b])));
-  assert.equal(run(db, 'SELECT COUNT(*) AS n FROM audit_observations').rows[0].n, 0);
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM audit_observations').n, 0);
 });
