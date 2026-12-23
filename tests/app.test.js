@@ -747,9 +747,18 @@ describe('society app', () => {
     });
     assert.equal(selfReview.status, 303);
     assert.equal(one(app.c.db, 'SELECT closure_review_status FROM committee_actions WHERE id = ?', action.id).closure_review_status, 'PENDING');
+    const makerInbox = await chair.get('/admin/my-work');
+    assert.match(makerInbox.text, /Reviews awaiting my independent check/);
+    assert.match(makerInbox.text, /0/);
+    assert.doesNotMatch(makerInbox.text, /Collect lift AMC quotations.*Independent closure review inbox/s,
+      'the submitter must not see their own closure submission as review work');
 
     const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Test Secretary','secretary@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
     assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
+    const secretaryInbox = await secretary.get('/admin/my-work');
+    assert.match(secretaryInbox.text, /Independent closure review inbox/);
+    assert.match(secretaryInbox.text, /Collect lift AMC quotations/);
+    assert.match(secretaryInbox.text, /DOC-VAULT-QUOTES-001/);
     const secretaryPage = await secretary.get('/admin/actions');
     assert.match(secretaryPage.text, /Record independent review/);
     const returned = await secretary.post(`/admin/actions/${action.id}/review`, {
@@ -760,6 +769,9 @@ describe('society app', () => {
     assert.equal(saved.status, 'IN_PROGRESS');
     assert.equal(saved.closure_review_status, 'RETURNED');
     assert.equal(saved.closure_verified_by, secretaryId);
+    const reviewedInbox = await secretary.get('/admin/my-work');
+    assert.match(reviewedInbox.text, /No independent closure reviews are awaiting your check/);
+    assert.doesNotMatch(reviewedInbox.text, /DOC-VAULT-QUOTES-001/);
 
     const ownerUpdatePage = await chair.get('/admin/actions');
     const resubmitted = await chair.post(`/admin/actions/${action.id}/status`, {
