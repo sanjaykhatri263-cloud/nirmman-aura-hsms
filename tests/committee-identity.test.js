@@ -26,13 +26,13 @@ test('only verified current appointments and unlinked active accounts are offere
   assert.equal(s.pending.length,0);
 });
 test('pending links are not treated as verified identity matches',()=>{
-  const ids=setup();addLink(ids);
+  const ids=setup();addLink({...ids,reviewer:null});
   const s=committeeIdentitySnapshot(db,'2026-12-23');
   assert.equal(s.pending.length,1);assert.equal(s.verified.length,0);
 });
 test('a verified person can have only one verified account link',()=>{
   const ids=setup();addLink({...ids,status:'VERIFIED',reviewer:ids.reviewer});
-  assert.throws(()=>addLink({...ids,member:ids.reviewer,status:'VERIFIED',reviewer:ids.maker}),/UNIQUE constraint failed/);
+  assert.throws(()=>addLink({...ids,maker:ids.reviewer,member:ids.reviewer,status:'VERIFIED',reviewer:ids.maker}),/UNIQUE constraint failed/);
 });
 test('database prevents self-review of identity links',()=>{
   const ids=setup();
