@@ -1,14 +1,14 @@
-/* Nirmman HSMS styles. Mobile first. Colours are tokens, so light and dark themes share one set of rules. */
+/* ClearBlock A-to-Z design system. Mobile first; semantic states remain distinct from brand accents. */
 
 :root {
-  --bg: #f5f7f4;
+  --bg: #f3f6fa;
   --surface: #ffffff;
-  --text: #1c2420;
-  --muted: #56615b;
-  --line: #d6ddd7;
-  --accent: #1d6a4e;
+  --text: #0b1b3a;
+  --muted: #52627a;
+  --line: #dce5f0;
+  --accent: #1769e8;
   --accent-text: #ffffff;
-  --focus: #2b6cb0;
+  --focus: #1769e8;
   --good: #1b7044;
   --good-bg: #e2f3e9;
   --warn: #7a5000;
@@ -23,14 +23,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #101512;
-    --surface: #18201b;
-    --text: #e6ece7;
-    --muted: #a7b3ab;
-    --line: #2f3b33;
-    --accent: #6cc59b;
-    --accent-text: #0d1511;
-    --focus: #8fb9ff;
+    --bg: #101b31;
+    --surface: #142541;
+    --text: #edf4ff;
+    --muted: #b4c4da;
+    --line: #304665;
+    --accent: #70a8ff;
+    --accent-text: #071a35;
+    --focus: #8fc0ff;
     --good: #86d7a9;
     --good-bg: #17301f;
     --warn: #f1c96e;
@@ -1087,3 +1087,60 @@ body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier=
 .brand-wordmark span { display:inline-flex; align-items:center; padding:1px 8px 2px; border-radius:999px; color:#fff; background:#19b98a; font-size:.76rem; letter-spacing:0; }
 .brand-copy small { color:var(--muted); font-size:.69rem; letter-spacing:.01em; text-transform:none; }
 @media (max-width:760px) { .brand-logo-link { width:40px; height:40px; flex-basis:40px; } .brand-mark { width:37px; height:37px; flex-basis:37px; } .brand-copy .brand-wordmark { font-size:.96rem; } .brand-wordmark span { font-size:.67rem; } }
+
+
+/* ClearBlock A-to-Z: consistent identity across all authenticated screens */
+.top { background:var(--surface); border-bottom:3px solid #1769e8; box-shadow:0 5px 18px rgba(11,27,58,.06); }
+.brand { display:flex; align-items:center; gap:11px; min-width:230px; }
+.brand-logo-link { display:grid; place-items:center; flex:0 0 48px; width:48px; height:48px; border-radius:14px; background:#fff; border:1px solid #dce5f0; overflow:hidden; }
+.brand-mark { display:block; width:46px; height:46px; object-fit:contain; }
+.brand-copy { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.brand-copy .brand-wordmark { display:flex; align-items:center; gap:7px; color:var(--text); font-size:1.12rem; font-weight:850; letter-spacing:-.035em; line-height:1.2; }
+.brand-wordmark span { display:inline-flex; align-items:center; padding:1px 8px 2px; border-radius:999px; color:#0b1b3a; background:#19b98a; font-size:.72rem; letter-spacing:0; }
+.brand-copy small { color:var(--muted); font-size:.68rem; line-height:1.3; }
+.brand-usp { color:#1769e8; font-size:.72rem; font-weight:750; line-height:1.3; }
+.nav a[aria-current="page"] { color:#1769e8; text-decoration-color:#19b98a; text-decoration-thickness:3px; }
+.nav a:hover { color:#1769e8; }
+button:not(.link), .button, input[type="submit"] { accent-color:#1769e8; }
+.tool-btn { border-color:var(--line); }
+@media (max-width:760px) {
+ .top { gap:9px 12px; padding:10px 12px; }
+ .brand { min-width:0; flex:1 1 100%; }
+ .brand-logo-link { width:42px; height:42px; flex-basis:42px; }
+ .brand-mark { width:40px; height:40px; }
+ .brand-copy .brand-wordmark { font-size:1rem; }
+ .brand-usp { font-size:.67rem; }
+}
+
+
+/* ClearBlock wordmark emphasis: brand leads, USP stays intentionally quiet. */
+.brand-copy .brand-wordmark {
+  color:#1680ff;
+  font-size:clamp(1.48rem,2.25vw,1.9rem);
+  font-weight:950;
+  letter-spacing:-.055em;
+  line-height:1.08;
+  text-shadow:0 0 7px rgba(23,105,232,.34),0 0 18px rgba(23,105,232,.22);
+}
+.brand-copy .brand-wordmark span {
+  color:#fff;
+  background:linear-gradient(135deg,#1680ff,#42a5ff);
+  font-size:.62em;
+  font-weight:900;
+  padding:2px 9px 3px;
+  box-shadow:0 0 12px rgba(23,105,232,.38);
+}
+.brand-usp {
+  color:var(--muted);
+  font-size:.62rem;
+  font-weight:550;
+  letter-spacing:.01em;
+  line-height:1.2;
+  text-shadow:none;
+}
+.brand-copy small { font-size:.64rem; }
+@media (max-width:760px) {
+  .brand-copy .brand-wordmark { font-size:1.38rem; }
+  .brand-usp { font-size:.58rem; }
+  .brand-copy small { font-size:.59rem; }
+}
