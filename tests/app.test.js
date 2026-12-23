@@ -177,6 +177,8 @@ describe('society app', () => {
     const admin = await chair.get('/admin');
     assert.equal(admin.status, 200);
     assert.match(admin.text, /Overview/);
+    assert.match(admin.text, /href="\/admin\/my-work"[^>]*data-nav-tier="essential"|href="\/admin\/my-work"/,
+      'officers should find their personal work inbox without searching advanced tools');
     assert.match(admin.text, /YOUR WORKSPACE/);
     assert.match(admin.text, /data-simple-toggle/);
     assert.match(admin.text, /data-nav-tier="advanced"/);
