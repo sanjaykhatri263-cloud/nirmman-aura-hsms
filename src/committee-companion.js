@@ -2,7 +2,7 @@ import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, html } from './html.js';
-import { guidancePreferences } from './guidance-preferences.js';
+import { guidancePreferences, mentorGuidanceState } from './guidance-preferences.js';
 import { flashRedirect, idParam, render, requireUser, text, UserError } from './pages/common.js';
 
 const CATALOG = [
@@ -80,6 +80,7 @@ function page(r) {
   requireUser(r,'admin.view');
   const s=committeeCompanionSnapshot(r.c.db);
   const guidance=guidancePreferences(r.c.db, r.user.id);
+  const mentor=mentorGuidanceState(r.c.db, r.user.id);
   const editable=can(r.user,'governance.manage');
   const groups=[...new Set(s.tasks.map(t=>t.stage))];
   render(r,{title:'समिती कृती साथी',body:html`
@@ -102,7 +103,7 @@ function page(r) {
           <article class="panel panel-nested">
             <div class="actions"><h3>${t.title}</h3>${badge(STATUS[t.status][0],STATUS[t.status][1])}</div>
             ${guidance.handholding ? html`<p>${t.guidance}</p>` : ""}
-            ${guidance.mentor || guidance.tips ? html`<details class="mentor-coach"><summary>हे काम कसे करायचे? · Step-by-step coach</summary><div class="panel panel-nested"><p><strong>१. पहिली कृती</strong><br>${(COACH[t.task_key] || ['मूळ नोंदी तपासा आणि स्रोताशी तुलना करा.','काम पूर्ण झाल्याचा मूळ पुरावा व स्वतंत्र तपासणी नोंद ठेवा.','पुरावा नसताना काम verified करू नका.'])[0]}</p>${guidance.tips ? html`<p><strong>२. कोणता पुरावा जतन करायचा?</strong><br>${(COACH[t.task_key] || [])[1] || 'मूळ दस्तऐवज, संदर्भ क्रमांक आणि पडताळणीची नोंद.'}</p>` : ''}${guidance.traps ? html`<p><strong>३. ही चूक टाळा</strong><br>${(COACH[t.task_key] || [])[2] || 'पुरावा नसताना काम पूर्ण समजू नका.'}</p>` : ''}<p class="muted">मार्गदर्शन वैयक्तिक सेटिंगनुसार दाखवले जाते. कायदेशीर/लेखापरीक्षण निर्णयासाठी पात्र तज्ज्ञांची पडताळणी आवश्यक आहे.</p></div></details>` : ''}
+            ${mentor.enabled || guidance.handholding || guidance.tips || guidance.traps ? html`<details class="mentor-coach"><summary>हे काम कसे करायचे? · Step-by-step coach</summary><div class="panel panel-nested">${mentor.enabled || guidance.handholding ? html`<p><strong>१. पहिली कृती</strong><br>${(COACH[t.task_key] || ['मूळ नोंदी तपासा आणि स्रोताशी तुलना करा.','काम पूर्ण झाल्याचा मूळ पुरावा व स्वतंत्र तपासणी नोंद ठेवा.','पुरावा नसताना काम verified करू नका.'])[0]}</p>` : ''}${guidance.tips ? html`<p><strong>२. कोणता पुरावा जतन करायचा?</strong><br>${(COACH[t.task_key] || [])[1] || 'मूळ दस्तऐवज, संदर्भ क्रमांक आणि पडताळणीची नोंद.'}</p>` : ''}${guidance.traps ? html`<p><strong>३. ही चूक टाळा</strong><br>${(COACH[t.task_key] || [])[2] || 'पुरावा नसताना काम पूर्ण समजू नका.'}</p>` : ''}<p class="muted">मार्गदर्शन वैयक्तिक सेटिंगनुसार दाखवले जाते. कायदेशीर/लेखापरीक्षण निर्णयासाठी पात्र तज्ज्ञांची पडताळणी आवश्यक आहे.</p></div></details>` : ''}
             <p><a href="${t.module_path}">संबंधित मॉड्यूल उघडा ↗</a></p>
             <p class="muted">जबाबदार: ${t.owner_name||'नियुक्त नाही'} · अंतिम तारीख: ${t.due_on||'निश्चित नाही'} · नोंद: ${t.updated_by_name||'अद्याप नाही'}</p>
             ${t.evidence_reference?html`<p class="muted">पुरावा संदर्भ: ${t.evidence_reference}</p>`:html`<p class="notice">पुरावा अद्याप नोंदलेला नाही. पडताळणीपूर्वी पुरावा संदर्भ आवश्यक आहे.</p>`}
