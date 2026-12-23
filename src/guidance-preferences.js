@@ -72,16 +72,28 @@ export function setGuidancePreference(db, name, enabled, userId) {
   return enabled;
 }
 
+/** One-click experience preset. It changes guidance visibility, never operational records or permissions. */
+export function setGuidanceMode(db, mode, userId) {
+  if (!['INDEPENDENT', 'GUIDED'].includes(mode)) throw new UserError('काम करण्याची पद्धत निवडा.');
+  const enabled = mode === 'GUIDED';
+  setMentorGuidanceEnabled(db, userId, enabled);
+  for (const name of Object.keys(SETTINGS)) setGuidancePreference(db, name, enabled, userId);
+  return { mode, enabled };
+}
+
 function update(r) {
   requireUser(r, 'admin.view');
   const db = r.c.db;
   const key = text(r.fields.key, 24);
-  const value = text(r.fields.value, 8);
+  const value = text(r.fields.value, 16);
   if (!['ON', 'OFF'].includes(value)) throw new UserError('सुरू किंवा बंद यापैकी एक पर्याय निवडा.');
   const enabled = value === 'ON';
-  if (key === 'mentor') setMentorGuidanceEnabled(db, r.user.id, enabled);
+  if (key === 'mode') {
+    if (!['INDEPENDENT', 'GUIDED'].includes(value)) throw new UserError('काम करण्याची पद्धत निवडा.');
+    setGuidanceMode(db, value, r.user.id);
+  } else if (key === 'mentor') setMentorGuidanceEnabled(db, r.user.id, enabled);
   else setGuidancePreference(db, key, enabled, r.user.id);
-  appendAudit(db, { actorId: r.user.id, action: 'GUIDANCE_PREFERENCE_CHANGED', entity: 'user_preferences', entityId: `user:${r.user.id}:${key}`, payload: { setting: key, enabled, scope: 'individual_user' } });
+  appendAudit(db, { actorId: r.user.id, action: 'GUIDANCE_PREFERENCE_CHANGED', entity: 'user_preferences', entityId: `user:${r.user.id}:${key}`, payload: { setting: key, enabled: key === 'mode' ? value === 'GUIDED' : enabled, mode: key === 'mode' ? value : null, scope: 'individual_user' } });
   flashRedirect(r, '/admin/guidance-settings', 'ok', 'तुमचे वैयक्तिक मार्गदर्शन प्राधान्य जतन केले. इतर सदस्यांच्या सेटिंग्ज बदललेल्या नाहीत.');
 }
 
@@ -93,11 +105,15 @@ function page(r) {
     { key: 'mentor', label: 'वैयक्तिक समिती Mentor', detail: 'पहिल्या ३० दिवसांचा मराठी मार्गदर्शित प्रवास आणि आजचा फोकस.', enabled: mentor.enabled },
     ...Object.entries(SETTINGS).map(([key, setting]) => ({ key, ...setting, enabled: preferences[key] })),
   ];
-  render(r, { title: 'मार्गदर्शन प्राधान्ये', body: html`
+  const independent = !mentor.enabled && Object.values(preferences).every(value => !value);\n  render(r, { title: 'मार्गदर्शन प्राधान्ये', body: html`
     <header class="page-heading"><p class="eyebrow">AURA · YOUR EXPERIENCE, YOUR CHOICE</p><h1>माझी मार्गदर्शन प्राधान्ये</h1>
       <p class="muted">ही सेटिंग फक्त तुमच्या खात्यास लागू आहे. नवीन सदस्यांसाठी सोपे मार्गदर्शन; अनुभवी सदस्यांसाठी स्वच्छ, कमी गोंधळाचा workspace. प्रत्येक स्तर स्वतंत्रपणे सुरू किंवा बंद करा.</p>
       <div class="actions"><a class="button-link" href="/admin/committee-mentor">Mentor उघडा ↗</a><a class="button-link" href="/admin/committee-companion">समिती कृती साथी ↗</a></div></header>
-    <section class="panel"><h2>तुमचा काम करण्याचा अनुभव निवडा</h2><p>ही सेटिंग फक्त मार्गदर्शन किती दिसेल ते नियंत्रित करते. आर्थिक नोंदी, कागदपत्रे, audit trail, जबाबदाऱ्या आणि पुरावे delete होत नाहीत.</p>
+    <section class="panel guidance-mode-panel"><p class="eyebrow">YOUR WORK STYLE · तुमची कामाची पद्धत</p><h2>Choose your working mode</h2><p>तुम्हाला हवे तेवढे मार्गदर्शन निवडा. अनुभवी वापरकर्ते सर्व prompts बंद करून थेट काम करू शकतात; गरज पडल्यास पुन्हा मार्गदर्शन सुरू करता येते.</p><div class="guidance-mode-grid">
+      <article class="guidance-mode-card"><h3>Independent Mode</h3><p><strong>All guidance off.</strong> Mentor, step-by-step handholding, tips and common-trap prompts are hidden. Core workspaces, records, alerts, approvals and audit trails remain available.</p><form method="post" action="/admin/guidance-settings/update"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="key" value="mode"><input type="hidden" name="value" value="INDEPENDENT"><button type="submit" class="${independent ? 'button-secondary' : ''}" ${independent ? 'disabled' : ''}>${independent ? 'Independent Mode is on' : 'Switch to Independent Mode'}</button></form></article>
+      <article class="guidance-mode-card"><h3>Guided Mode</h3><p>Restore the personal Mentor, step-by-step help, practical tips and common-mistake prompts for a more supported experience.</p><form method="post" action="/admin/guidance-settings/update"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="key" value="mode"><input type="hidden" name="value" value="GUIDED"><button type="submit" class="${!independent ? 'button-secondary' : ''}" ${!independent ? 'disabled' : ''}>Restore Guided Mode</button></form></article>
+    </div><p class="muted">This is a personal display preference. It does not change permissions, remove records or disable audit controls.</p></section>
+    <section class="panel"><h2>Fine-tune individual guidance</h2><p>ही सेटिंग फक्त मार्गदर्शन किती दिसेल ते नियंत्रित करते. आर्थिक नोंदी, कागदपत्रे, audit trail, जबाबदाऱ्या आणि पुरावे delete होत नाहीत.</p>
       ${rows.map(item => html`<article class="panel panel-nested"><div class="actions"><div><h3>${item.label}</h3><p class="muted">${item.detail}</p></div><span class="badge ${item.enabled ? 'tone-good' : 'tone-muted'}">${item.enabled ? 'सुरू' : 'बंद'}</span></div>
         <form method="post" action="/admin/guidance-settings/update" class="actions"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="key" value="${item.key}"><input type="hidden" name="value" value="${item.enabled ? 'OFF' : 'ON'}"><button type="submit" class="${item.enabled ? 'button-secondary' : ''}">${item.enabled ? 'बंद करा' : 'सुरू करा'}</button></form>
       </article>`)}</section>
