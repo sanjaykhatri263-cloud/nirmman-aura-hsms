@@ -140,3 +140,11 @@ docs/          architecture, operations and regulations
 ```
 
 Further reading: [docs/architecture.md](docs/architecture.md), [docs/operations.md](docs/operations.md), [docs/regulations.md](docs/regulations.md).
+
+
+## Platform data-trust architecture
+
+- [Controlled migration and procurement blueprint](docs/migration-procurement-blueprint.md)
+- [Document and Google Drive storage architecture](docs/storage-architecture-google-drive.md)
+
+The relational database remains the authoritative system of record. Google Drive is optional document storage only; no Drive integration or OAuth access is enabled by these documents.
