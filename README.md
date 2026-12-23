@@ -1,6 +1,9 @@
-# Nirmman Aura HSMS
+# ClearBlock A-to-Z
 
-Housing society management system for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Tal. Haveli, Dist. Pune.
+**Clear records. Confident decisions.**  
+Marathi-first, evidence-led A-to-Z society operations for residents, office-bearers, vendors and reviewers.
+
+ClearBlock is the product brand. Nirmman Aura HSMS is its first-society deployment configuration for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Tal. Haveli, Dist. Pune. See [the brand system](docs/brand-guidelines.md) and [the ClearBlock mark](public/clearblock-mark.svg).
 
 One Node.js application with no third-party runtime packages. Society data stays on the society-controlled host and configured storage, whether self-hosted or on a dedicated production service. The public demo is a separate static copy with fabricated data only.
 
