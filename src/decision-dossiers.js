@@ -40,8 +40,8 @@ export function decisionDossierSnapshot(db, asOf=istDate()) {
         WHERE i.purchase_order_id=? ORDER BY i.invoice_date,i.id LIMIT 100`,order.id);
       const contracts=many(db,`SELECT c.* FROM service_contracts c
         WHERE c.purchase_order_id=? ORDER BY c.start_on,c.id LIMIT 50`,order.id);
-      const obligations=contracts.length?many(db,`SELECT o.*,c.contract_no,c.title AS contract_title
-        FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id
+      const obligations=contracts.length?many(db,`SELECT o.*,c.contract_no,c.title AS contract_title,u.name AS owner_name
+        FROM contract_obligations o JOIN service_contracts c ON c.id=o.contract_id LEFT JOIN users u ON u.id=o.owner_user_id
         WHERE c.purchase_order_id=? ORDER BY o.due_on,o.id LIMIT 200`,order.id):[];
       return Object.freeze({
         ...order,
