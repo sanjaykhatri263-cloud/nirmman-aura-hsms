@@ -26,7 +26,7 @@ export function inspectJournalDraft(draft) {
   const seenAccounts = new Set();
   const lines = [];
 
-  for (let index = 0; index < rawLines.length; index += 1) {
+  for (let index = 0; index < Math.min(rawLines.length, 100); index += 1) {
     const raw = rawLines[index] && typeof rawLines[index] === 'object' && !Array.isArray(rawLines[index]) ? rawLines[index] : {};
     const accountCode = typeof raw.accountCode === 'string' ? raw.accountCode.trim() : '';
     const side = raw.side;
@@ -63,7 +63,7 @@ export function inspectJournalDraft(draft) {
     description,
     sourceType,
     sourceRef,
-    currency: 'INR',
+    currency: typeof currency === 'string' ? currency : null,
   });
 }
 
