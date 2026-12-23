@@ -1,5 +1,6 @@
 import { assetCostReliabilitySnapshot } from './asset-cost-reliability.js';
 import { assetLifecycleSnapshot } from './asset-lifecycle.js';
+import { istDate } from './dates.js';
 import { badge, card, fmtDate, html, inr, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
 
@@ -70,7 +71,7 @@ export function buildLifecycleAssurance({ lifecycleRows, reliabilityRows, today,
 
 function lifecycleAssurancePage(r) {
   requireUser(r,'admin.view');
-  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  const today = istDate();
   const lifecycle = assetLifecycleSnapshot(r.c.db,today);
   const reliability = assetCostReliabilitySnapshot(r.c.db,today);
   const snapshot = buildLifecycleAssurance({
