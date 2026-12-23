@@ -551,17 +551,35 @@ function myWorkPage(r) {
     WHERE o.owner_user_id = ? AND o.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
   const requests = many(r.c.db, `SELECT id, body AS title, 'Member service desk' AS vendor, NULL AS due_on, status, 'Member request' AS kind
     FROM member_requests WHERE assignee_user_id = ? AND status = 'OPEN'`, r.user.id);
+  // Closure reviews are a shared governance responsibility, not operational work
+  // assigned to the submitter. Only authorised reviewers see items submitted by
+  // somebody else; this prevents self-review and avoids exposing review material
+  // to Treasurer/Auditor roles that cannot decide these action reviews.
+  const closureReviews = can(r.user, 'governance.manage') ? many(r.c.db, `SELECT a.id, a.title, a.closure_note, a.closure_evidence_reference, a.updated_at,
+      maker.name AS submitted_by
+    FROM committee_actions a LEFT JOIN users maker ON maker.id = a.completed_by
+    WHERE a.status = 'DONE' AND a.closure_review_status = 'PENDING' AND a.completed_by <> ?
+    ORDER BY a.updated_at, a.id LIMIT 200`, r.user.id) : [];
   const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
   render(r, { title: 'My work queue', body: html`
-    <h1>My assigned work</h1>
-    <p class="muted">Your personal queue of member requests, committee actions, maintenance jobs and contract obligations. Update the relevant register when work starts or is completed.</p>
+    <h1>My work & review inbox</h1>
+    <p class="muted">Your personal queue of member requests, committee actions, maintenance jobs and contract obligations. Eligible governance reviewers also see independent closure checks that must be completed by someone other than the submitter.</p>
     <section class="grid-cards task-kpis">
       ${card('Assigned to me', String(all.length), 'Open and in progress')}
       ${card('Overdue', String(overdue.length), 'Needs immediate attention', overdue.length ? 'bad' : 'good')}
       ${card('Due soon', String(all.filter(x => x.due_on && x.due_on >= today && x.due_on <= addDays(today, 7)).length), 'Next seven days')}
+      ${card('Reviews awaiting my independent check', String(closureReviews.length), 'Chairman / Secretary review pool', closureReviews.length ? 'warn' : 'good')}
     </section>
+    <h2>My assigned operational work</h2>
     ${table([{label:'Task'},{label:'Type'},{label:'Vendor / owner'},{label:'Due date'},{label:'Status'}], all.map(x => [x.title,x.kind,x.vendor || x.owner || 'Committee',x.due_on ? fmtDate(x.due_on) : 'No date',x.due_on && x.due_on < today ? badge('Overdue','bad') : badge(label(x.status),toneFor(x.status))]), {empty:'Nothing assigned to you right now. New assignments will appear here.'})}
+    ${can(r.user, 'governance.manage') ? html`
+      <h2>Independent closure review inbox</h2>
+      <p class="muted">Review only work submitted by another office-bearer. Compare the recorded outcome and evidence with the original records and, where needed, an on-site inspection. This is a shared eligible-reviewer queue, not a personal assignment.</p>
+      ${table([{label:'Action'},{label:'Submitted by'},{label:'Outcome recorded'},{label:'Evidence reference'},{label:'Submitted'},{label:'Review'}],
+        closureReviews.map(x => [x.title, x.submitted_by || 'Office bearer', x.closure_note || 'No outcome note', x.closure_evidence_reference || 'No evidence reference', x.updated_at ? fmtDate(x.updated_at.slice(0,10)) : '—', html`<a href="/admin/actions">Open Action Tracker ↗</a>`]),
+        {empty:'No independent closure reviews are awaiting your check. This is not a certificate that all society work is complete.'})}
+    ` : ''}
     <p><a href="/admin/tasks">Back to all tasks</a> · <a href="/admin/actions">Update committee actions</a> · <a href="/admin/work-orders">Update work orders</a> · <a href="/admin/contracts">Review contract obligations</a></p>
   `});
 }
