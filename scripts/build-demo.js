@@ -191,9 +191,22 @@ async function addSampleActivity(app, base) {
       `Sample Resident ${flat.wing}-${flat.number}`, email, flat.id, residentNow);
     residentsCreated += 1;
   }
-  appendAudit(db, { actorId: one(db, 'SELECT id FROM users WHERE email=?', CHAIRMAN.contact).id,
-    action: 'SAMPLE_RESIDENT_ROSTER_GENERATED', entity: 'users',
+  const demoChairId = one(db, 'SELECT id FROM users WHERE email=?', CHAIRMAN.contact).id;
+  appendAudit(db, { actorId: demoChairId, action: 'SAMPLE_RESIDENT_ROSTER_GENERATED', entity: 'users',
     payload: { flats: demoFlats.length, residentAccountsCreated: residentsCreated, sampleOnly: true } });
+  const sampleCommittee = [
+    ['Sample President','PRESIDENT','OFFICE_BEARER'],
+    ['Sample Secretary','SECRETARY','OFFICE_BEARER'],
+    ['Sample Treasurer','TREASURER','OFFICE_BEARER'],
+    ['Sample Committee Member 1','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
+    ['Sample Committee Member 2','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
+  ];
+  for (const [personName, officeRole, membershipKind] of sampleCommittee) {
+    run(db, "INSERT INTO committee_roster(person_name,office_role,membership_kind,term_start,term_end,source_reference,note,review_status,created_by,created_at) VALUES(?,?,?,NULL,NULL,'SYNTHETIC-DEMO-ROSTER','Fabricated public-demo record only; not evidence of an actual appointment.','PENDING',?,?)",
+      personName, officeRole, membershipKind, demoChairId, residentNow);
+  }
+  appendAudit(db, { actorId: demoChairId, action: 'SAMPLE_COMMITTEE_ROSTER_GENERATED', entity: 'committee_roster',
+    payload: { count: sampleCommittee.length, syntheticOnly: true } });
   await submit(chair, '/admin/users', '/admin/users', {
     name: TREASURER.name,
     contact: TREASURER.contact,
@@ -592,7 +605,7 @@ function rewriteTags(html, pageDir, session, ctx) {
 function decoratePage(html, pageDir, session, ctx) {
   const banner =
     '<div class="demo-banner" role="note" style="background:#fff4c2;color:#2b2100;border-bottom:1px solid #e5c76b;padding:8px 16px;font:14px/1.4 system-ui,sans-serif">' +
-    `<strong>Demo.</strong> Illustrative sample data; the committee roster is transcribed from a supplied image and remains unverified. Nothing here is saved. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
+    `<strong>Sample workspace.</strong> All resident, committee and activity records are synthetic. This read-only preview does not save changes. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
   const script = `<script src="${relFile(pageDir, 'static/demo.js')}" defer></script>`;
   let out = rewriteTags(html, pageDir, session, ctx);
   // Receipts print their verification address as text. Link it to the copied check page when there is one.
@@ -709,7 +722,7 @@ async function main() {
   try {
     const seeded = spawnSync(
       process.execPath,
-      ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--chairman-name', CHAIRMAN.name, '--chairman-contact', CHAIRMAN.contact],
+      ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--no-source-roster', '--chairman-name', CHAIRMAN.name, '--chairman-contact', CHAIRMAN.contact],
       { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' },
     );
     must(seeded.status === 0, `Seeding the sample society failed: ${seeded.stderr.trim()}`);
