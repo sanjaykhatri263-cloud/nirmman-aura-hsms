@@ -56,6 +56,7 @@ import { memberLedgerStatementRoutes } from './member-ledger-statements.js';
 import { receiptControlRoutes } from './receipt-control.js';
 import { cashReceiptRoutes } from './cash-receipt-intelligence.js';
 import { gateRoutes } from './gate.js';
+import { meetingDecisionReadinessRoutes } from './meeting-decision-readiness.js';
 import { FLASH_COOKIE, UserError, decodeFlash, flashRedirect, render } from './pages/common.js';
 import { memberRoutes } from './pages/member.js';
 import { publicRoutes } from './pages/public.js';
@@ -174,6 +175,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   receiptControlRoutes(router);
   cashReceiptRoutes(router);
   gateRoutes(router);
+  meetingDecisionReadinessRoutes(router);
 
   const headers = securityHeaders({ secure: config.cookieSecure });
 
