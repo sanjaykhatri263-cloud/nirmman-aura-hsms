@@ -12,7 +12,6 @@ services:
     buildCommand: npm install --omit=dev --ignore-scripts
     startCommand: npm run bootstrap-config && npm start
     healthCheckPath: /healthz
-    maxShutdownDelaySeconds: 60
     disk:
       name: society-records
       mountPath: /var/data
