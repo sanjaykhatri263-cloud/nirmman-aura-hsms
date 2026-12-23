@@ -74,7 +74,9 @@ export function setMentorStepComplete(db, userId, stageIndex, stepIndex, complet
 }
 function updateStep(r) {
   requireUser(r, 'admin.view');
-  const stage = Number(text(r.fields.stage, 4)), step = Number(text(r.fields.step, 4)), value = text(r.fields.value, 8);
+  const stageText = text(r.fields.stage, 4), stepText = text(r.fields.step, 4), value = text(r.fields.value, 8);
+  if (!/^\d+$/.test(stageText) || !/^\d+$/.test(stepText)) throw new UserError('मार्गदर्शक कृती ओळखता आली नाही.');
+  const stage = Number(stageText), step = Number(stepText);
   if (!['DONE', 'REOPEN'].includes(value)) throw new UserError('कृतीची स्थिती निवडा.');
   const result = setMentorStepComplete(r.c.db, r.user.id, stage, step, value === 'DONE');
   if (result.previous !== result.complete) appendAudit(r.c.db, { actorId: r.user.id, action: result.complete ? 'MENTOR_STEP_COMPLETED' : 'MENTOR_STEP_REOPENED', entity: 'user_preferences', entityId: 'user:' + r.user.id + ':mentor_step:' + stage + ':' + step, payload: { scope: 'individual_user', stage_index: stage, step_index: step, complete: result.complete } });
