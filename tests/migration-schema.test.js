@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v38 adds bank statement period controls while preserving legacy migration history',()=>{
+test('schema v39 adds bank statement period controls while preserving legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
