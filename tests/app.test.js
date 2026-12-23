@@ -442,6 +442,22 @@ describe('society app', () => {
     assert.equal((await member.get(`/me/documents/${otherDocId}/file/1`)).status, 404);
   });
 
+  test("a member cannot see or decide another flat's Gate alert", async () => {
+    const actorId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const created = run(app.c.db,
+      "INSERT INTO gate_visits (visit_ref,category,provider,person_name,flat_id,status,created_by,created_at,updated_at) VALUES ('CBG-PRIVACY-TEST-0001','VISITOR','Visitor / Personal','Private B101 Visitor',?,'AWAITING_MEMBER',?,?,?)",
+      flatId('B', '101'), actorId, new Date().toISOString(), new Date().toISOString(),
+    );
+    const page = await member.get('/me/gate-alerts');
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(page.text, /Private B101 Visitor/);
+    const refused = await member.post(`/me/gate-alerts/${created.lastId}/respond`, {
+      _csrf: csrfOf(page.text), decision: 'APPROVED',
+    });
+    assert.equal(refused.status, 404);
+    assert.equal(one(app.c.db, 'SELECT status FROM gate_visits WHERE id=?', created.lastId).status, 'AWAITING_MEMBER');
+  });
+
   test('a member cannot open office pages', async () => {
     assert.equal((await member.get('/admin')).status, 403);
     assert.equal((await member.get('/admin/payments')).status, 403);
