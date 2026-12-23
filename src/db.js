@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 43;
+export const SCHEMA_VERSION = 44;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -963,6 +963,43 @@ CREATE TABLE IF NOT EXISTS committee_onboarding_task_events (
 );
 CREATE INDEX IF NOT EXISTS committee_onboarding_task_events_task_idx ON committee_onboarding_task_events(task_id,created_at DESC,id DESC);
 
+CREATE TABLE IF NOT EXISTS bylaw_clause_register (
+  id INTEGER PRIMARY KEY,
+  clause_ref TEXT NOT NULL,
+  heading TEXT NOT NULL,
+  exact_wording TEXT NOT NULL,
+  source_document_reference TEXT NOT NULL,
+  source_version TEXT,
+  linked_module TEXT,
+  operational_note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'CAPTURED' CHECK(status IN ('CAPTURED','SOURCE_CHECKED','ADVICE_REQUIRED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  review_note TEXT,
+  CHECK ((status='SOURCE_CHECKED' AND verified_by IS NOT NULL AND verified_at IS NOT NULL) OR status<>'SOURCE_CHECKED'),
+  CHECK (verified_by IS NULL OR verified_by<>created_by)
+);
+CREATE INDEX IF NOT EXISTS bylaw_clause_register_status_idx ON bylaw_clause_register(status,clause_ref);
+CREATE INDEX IF NOT EXISTS bylaw_clause_register_source_idx ON bylaw_clause_register(source_document_reference);
+
+CREATE TABLE IF NOT EXISTS bylaw_clause_events (
+  id INTEGER PRIMARY KEY,
+  clause_id INTEGER NOT NULL REFERENCES bylaw_clause_register(id),
+  event_type TEXT NOT NULL CHECK(event_type IN ('CLAUSE_CAPTURED','CLAUSE_UPDATED','SOURCE_VERIFIED','ADVICE_FLAGGED','RETURNED')),
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bylaw_clause_events_history_idx ON bylaw_clause_events(clause_id,created_at DESC,id DESC);
+CREATE TRIGGER IF NOT EXISTS bylaw_clause_events_no_update BEFORE UPDATE ON bylaw_clause_events BEGIN SELECT RAISE(ABORT, 'bylaw clause history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS bylaw_clause_events_no_delete BEFORE DELETE ON bylaw_clause_events BEGIN SELECT RAISE(ABORT, 'bylaw clause history is append-only'); END;
+
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
   ts TEXT NOT NULL,
@@ -1012,6 +1049,30 @@ export function migrate(db) {
   db.exec('CREATE INDEX IF NOT EXISTS audit_observation_events_history_idx ON audit_observation_events(observation_id, created_at DESC, id DESC)');
   db.exec(`CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_update BEFORE UPDATE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END`);
   db.exec(`CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_delete BEFORE DELETE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END`);
+  // Schema v44: add a source-first registered bye-law clause register and immutable history.
+  db.exec(`CREATE TABLE IF NOT EXISTS bylaw_clause_register (
+    id INTEGER PRIMARY KEY,
+    clause_ref TEXT NOT NULL, heading TEXT NOT NULL, exact_wording TEXT NOT NULL,
+    source_document_reference TEXT NOT NULL, source_version TEXT, linked_module TEXT,
+    operational_note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'CAPTURED' CHECK(status IN ('CAPTURED','SOURCE_CHECKED','ADVICE_REQUIRED')),
+    created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+    updated_by INTEGER REFERENCES users(id), updated_at TEXT NOT NULL,
+    verified_by INTEGER REFERENCES users(id), verified_at TEXT, review_note TEXT,
+    CHECK ((status='SOURCE_CHECKED' AND verified_by IS NOT NULL AND verified_at IS NOT NULL) OR status<>'SOURCE_CHECKED'),
+    CHECK (verified_by IS NULL OR verified_by<>created_by)
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS bylaw_clause_register_status_idx ON bylaw_clause_register(status,clause_ref)');
+  db.exec('CREATE INDEX IF NOT EXISTS bylaw_clause_register_source_idx ON bylaw_clause_register(source_document_reference)');
+  db.exec(`CREATE TABLE IF NOT EXISTS bylaw_clause_events (
+    id INTEGER PRIMARY KEY, clause_id INTEGER NOT NULL REFERENCES bylaw_clause_register(id),
+    event_type TEXT NOT NULL CHECK(event_type IN ('CLAUSE_CAPTURED','CLAUSE_UPDATED','SOURCE_VERIFIED','ADVICE_FLAGGED','RETURNED')),
+    from_status TEXT, to_status TEXT NOT NULL, actor_id INTEGER NOT NULL REFERENCES users(id),
+    note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS bylaw_clause_events_history_idx ON bylaw_clause_events(clause_id,created_at DESC,id DESC)');
+  db.exec(`CREATE TRIGGER IF NOT EXISTS bylaw_clause_events_no_update BEFORE UPDATE ON bylaw_clause_events BEGIN SELECT RAISE(ABORT, 'bylaw clause history is append-only'); END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS bylaw_clause_events_no_delete BEFORE DELETE ON bylaw_clause_events BEGIN SELECT RAISE(ABORT, 'bylaw clause history is append-only'); END`);
   // Upgrade databases created before expense categorisation was introduced.
   const voucherColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
   if (!voucherColumns.includes('expense_category')) {
