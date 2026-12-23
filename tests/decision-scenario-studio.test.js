@@ -30,6 +30,7 @@ test('missing alternatives remain incomplete and suppress a portfolio winner',()
 
 test('exact ties are preserved rather than arbitrarily selecting a winner',()=>{
   const tied={...options,
+    defer:{...options.defer,upfrontPaise:3000000},
     repair:{...options.repair,upfrontPaise:1000000},
     replace:{...options.replace,upfrontPaise:1000000,annualRecurringPaise:300000,downtimeHoursPerYear:20}
   };
@@ -39,7 +40,7 @@ test('exact ties are preserved rather than arbitrarily selecting a winner',()=>{
 
 test('rejects unsafe horizons, negative inputs and invalid uncertainty',()=>{
   assert.throws(()=>calculateDecisionScenarios({options,horizonYears:2,uncertaintyPct:0}),/horizon/);
-  assert.throws(()=>calculateDecisionScenarios({options:{...options,repair:{...options.repair,upfrontPaise:-1}},horizonYears:3,uncertaintyPct:0}),/safe integer/);
+  assert.throws(()=>calculateDecisionScenarios({options:{...options,repair:{...options.repair,upfrontPaise:-1}},horizonYears:3,uncertaintyPct:0}),/cannot be negative/);
   assert.throws(()=>calculateDecisionScenarios({options,horizonYears:3,uncertaintyPct:51}),/Uncertainty/);
 });
 
