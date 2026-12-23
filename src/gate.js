@@ -24,7 +24,7 @@ function desk(r){
  requireUser(r,'gate.view'); if(!gateUser(r.user))throw new HttpError(403,'Assigned gate operator access required.');
  const db=r.c.db,today=new Date().toISOString().slice(0,10);
  const flats=many(db,'SELECT id,wing,number FROM flats WHERE active=1 ORDER BY wing,number');
- const rows=many(db,\"SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE substr(g.created_at,1,10)=? OR g.status IN ('AWAITING_MEMBER','APPROVED','ADMITTED') ORDER BY CASE WHEN g.status IN ('AWAITING_MEMBER','APPROVED','ADMITTED') THEN 0 ELSE 1 END,g.created_at DESC LIMIT 150\",today);
+ const rows=many(db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE substr(g.created_at,1,10)=? OR g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') ORDER BY CASE WHEN g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') THEN 0 ELSE 1 END,g.created_at DESC LIMIT 150',today);
  const waiting=rows.filter(x=>x.status==='AWAITING_MEMBER').length,approved=rows.filter(x=>x.status==='APPROVED').length,inside=rows.filter(x=>x.status==='ADMITTED').length;
  const entryBody=html`
   <label class="field"><span>Arrival type · आगमन प्रकार</span><select name="category" required><option value="">Select type</option>`+TYPES.map(([v,l])=>html`<option value="${v}">${l}</option>`)+html`</select></label>
@@ -68,7 +68,7 @@ function alerts(r){
  ${table([{label:'When'},{label:'Arrival'},{label:'Person'},{label:'Reference'},{label:'Status'}],rows.map(v=>[fmtDateTime(v.created_at),TYPE[v.category]||v.category,v.person_name,v.visit_ref,stateBadge(v.status)]),{empty:'No gate alerts for your flat yet.'})}`});
 }
 function respond(r){
- requireUser(r);if(r.user.role!=='MEMBER'||!r.user.flat_id)throw new HttpError(403,'Flat member access required.');
+ requireUser(r);if(!canRespondToGateAlert(r.user))throw new HttpError(403,'A verified flat-linked resident account is required.');
  const id=idParam(r.params.id),decision=text(r.fields.decision,16);if(!['APPROVED','DENIED'].includes(decision))throw new UserError('Choose approve or decline.');
  const visit=one(r.c.db,'SELECT * FROM gate_visits WHERE id=? AND flat_id=?',id,r.user.flat_id);if(!visit)throw new HttpError(404,'Gate request not found.');if(visit.status!=='AWAITING_MEMBER')throw new UserError('This request has already been answered or closed.');
  transaction(r.c.db,()=>{const changed=run(r.c.db,"UPDATE gate_visits SET status=?,member_response=?,member_responded_by=?,member_responded_at=?,updated_at=? WHERE id=? AND status='AWAITING_MEMBER'",decision,decision,r.user.id,new Date().toISOString(),new Date().toISOString(),id);if(!changed.changes)throw new UserError('This request has already been answered.');
