@@ -60,7 +60,7 @@ function template(r) {
       ? {wing:'A',number:'101',name:'Demo Member',email:'member@example.invalid',phone:'9000000002',relation:'OWNER'}
       : {wing:'A',number:'101',floor:'1',carpet_sqft:'650',occupancy:'OWNER_OCCUPIED'};
   const lines=[spec.headers,spec.headers.map(h=>sample[h]??'')].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
-  sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'aura-'+entity.toLowerCase()+'-migration-template.csv'});
+  sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+'-migration-template.csv'});
 }
 
 function migrationPage(r) {
@@ -73,8 +73,8 @@ function migrationPage(r) {
     inactiveMembers:one(r.c.db,"SELECT COUNT(*) n FROM users WHERE role='MEMBER' AND active=0").n,
   };
   render(r,{title:'Historical data migration',body:html`
-    <h1>Historical data migration centre</h1>
-    <p class="muted">A controlled intake pipeline for legacy Excel/CSV registers. Every batch is fingerprinted, previewed and staged before it can change live master data.</p>
+    <h1>ClearBlock Migration Centre · डेटा स्थलांतर</h1>
+    <p class="muted">Bring your society records across with a guided, evidence-led process. Start with a template, run a dry preview, correct every flagged row, then review the batch before any authorised apply.</p>
     <section class="grid-cards">
       <article class="card"><strong>${stats.flats}</strong><span>Homes / सदनिका</span></article>
       <article class="card"><strong>${stats.vendors}</strong><span>Vendors / पुरवठादार</span></article>
@@ -183,7 +183,11 @@ function stage(r) {
     }
     candidates.push({...item,_row:i+1});
   }
-  if(errors.length)throw new UserError('Dry run failed; no data staged. '+errors.slice(0,6).join(' '));
+  if(errors.length){
+    const issues=errors.map(message=>{const match=String(message).match(/^Row (\\d+):\\s*(.*)$/);return {row:match?Number(match[1]):'',code:'ROW_VALIDATION',message:match?match[2]:String(message)};});
+    sendDownload(r.res,{buffer:Buffer.from(buildCorrectionReport(issues),'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+'-corrections-'+new Date().toISOString().slice(0,10)+'.csv'});
+    return;
+  }
   }
   const seen=new Set(), seenContacts=new Set();
   const existing=new Set(entity==='FLATS'
