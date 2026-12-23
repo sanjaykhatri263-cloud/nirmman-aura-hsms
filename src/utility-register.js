@@ -55,43 +55,43 @@ function page(r){
  <p class="muted">Record tanker receipts and actual meter readings with source references and accountability.</p></div>
  <a class="button secondary" href="/admin/utility-cost-intelligence">Cost intelligence</a></header>
  <section class="grid-cards">
- \${card('Active meters',String(meters.length),'Registered meter points')}
- \${card('Valid records',String(s.validCount),'Readings and delivery receipts')}
- \${card('Tanker volume · 30 days',showQty(s.tanker30,'KL'),'Recorded deliveries only')}
- \${card('Reading intervals',String(s.meterDeltas.length),'Sequential readings only')}
+ ${card('Active meters',String(meters.length),'Registered meter points')}
+ ${card('Valid records',String(s.validCount),'Readings and delivery receipts')}
+ ${card('Tanker volume · 30 days',showQty(s.tanker30,'KL'),'Recorded deliveries only')}
+ ${card('Reading intervals',String(s.meterDeltas.length),'Sequential readings only')}
  </section>
  <section class="panel"><h2>Meter register</h2><p class="muted">Register each physical meter once. A replacement meter should receive a new code. Readings are cumulative meter-display values.</p>
- \${table([{label:'Meter code'},{label:'Resource'},{label:'Location'},{label:'Serial'},{label:'Readings'},{label:'Latest'},{label:'Status'}],
+ ${table([{label:'Meter code'},{label:'Resource'},{label:'Location'},{label:'Serial'},{label:'Readings'},{label:'Latest'},{label:'Status'}],
  s.meters.map(m=>[m.meter_code,m.utility_type,m.location,m.serial_number||'—',String(m.reading_count),m.latest_on?fmtDate(m.latest_on):'No reading',badge(m.status,m.status==='ACTIVE'?'good':'muted')]),{empty:'No meters registered.'})}
  </section>
  <section class="panel"><h2>Calculated usage between readings</h2><p class="muted">Difference between consecutive valid readings for the same meter. A decrease is flagged for review, never treated as negative consumption.</p>
- \${table([{label:'Meter / location'},{label:'Interval'},{label:'Usage'},{label:'Review'}],s.latestDelta.slice(0,15).map(x=>[x.meterCode+' · '+x.location,fmtDate(x.from)+' → '+fmtDate(x.to),x.reset?badge('Possible reset','warn'):showQty(x.quantity_milli,x.unit),x.reset?'Check meter rollover / replacement':'Recorded interval']),{empty:'Record two readings for the same meter to calculate usage.'})}
+ ${table([{label:'Meter / location'},{label:'Interval'},{label:'Usage'},{label:'Review'}],s.latestDelta.slice(0,15).map(x=>[x.meterCode+' · '+x.location,fmtDate(x.from)+' → '+fmtDate(x.to),x.reset?badge('Possible reset','warn'):showQty(x.quantity_milli,x.unit),x.reset?'Check meter rollover / replacement':'Recorded interval']),{empty:'Record two readings for the same meter to calculate usage.'})}
  </section>
- \${editable?html`
+ ${editable?html`
  <section class="panel"><h2>Register a meter</h2>
- \${form({action:'/admin/utility-register/meters',csrf:r.csrf,submit:'Register meter',body:html`
- \${field({label:'Unique meter code',name:'meter_code',required:true,placeholder:'WTR-MAIN-01'})}
- \${field({label:'Resource',name:'utility_type',type:'select',required:true,options:[{value:'WATER',label:'Water meter'},{value:'ELECTRICITY',label:'Electricity meter'}]})}
- \${field({label:'Location / area served',name:'location',required:true})}
- \${field({label:'Serial number',name:'serial_number'})}
- \${field({label:'Installed on',name:'installed_on',type:'date'})}
- \${field({label:'Evidence reference',name:'evidence_reference',required:true,placeholder:'Meter photo / commissioning document ID'})}
- \${field({label:'Notes',name:'notes',type:'textarea'})}`})}
+ ${form({action:'/admin/utility-register/meters',csrf:r.csrf,submit:'Register meter',body:html`
+ ${field({label:'Unique meter code',name:'meter_code',required:true,placeholder:'WTR-MAIN-01'})}
+ ${field({label:'Resource',name:'utility_type',type:'select',required:true,options:[{value:'WATER',label:'Water meter'},{value:'ELECTRICITY',label:'Electricity meter'}]})}
+ ${field({label:'Location / area served',name:'location',required:true})}
+ ${field({label:'Serial number',name:'serial_number'})}
+ ${field({label:'Installed on',name:'installed_on',type:'date'})}
+ ${field({label:'Evidence reference',name:'evidence_reference',required:true,placeholder:'Meter photo / commissioning document ID'})}
+ ${field({label:'Notes',name:'notes',type:'textarea'})}`})}
  </section>
  <section class="panel"><h2>Record a delivery or meter reading</h2><p class="muted">Tanker quantity is entered in KL. Meter quantity is the cumulative display value in m³ or kWh. Link a supplier and approved voucher where known.</p>
- \${form({action:'/admin/utility-register/records',csrf:r.csrf,submit:'Save evidence record',body:html`
- \${field({label:'Record type',name:'record_type',type:'select',required:true,options:[{value:'TANKER_DELIVERY',label:'Water tanker delivery (KL)'},{value:'METER_READING',label:'Cumulative meter reading'}]})}
- \${field({label:'Meter (for meter reading)',name:'meter_id',type:'select',options:[{value:'',label:'Choose meter'},...meters.map(m=>({value:m.id,label:m.meter_code+' · '+m.utility_type+' · '+m.location}))]})}
- \${field({label:'Date',name:'record_on',type:'date',required:true,value:today})}
- \${field({label:'Quantity (up to 3 decimals)',name:'quantity',required:true,placeholder:'e.g. 12.500'})}
- \${field({label:'Unique docket / reading reference',name:'record_reference',required:true})}
- \${field({label:'Supplier (optional)',name:'vendor_id',type:'select',options:[{value:'',label:'Not linked'},...vendors.map(v=>({value:v.id,label:v.name}))]})}
- \${field({label:'Approved voucher (optional)',name:'voucher_id',type:'select',options:[{value:'',label:'Not linked'},...vouchers.map(v=>({value:v.id,label:v.voucher_no+' · '+v.vendor_name}))]})}
- \${field({label:'Evidence reference (mandatory)',name:'evidence_reference',required:true,placeholder:'Challan / meter photo / document ID'})}
- \${field({label:'Notes',name:'note',type:'textarea'})}`})}
+ ${form({action:'/admin/utility-register/records',csrf:r.csrf,submit:'Save evidence record',body:html`
+ ${field({label:'Record type',name:'record_type',type:'select',required:true,options:[{value:'TANKER_DELIVERY',label:'Water tanker delivery (KL)'},{value:'METER_READING',label:'Cumulative meter reading'}]})}
+ ${field({label:'Meter (for meter reading)',name:'meter_id',type:'select',options:[{value:'',label:'Choose meter'},...meters.map(m=>({value:m.id,label:m.meter_code+' · '+m.utility_type+' · '+m.location}))]})}
+ ${field({label:'Date',name:'record_on',type:'date',required:true,value:today})}
+ ${field({label:'Quantity (up to 3 decimals)',name:'quantity',required:true,placeholder:'e.g. 12.500'})}
+ ${field({label:'Unique docket / reading reference',name:'record_reference',required:true})}
+ ${field({label:'Supplier (optional)',name:'vendor_id',type:'select',options:[{value:'',label:'Not linked'},...vendors.map(v=>({value:v.id,label:v.name}))]})}
+ ${field({label:'Approved voucher (optional)',name:'voucher_id',type:'select',options:[{value:'',label:'Not linked'},...vouchers.map(v=>({value:v.id,label:v.voucher_no+' · '+v.vendor_name}))]})}
+ ${field({label:'Evidence reference (mandatory)',name:'evidence_reference',required:true,placeholder:'Challan / meter photo / document ID'})}
+ ${field({label:'Notes',name:'note',type:'textarea'})}`})}
  </section>`:''}
  <section class="panel"><h2>Recent evidence records</h2>
- \${table([{label:'Date'},{label:'Record'},{label:'Meter / supplier'},{label:'Quantity'},{label:'Reference'},{label:'Evidence'},{label:'Voucher'},{label:'Status'},{label:'Recorder'}],
+ ${table([{label:'Date'},{label:'Record'},{label:'Meter / supplier'},{label:'Quantity'},{label:'Reference'},{label:'Evidence'},{label:'Voucher'},{label:'Status'},{label:'Recorder'}],
  s.records.map(x=>[fmtDate(x.record_on),x.record_type==='TANKER_DELIVERY'?'Water tanker':'Meter · '+x.utility_type,x.meter_code||x.vendor_name||'—',showQty(x.quantity_milli,x.unit),x.record_reference,x.evidence_reference,x.voucher_no||'—',badge(x.status,x.status==='VALID'?'good':'muted'),x.recorder||'—']),{empty:'No utility evidence recorded.'})}
  </section>
  <p class="notice">Append-only register. Meter decreases need review for reset/rollover. Meter multipliers, CT/PT ratios, tariff slabs, occupancy and leakage are not inferred. A calculated difference is not proof of leakage or wastage. Public demo contains no actual readings.</p>
