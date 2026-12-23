@@ -121,7 +121,7 @@ function createRecord(r){
  if(date>istDate()) throw new UserError('Record date cannot be in the future.');
  const quantity=qty(r.fields.quantity),vendorRaw=String(r.fields.vendor_id??'').trim(),voucherRaw=String(r.fields.voucher_id??'').trim();
  const vendorId=vendorRaw?idParam(vendorRaw):null,voucherId=voucherRaw?idParam(voucherRaw):null;
- if(voucherId&&!one(r.c.db,\"SELECT id FROM vouchers WHERE id=? AND status='APPROVED'\",voucherId)) throw new UserError('Choose an approved voucher or leave it blank.');
+ if(voucherId&&!one(r.c.db,"SELECT id FROM vouchers WHERE id=? AND status='APPROVED'",voucherId)) throw new UserError('Choose an approved voucher or leave it blank.');
  let meter=null,resource='WATER',unit='KL';
  if(type==='METER_READING'){
   meter=one(r.c.db,"SELECT * FROM utility_meters WHERE id=? AND status='ACTIVE'",idParam(r.fields.meter_id));
@@ -130,7 +130,7 @@ function createRecord(r){
   const prev=one(r.c.db,"SELECT quantity_milli,record_on FROM utility_records WHERE meter_id=? AND record_type='METER_READING' AND status='VALID' ORDER BY record_on DESC,id DESC LIMIT 1",meter.id);
   if(prev&&date<=prev.record_on) throw new UserError('Enter a date later than the latest valid reading. For a replacement meter, register a new meter code.');
   if(prev&&quantity<prev.quantity_milli) throw new UserError('Reading is lower than the previous reading. Check the entry or register a replacement meter with its changeover evidence.');
- } else if(voucherId&&!one(r.c.db,"SELECT id FROM vouchers WHERE id=? AND status='APPROVED'",voucherId)) throw new UserError('Choose an approved voucher or leave it blank.');
+ }
  if(vendorId&&!one(r.c.db,'SELECT id FROM vendors WHERE id=? AND active=1',vendorId)) throw new UserError('Choose an active supplier.');
  if(one(r.c.db,'SELECT id FROM utility_records WHERE record_reference=?',reference)) throw new UserError('Reference already exists. Review the earlier record to avoid duplication.');
  transaction(r.c.db,()=>{
