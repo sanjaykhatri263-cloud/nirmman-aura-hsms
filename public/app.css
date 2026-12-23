@@ -1079,3 +1079,11 @@ body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier=
 .workspace-more[open] > summary::after { content:"−"; }
 .workspace-more .workspace-links { padding:0 10px 10px; }
 .workspace-more-count { margin-left:auto; padding:1px 8px; border-radius:999px; color:var(--muted); background:var(--bg); font-size:.78rem; }
+
+/* ClearBlock A-to-Z brand lockup */
+.brand-logo-link { display:grid; place-items:center; flex:0 0 48px; width:48px; height:48px; border-radius:14px; background:#fff; border:1px solid #dce5f0; overflow:hidden; }
+.brand-mark { display:block; width:44px; height:44px; flex:0 0 44px; object-fit:contain; border-radius:0; background:#fff; box-shadow:none; }
+.brand-copy .brand-wordmark { display:flex; align-items:center; gap:7px; color:#0b1b3a; font-size:1.12rem; font-weight:850; letter-spacing:-.035em; }
+.brand-wordmark span { display:inline-flex; align-items:center; padding:1px 8px 2px; border-radius:999px; color:#fff; background:#19b98a; font-size:.76rem; letter-spacing:0; }
+.brand-copy small { color:var(--muted); font-size:.69rem; letter-spacing:.01em; text-transform:none; }
+@media (max-width:760px) { .brand-logo-link { width:40px; height:40px; flex-basis:40px; } .brand-mark { width:37px; height:37px; flex-basis:37px; } .brand-copy .brand-wordmark { font-size:.96rem; } .brand-wordmark span { font-size:.67rem; } }
