@@ -1,5 +1,5 @@
 import { can } from './auth.js';
-import { istDate } from './dates.js';
+import { addDays, istDate } from './dates.js';
 import { many } from './db.js';
 import { badge, card, fmtDate, html, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
@@ -31,7 +31,7 @@ function resolutionExecutionPage(r) {
   const open = actions.filter(a => ['OPEN', 'IN_PROGRESS'].includes(a.status));
   const overdue = open.filter(a => a.due_on && a.due_on < today);
   const unassigned = open.filter(a => !a.assignee_user_id);
-  const dueSoon = open.filter(a => a.due_on && a.due_on >= today && a.due_on <= addDaysSafe(today, 7));
+  const dueSoon = open.filter(a => a.due_on && a.due_on >= today && a.due_on <= addDays(today, 7));
   const completedWithoutEvidence = actions.filter(a => a.status === 'DONE' && !String(a.closure_note || '').trim());
   const passedWithoutAction = resolutions.filter(x => x.outcome === 'PASSED' && x.action_count === 0);
 
