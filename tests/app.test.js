@@ -187,6 +187,18 @@ describe('society app', () => {
     assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
   });
 
+  test('project lifecycle intelligence connects procurement, delivery, invoice and contract stages', async () => {
+    const page = await chair.get('/admin/project-lifecycle');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Society Project &amp; Lifecycle Intelligence|Society Project & Lifecycle Intelligence/);
+    assert.match(page.text, /Project attention radar/);
+    assert.match(page.text, /Project portfolio/);
+    assert.match(page.text, /Approved commitments/);
+    assert.match(page.text, /Accepted delivery/);
+    assert.match(page.text, /Verified invoices/);
+    assert.equal((await member.get('/admin/project-lifecycle')).status, 303);
+  });
+
   test('the chairman creates a flat-B owner and a treasurer', async () => {
     const page = await chair.get('/admin/users');
     const token = csrfOf(page.text);
