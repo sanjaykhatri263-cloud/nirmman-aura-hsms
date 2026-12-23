@@ -6,7 +6,7 @@ services:
     name: nirmman-aura-hsms-live
     runtime: node
     region: singapore
-    plan: 0.5c-512mb
+    plan: 1c-2g
     branch: main
     autoDeployTrigger: checksPass
     buildCommand: npm install --omit=dev --ignore-scripts
