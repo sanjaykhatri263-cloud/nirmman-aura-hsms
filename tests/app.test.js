@@ -12,7 +12,6 @@ import { generateMasterKey } from '../src/crypto.js';
 import { one, run } from '../src/db.js';
 import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
-import { recordPayment } from '../src/payments.js';
 import { AGREEMENT_LINES, makePdf, makeTempDir } from './helpers.js';
 
 /**
@@ -1263,28 +1262,44 @@ describe('society app', () => {
     assert.ok(beforeRow, 'December sample-data row should exist');
     const beforeValues = beforeRow.split(',').map(Number);
 
-    for (const [amountPaise, purpose] of [
-      [10101, 'MAINTENANCE'],
-      [20202, 'DEPOSIT'],
-      [30303, 'OTHER'],
-    ]) {
-      recordPayment(app.c.db, {
-        flatId, amountPaise, mode: 'NEFT', receivedOn: '2026-12-22',
-        purpose, depositKind: purpose === 'DEPOSIT' ? 'OTHER' : undefined,
-      });
-    }
+    const paymentIds = [];
+    try {
+      for (const [amountPaise, purpose] of [
+        [10101, 'MAINTENANCE'],
+        [20202, 'DEPOSIT'],
+        [30303, 'OTHER'],
+      ]) {
+        const { lastId } = run(app.c.db, `
+          INSERT INTO payments
+            (receipt_no,flat_id,amount_paise,unallocated_paise,mode,received_on,purpose,status,created_at)
+          VALUES (?, ?, ?, ?, 'NEFT', '2026-12-22', ?, 'CLEARED', ?)
+        `, `RCP/MIS-${purpose}`, flatId, amountPaise, purpose === 'MAINTENANCE' ? amountPaise : 0, purpose, new Date().toISOString());
+        paymentIds.push(lastId);
+        if (purpose === 'DEPOSIT') {
+          run(app.c.db, `
+            INSERT INTO deposits (flat_id,kind,amount_paise,received_on,payment_id,status,created_at)
+            VALUES (?, 'OTHER', ?, '2026-12-22', ?, 'HELD', ?)
+          `, flatId, amountPaise, lastId, new Date().toISOString());
+        }
+      }
 
-    const after = await chair.get('/admin/exports/monthly_mis');
-    assert.equal(after.status, 200);
-    const afterRow = after.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
-    assert.ok(afterRow, 'December sample-data row should remain present');
-    const afterValues = afterRow.split(',').map(Number);
-    assert.equal(Math.round((afterValues[2] - beforeValues[2]) * 100), 10101);
-    assert.equal(Math.round((afterValues[3] - beforeValues[3]) * 100), 20202);
-    assert.equal(Math.round((afterValues[4] - beforeValues[4]) * 100), 30303);
-    assert.equal(afterValues[7] - beforeValues[7], 1);
-    assert.equal(afterValues[8] - beforeValues[8], 1);
-    assert.equal(afterValues[9] - beforeValues[9], 1);
+      const after = await chair.get('/admin/exports/monthly_mis');
+      assert.equal(after.status, 200);
+      const afterRow = after.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
+      assert.ok(afterRow, 'December sample-data row should remain present');
+      const afterValues = afterRow.split(',').map(Number);
+      assert.equal(Math.round((afterValues[2] - beforeValues[2]) * 100), 10101);
+      assert.equal(Math.round((afterValues[3] - beforeValues[3]) * 100), 20202);
+      assert.equal(Math.round((afterValues[4] - beforeValues[4]) * 100), 30303);
+      assert.equal(afterValues[7] - beforeValues[7], 1);
+      assert.equal(afterValues[8] - beforeValues[8], 1);
+      assert.equal(afterValues[9] - beforeValues[9], 1);
+    } finally {
+      for (const id of paymentIds) {
+        run(app.c.db, 'DELETE FROM deposits WHERE payment_id = ?', id);
+        run(app.c.db, 'DELETE FROM payments WHERE id = ?', id);
+      }
+    }
   });
 
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
