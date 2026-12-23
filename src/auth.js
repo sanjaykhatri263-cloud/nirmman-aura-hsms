@@ -20,6 +20,9 @@ export const ADMIN_ROLES = ['CHAIRMAN', 'SECRETARY', 'TREASURER', 'AUDITOR'];
 /** Who may do what. Every privileged route checks one of these names. */
 export const POLICY = {
   'admin.view': ADMIN_ROLES,
+  'gate.view': ['GATE', ...ADMIN_ROLES],
+  'gate.manage': ['GATE', ...ADMIN_ROLES],
+  'gate.configure': ['CHAIRMAN', 'SECRETARY'],
   'billing.run': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
   'payment.record': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
   'approval.request': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
@@ -133,7 +136,7 @@ export function verifyLoginCode(ctx, challengeId, codeRaw) {
     const expected = codeHash(otpKey, challengeId, ch.identifier, code);
     if (!safeEqual(expected, ch.code_hash)) return { ok: false, reason: 'wrong' };
 
-    const user = one(db, 'SELECT id, name, role, flat_id FROM users WHERE active = 1 AND (phone = ? OR email = ?)', ch.identifier, ch.identifier);
+    const user = one(db, "SELECT id, name, CASE WHEN EXISTS (SELECT 1 FROM gate_operators go WHERE go.user_id = users.id AND go.active = 1) THEN 'GATE' ELSE users.role END AS role, flat_id FROM users WHERE active = 1 AND (phone = ? OR email = ?)", ch.identifier, ch.identifier);
     if (!user) return { ok: false, reason: 'expired' };
     run(db, 'UPDATE otp_challenges SET consumed = 1 WHERE id = ?', challengeId);
     run(db, 'UPDATE users SET last_login_at = ? WHERE id = ?', new Date(now).toISOString(), user.id);
@@ -166,7 +169,9 @@ export function loadSession(db, token, now) {
   if (!token) return null;
   const row = one(
     db,
-    `SELECT s.token_hash, s.csrf, s.expires_at, u.id, u.name, u.role, u.flat_id, u.active
+    `SELECT s.token_hash, s.csrf, s.expires_at, u.id, u.name,
+            CASE WHEN EXISTS (SELECT 1 FROM gate_operators go WHERE go.user_id = u.id AND go.active = 1) THEN 'GATE' ELSE u.role END AS role,
+            u.flat_id, u.active
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
     sha256Hex(token),
   );

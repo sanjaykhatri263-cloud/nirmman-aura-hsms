@@ -9,6 +9,7 @@ const MEMBER_NAV = [
   ['/me/documents', 'Documents', 'कागदपत्रे'],
   ['/me/notices', 'Notices', 'सूचना'],
   ['/me/requests', 'Requests', 'विनंत्या'],
+  ['/me/gate-alerts', 'Gate alerts', 'गेट सूचना'],
 ];
 const ADMIN_NAV = [
   ['/admin', 'Overview', 'आढावा', 'admin.view'],
@@ -35,6 +36,7 @@ const ADMIN_NAV = [
   ['/admin/deposits', 'Deposits', 'ठेवी', 'admin.view'],
   ['/admin/approvals', 'Approvals', 'मंजुरी', 'admin.view'],
   ['/admin/requests', 'Service desk', 'तक्रार निवारण', 'admin.view'],
+  ['/admin/gate', 'ClearBlock Gate · Access setup', 'ClearBlock Gate · सुरक्षा प्रवेश', 'gate.configure'],
   ['/admin/work-orders', 'Work orders', 'दुरुस्ती कामे', 'admin.view'],
   ['/admin/assets', 'Assets & AMC', 'मालमत्ता व AMC', 'admin.view'],
   ['/admin/inventory', 'Stores & inventory', 'साठा व इन्व्हेंटरी', 'admin.view'],
@@ -81,14 +83,15 @@ const ADMIN_NAV = [
   ['/admin/assurance', 'Audit assurance', 'ऑडिट निरीक्षणे', 'audit.view'],
   ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
 ];
-const ADVANCED_NAV = new Set(["/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/resolution-execution", "/admin/project-lifecycle", "/admin/committee-briefing", "/admin/committee-accountability", "/admin/committee-directory", "/admin/committee-identity", "/admin/committee-onboarding", "/admin/committee-companion", "/admin/bylaw-navigator", "/admin/facilities-reliability", "/admin/utility-cost-intelligence", "/admin/utility-register", "/admin/utility-reconciliation", "/admin/utility-invoice-assurance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/audit-evidence", "/admin/assurance", "/admin/audit"]);
-export function homeFor(user) { return user && user.role !== 'MEMBER' ? '/admin' : '/me'; }
+const ADVANCED_NAV = new Set(["/admin/gate", "/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/resolution-execution", "/admin/project-lifecycle", "/admin/committee-briefing", "/admin/committee-accountability", "/admin/committee-directory", "/admin/committee-identity", "/admin/committee-onboarding", "/admin/committee-companion", "/admin/bylaw-navigator", "/admin/facilities-reliability", "/admin/utility-cost-intelligence", "/admin/utility-register", "/admin/utility-reconciliation", "/admin/utility-invoice-assurance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/audit-evidence", "/admin/assurance", "/admin/audit"]);
+export function homeFor(user) { return user?.role === 'GATE' ? '/gate' : user && user.role !== 'MEMBER' ? '/admin' : '/me'; }
 function isActive(path, href) {
   if (path === href) return true;
   return href !== '/me' && href !== '/admin' && path.startsWith(`${href}/`);
 }
 function navFor(user, path, csrf) {
-  const items = user.role === 'MEMBER' ? MEMBER_NAV : ADMIN_NAV.filter(([, , , action]) => can(user, action));
+  const gateNav = [['/gate', 'Gate desk', 'गेट डेस्क', 'gate.view']];
+  const items = user.role === 'GATE' ? gateNav.filter(([, , , action]) => can(user, action)) : user.role === 'MEMBER' ? MEMBER_NAV : ADMIN_NAV.filter(([, , , action]) => can(user, action));
   return html`<nav class="nav" id="main-navigation" aria-label="Main navigation">
     ${items.map(([href, en, mr]) => html`<a href="${href}" data-nav-tier="${ADVANCED_NAV.has(href) ? 'advanced' : 'essential'}" data-en="${en}" data-mr="${mr}"${raw(isActive(path, href) ? ' aria-current="page"' : '')}>${en}</a>`)}
     <form class="signout" method="post" action="/logout"><input type="hidden" name="_csrf" value="${csrf}"><button type="submit" class="link" data-en="Sign out" data-mr="बाहेर पडा">Sign out</button></form>

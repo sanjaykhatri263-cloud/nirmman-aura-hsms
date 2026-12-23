@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 44;
+export const SCHEMA_VERSION = 45;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1253,6 +1253,55 @@ export function migrate(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS committee_roster_link_verified_person_idx ON committee_roster_user_links(roster_id) WHERE status='VERIFIED';
     CREATE UNIQUE INDEX IF NOT EXISTS committee_roster_link_verified_user_idx ON committee_roster_user_links(user_id) WHERE status='VERIFIED';
     CREATE INDEX IF NOT EXISTS committee_roster_link_queue_idx ON committee_roster_user_links(status,created_at);
+  `);
+
+  // Schema v45: controlled gate operators, member decisions and append-only visitor history.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS gate_operators (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+      gate_label TEXT NOT NULL DEFAULT 'Main Gate',
+      active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      deactivated_by INTEGER REFERENCES users(id),
+      deactivated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS gate_operators_active_idx ON gate_operators(active,user_id);
+    CREATE TABLE IF NOT EXISTS gate_visits (
+      id INTEGER PRIMARY KEY,
+      visit_ref TEXT NOT NULL UNIQUE,
+      category TEXT NOT NULL CHECK(category IN ('VISITOR','FOOD_DELIVERY','COURIER','CAB','DOMESTIC_HELP','SERVICE_TECHNICIAN','MOVERS','OTHER')),
+      provider TEXT NOT NULL DEFAULT '',
+      person_name TEXT NOT NULL,
+      phone TEXT,
+      flat_id INTEGER NOT NULL REFERENCES flats(id),
+      vehicle TEXT,
+      package_ref TEXT,
+      purpose_note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'AWAITING_MEMBER' CHECK(status IN ('AWAITING_MEMBER','APPROVED','DENIED','ADMITTED','EXITED','CANCELLED','EXPIRED')),
+      member_response TEXT,
+      member_responded_by INTEGER REFERENCES users(id),
+      member_responded_at TEXT,
+      admitted_at TEXT,
+      exited_at TEXT,
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS gate_visits_flat_status_idx ON gate_visits(flat_id,status,created_at DESC);
+    CREATE INDEX IF NOT EXISTS gate_visits_status_date_idx ON gate_visits(status,created_at DESC);
+    CREATE TABLE IF NOT EXISTS gate_visit_events (
+      id INTEGER PRIMARY KEY,
+      visit_id INTEGER NOT NULL REFERENCES gate_visits(id),
+      event_type TEXT NOT NULL CHECK(event_type IN ('REQUESTED','MEMBER_APPROVED','MEMBER_DENIED','ADMITTED','EXITED','CANCELLED','EXPIRED')),
+      actor_id INTEGER NOT NULL REFERENCES users(id),
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS gate_visit_events_history_idx ON gate_visit_events(visit_id,created_at,id);
+    CREATE TRIGGER IF NOT EXISTS gate_visit_events_no_update BEFORE UPDATE ON gate_visit_events BEGIN SELECT RAISE(ABORT, 'gate visit history is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS gate_visit_events_no_delete BEFORE DELETE ON gate_visit_events BEGIN SELECT RAISE(ABORT, 'gate visit history is append-only'); END;
   `);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
