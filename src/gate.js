@@ -44,8 +44,16 @@ async function createVisit(r){
  transaction(r.c.db,()=>{const seq=nextCounter(r.c.db,'gate_visit');visitRef='CBG-'+now.slice(0,10).replaceAll('-','')+'-'+String(seq).padStart(5,'0');
  id=run(r.c.db,'INSERT INTO gate_visits (visit_ref,category,provider,person_name,phone,flat_id,vehicle,package_ref,purpose_note,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,\'AWAITING_MEMBER\',?,?,?)',visitRef,category,provider,person,phone||null,flatId,vehicle||null,packageRef||null,note,r.user.id,now,now).lastId;
  event(r.c.db,id,'REQUESTED',r.user.id,'Flat approval requested');appendAudit(r.c.db,{actorId:r.user.id,action:'GATE_VISIT_REQUESTED',entity:'gate_visits',entityId:id,payload:{visit_ref:visitRef,category,provider,flat_id:flatId}});});
- const members=many(r.c.db,"SELECT id,phone FROM users WHERE active=1 AND flat_id=? AND role='MEMBER' AND phone IS NOT NULL ORDER BY id",flatId);let delivery=members.length?'QUEUED':'IN_APP_ONLY';
- for(const member of members){const sent=await r.c.notifier.send({key:'gate-visit:'+id+':member:'+member.id,channel:'whatsapp',to:member.phone,template:'gate_visitor_approval',body:'ClearBlock Gate: '+TYPE[category]+' '+provider+'. '+person+' is waiting for flat approval. Open society app > Gate alerts. Ref '+visitRef+'. Never share OTP with guard or delivery person.'});delivery=sent.status;}
+ const members=many(r.c.db,"SELECT id,phone,email FROM users WHERE active=1 AND flat_id=? AND role='MEMBER' ORDER BY id",flatId);const outcomes=[];
+ for(const member of members){
+  let channel='',to='';
+  if(r.c.notifier.provider==='webhook'&&member.phone){channel='whatsapp';to=member.phone;}
+  else if(r.c.notifier.provider==='resend'&&member.email){channel='email';to=member.email;}
+  if(!channel)continue;
+  const sent=await r.c.notifier.send({key:'gate-visit:'+id+':member:'+member.id,channel,to,template:'gate_visitor_approval',subject:'Gate approval needed · '+visitRef,body:'ClearBlock Gate: '+TYPE[category]+' '+provider+'. '+person+' is waiting for flat approval. Open society app > Gate alerts. Ref '+visitRef+'. Never share OTP with guard or delivery person.'});
+  outcomes.push(sent.status);
+ }
+ const delivery=outcomes.includes('FAILED')?'FAILED':outcomes.includes('SENT')?'SENT':outcomes.includes('DRY_RUN')?'DRY_RUN':'IN_APP_ONLY';
  flashRedirect(r,'/gate','ok','Alert '+visitRef+' created. Member approval pending. Notification: '+delivery+'.');
 }
 function alerts(r){
