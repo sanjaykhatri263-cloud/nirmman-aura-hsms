@@ -199,6 +199,16 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/project-lifecycle')).status, 303);
   });
 
+  test('facilities reliability intelligence connects assets, work orders, contracts and stores', async () => {
+    const page = await chair.get('/admin/facilities-reliability');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Facilities Reliability Intelligence/);
+    assert.match(page.text, /Asset-to-service continuity map/);
+    assert.match(page.text, /Stores watchlist/);
+    assert.match(page.text, /Overdue contract obligations/);
+    assert.equal((await member.get('/admin/facilities-reliability')).status, 303);
+  });
+
   test('committee briefing pack joins governance, service, finance and contract queues', async () => {
     const page = await chair.get('/admin/committee-briefing');
     assert.equal(page.status, 200);
