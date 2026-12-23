@@ -181,9 +181,9 @@ function reconciliationPage(r) {
       <section class="panel">
         <h2>2 · Statement period balance control</h2>
         <p class="muted">Record the bank's opening and closing balances for each imported date range. The system calculates opening + credits − debits. A different authorised officer may verify an exact match. This arithmetic does not prove that the bank export is complete.</p>
-        \${canReconcile ? html\`
+        ${canReconcile ? html`
           <form method="post" action="/admin/bank-reconciliation/periods" class="form">
-            <input type="hidden" name="_csrf" value="\${r.csrf}">
+            <input type="hidden" name="_csrf" value="${r.csrf}">
             <label>Account nickname (must match the import label)</label><input name="account_label" maxlength="60" required placeholder="Society current account">
             <div class="grid-cards">
               <div><label>Statement from</label><input type="date" name="from_on" required></div>
@@ -194,23 +194,23 @@ function reconciliationPage(r) {
             <label>Statement evidence reference</label><input name="evidence_reference" maxlength="120" required placeholder="Vault document / bank statement reference">
             <label>Note</label><input name="note" maxlength="500" required placeholder="Statement source and context">
             <button type="submit">Record balance control</button>
-          </form>\` : ''}
-        \${table(
+          </form>` : ''}
+        ${table(
           [{label:'Account / period'},{label:'Opening'},{label:'Credits'},{label:'Debits'},{label:'Calculated close'},{label:'Bank close'},{label:'Difference'},{label:'Lines'},{label:'Independent review'}],
           periods.map((p) => {
             const snap = bankPeriodSnapshot(db, p.id), diff = snap.differencePaise;
             const status = p.reviewed_by ? badge('Independently reviewed','good') : (snap.balanced ? badge('Ready for review','warn') : badge('Difference / no lines','bad'));
             const review = p.reviewed_by
-              ? html\`\${status}<small class="muted">By \${p.reviewer_name} · \${p.reviewed_at}<br>\${p.review_note || ''}</small>\`
+              ? html`${status}<small class="muted">By ${p.reviewer_name} · ${p.reviewed_at}<br>${p.review_note || ''}</small>`
               : (canReconcile && p.created_by !== r.user.id && snap.balanced
-                ? html\`<form method="post" action="/admin/bank-reconciliation/periods/\${p.id}/review" class="inline-form"><input type="hidden" name="_csrf" value="\${r.csrf}"><input name="review_note" required minlength="10" placeholder="Review note"><button type="submit">Verify</button></form>\`
-                : html\`\${status}<small class="muted">Recorded by \${p.creator_name}</small>\`);
+                ? html`<form method="post" action="/admin/bank-reconciliation/periods/${p.id}/review" class="inline-form"><input type="hidden" name="_csrf" value="${r.csrf}"><input name="review_note" required minlength="10" placeholder="Review note"><button type="submit">Verify</button></form>`
+                : html`${status}<small class="muted">Recorded by ${p.creator_name}</small>`);
             return [
-              html\`<strong>\${p.account_label}</strong><br><span class="muted">\${p.from_on} – \${p.to_on}</span><br><small class="muted">\${p.evidence_reference}</small>\`,
+              html`<strong>${p.account_label}</strong><br><span class="muted">${p.from_on} – ${p.to_on}</span><br><small class="muted">${p.evidence_reference}</small>`,
               inr(p.opening_paise), inr(snap.credits_paise), inr(snap.debits_paise),
               inr(snap.calculatedClosingPaise), inr(p.closing_paise),
               diff === 0 ? badge('₹0','good') : badge(inr(Math.abs(diff)) + (diff > 0 ? ' excess' : ' short'),'bad'),
-              html\`\${snap.line_count} total<br><small class="muted">\${snap.matched_count || 0} matched · \${snap.unmatched_count || 0} unmatched</small>\`,
+              html`${snap.line_count} total<br><small class="muted">${snap.matched_count || 0} matched · ${snap.unmatched_count || 0} unmatched</small>`,
               review,
             ];
           }),
