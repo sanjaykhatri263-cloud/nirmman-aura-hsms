@@ -52,6 +52,7 @@ const ADMIN_NAV = [
   ['/admin/committee-accountability', 'Committee accountability', 'समिती उत्तरदायित्व', 'admin.view'],
   ['/admin/committee-directory', 'Committee directory & terms', 'समिती सदस्य व कार्यकाळ', 'admin.view'],
   ['/admin/committee-identity', 'Committee identity links', 'समिती सदस्य खाते जोडणी', 'admin.view'],
+  ['/admin/committee-mentor', 'First 30-day Mentor', 'पहिले ३० दिवस · Mentor', 'admin.view'],
   ['/admin/committee-onboarding', 'New committee guide', 'नवीन समिती मार्गदर्शक', 'admin.view'],
   ['/admin/committee-companion', 'Committee Companion', 'समिती कृती साथी', 'admin.view'],
   ['/admin/bylaw-navigator', 'Registered bye-law navigator', 'नोंदणीकृत उपविधी मार्गदर्शक', 'admin.view'],
