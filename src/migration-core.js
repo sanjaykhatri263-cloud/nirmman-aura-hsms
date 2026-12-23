@@ -18,7 +18,7 @@ export function parseImportCsv(input, options = {}) {
   const maxBytes = options.maxBytes ?? MAX_IMPORT_BYTES;
   const maxRows = options.maxRows ?? MAX_IMPORT_ROWS;
   if (Buffer.byteLength(String(input ?? ''), 'utf8') > maxBytes) {
-    throw new ImportValidationError('The CSV exceeds the 2 MB import limit.', 'FILE_TOO_LARGE');
+    throw new ImportValidationError(`The CSV exceeds the configured ${maxBytes} byte import limit.`, 'FILE_TOO_LARGE');
   }
   const source = String(input ?? '').replace(/^\uFEFF/, '');
   if (source.includes('\u0000')) throw new ImportValidationError('The file contains a NUL character; save it again as UTF-8 CSV.', 'INVALID_ENCODING');
@@ -35,14 +35,17 @@ export function parseImportCsv(input, options = {}) {
     if (afterQuote && ch !== ',' && ch !== '\r' && ch !== '\n' && ch !== ' ' && ch !== '\t') {
       throw new ImportValidationError('Unexpected characters after a closing quote.', 'MALFORMED_CSV');
     }
-    if (ch === '"' && !cell.length && !afterQuote) quoted = true;
+    if (ch === '"') {
+      if (!cell.length && !afterQuote) quoted = true;
+      else throw new ImportValidationError('A quote appears in the middle of an unquoted field.', 'MALFORMED_CSV');
+    }
     else if (ch === ',' ) { row.push(cell); cell = ''; afterQuote = false; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && source[i + 1] === '\n') i += 1;
       row.push(cell); cell = ''; afterQuote = false;
       if (row.some((v) => v.trim() !== '')) {
         rows.push(row);
-        if (rows.length > maxRows + 1) throw new ImportValidationError('The CSV contains more than 5,000 data rows.', 'TOO_MANY_ROWS');
+        if (rows.length > maxRows + 1) throw new ImportValidationError(`The CSV contains more than ${maxRows.toLocaleString('en-US')} data rows.`, 'TOO_MANY_ROWS');
       }
       row = [];
     } else if (!afterQuote) cell += ch;
@@ -95,7 +98,7 @@ export function previewFlatImport(csvText, existingFlats = []) {
   const headerErrors = [];
   if (missing.length) headerErrors.push({ row: 1, code: 'MISSING_REQUIRED_HEADER', message: 'Missing required headings: ' + missing.join(', ') });
   if (unknown.length) headerErrors.push({ row: 1, code: 'UNKNOWN_HEADER', message: 'Unknown headings: ' + unknown.join(', ') });
-  const known = new Set(existingFlats.map((f) => `${String(f.wing).trim().toLocaleUpperCase('en')}| ${String(f.number).trim().toLocaleUpperCase('en')}`.replace('| ', '|')));
+  const known = new Set(existingFlats.map((f) => String(f.wing).trim().toLocaleUpperCase('en') + '|' + String(f.number).trim().toLocaleUpperCase('en')));
   const seen = new Set();
   const accepted = [];
   const errors = [...parsed.rowErrors, ...headerErrors];
