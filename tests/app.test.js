@@ -1927,6 +1927,21 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/asset-intelligence')).status, 403);
   });
 
+  test('vendor register gives newcomers a fair, Marathi-first onboarding and audit-evidence playbook', async () => {
+    const page = await chair.get('/admin/vendors');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /FIRST TIME MANAGING A VENDOR\? START HERE/);
+    assert.match(page.text, /विक्रेता व्यवस्थापन प्रथमच करत आहात/);
+    assert.match(page.text, /not an appointment or spending approval/i);
+    assert.match(page.text, /Declare interests/);
+    assert.match(page.text, /Compare like with like/);
+    assert.match(page.text, /Approve before commitment/);
+    assert.match(page.text, /independent check/i);
+    assert.match(page.text, /never store passwords, OTPs, bank login details/i);
+    assert.match(page.text, /missing document is a follow-up item/i);
+    assert.equal((await member.get('/admin/vendors')).status, 403);
+  });
+
   test('vendor intelligence joins procurement, inspection, invoice, contract and voucher history without issuing an opaque score', async () => {
     const page = await chair.get('/admin/vendor-intelligence');
     assert.equal(page.status, 200);
