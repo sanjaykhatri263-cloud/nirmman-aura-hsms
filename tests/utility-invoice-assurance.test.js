@@ -21,9 +21,9 @@ function tanker(db,userId,voucherId,date,qty,ref) {
  run(db,`INSERT INTO utility_records(record_type,utility_type,record_on,quantity_milli,unit,record_reference,voucher_id,evidence_reference,recorded_by,created_at)
  VALUES('TANKER_DELIVERY','WATER',?,?, 'KL',?,?, 'CHALLAN',?,'2026-12-20')`,date,qty,ref,voucherId,userId);
 }
-function invoiceLine(db,userId,{voucherId,meterId=null,from='2026-12-01',to='2026-12-10',qty=10000,unit='M3',ref='LINE-1'}) {
+function invoiceLine(db,userId,verifiedBy,{voucherId,meterId=null,from='2026-12-01',to='2026-12-10',qty=10000,unit='M3',ref='LINE-1'}) {
  run(db,`INSERT INTO utility_invoice_lines(voucher_id,utility_type,service_from,service_to,meter_id,billed_quantity_milli,unit,line_reference,evidence_reference,status,created_by,created_at,verified_by,verified_at,review_note)
- VALUES(?, 'WATER', ?, ?, ?, ?, ?, ?, 'INVOICE-SCAN', 'VERIFIED', ?, '2026-12-21', ?, '2026-12-21', 'Checked original invoice')`,voucherId,from,to,meterId,qty,unit,ref,userId,userId+1);
+ VALUES(?, 'WATER', ?, ?, ?, ?, ?, ?, 'INVOICE-SCAN', 'VERIFIED', ?, '2026-12-21', ?, '2026-12-21', 'Checked original invoice')`,voucherId,from,to,meterId,qty,unit,ref,userId,verifiedBy);
 }
 
 test('verified metered invoice compares only exact boundary readings',async()=>{
@@ -32,7 +32,7 @@ test('verified metered invoice compares only exact boundary readings',async()=>{
   const {secretaryId,chairmanId}=seedSociety(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-METER',vendorId:supplier}),m=meter(db,secretaryId);
   reading(db,secretaryId,m,'2026-12-01',100000,'M-START');
   reading(db,secretaryId,m,'2026-12-10',112500,'M-END');
-  invoiceLine(db,secretaryId,{voucherId:v,meterId:m,qty:12500});
+  invoiceLine(db,secretaryId,chairmanId,{voucherId:v,meterId:m,qty:12500});
   const s=utilityInvoiceSnapshot(db);
   assert.equal(s.verifiedCount,1);
   assert.equal(s.matchCount,1);
@@ -44,10 +44,10 @@ test('verified metered invoice compares only exact boundary readings',async()=>{
 test('verified tanker invoice compares with linked valid deliveries in the invoice period',async()=>{
  const dir=await makeTempDir('hsms-utility-invoice-tanker-'),db=openTestDb(dir);
  try{
-  const {secretaryId}=seedSociety(db),supplier=vendor(db,'Tanker Supplier'),v=voucher(db,{no:'UV-TANKER',vendorId:supplier});
+  const {secretaryId,chairmanId}=seedSociety(db),supplier=vendor(db,'Tanker Supplier'),v=voucher(db,{no:'UV-TANKER',vendorId:supplier});
   tanker(db,secretaryId,v,'2026-12-02',5000,'T-1');
   tanker(db,secretaryId,v,'2026-12-08',3000,'T-2');
-  invoiceLine(db,secretaryId,{voucherId:v,meterId:null,from:'2026-12-01',to:'2026-12-10',qty:8000,unit:'KL'});
+  invoiceLine(db,secretaryId,chairmanId,{voucherId:v,meterId:null,from:'2026-12-01',to:'2026-12-10',qty:8000,unit:'KL'});
   const s=utilityInvoiceSnapshot(db);
   assert.equal(s.matchCount,1);
   assert.equal(s.comparisons[0].actual_quantity_milli,8000);
@@ -57,10 +57,10 @@ test('verified tanker invoice compares with linked valid deliveries in the invoi
 test('meter invoice without exact boundary readings is not interpolated or estimated',async()=>{
  const dir=await makeTempDir('hsms-utility-invoice-boundary-'),db=openTestDb(dir);
  try{
-  const {secretaryId}=seedSociety(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-NO-BOUNDARY',vendorId:supplier}),m=meter(db,secretaryId);
+  const {secretaryId,chairmanId}=seedSociety(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-NO-BOUNDARY',vendorId:supplier}),m=meter(db,secretaryId);
   reading(db,secretaryId,m,'2026-12-02',100000,'M-NEAR-START');
   reading(db,secretaryId,m,'2026-12-09',110000,'M-NEAR-END');
-  invoiceLine(db,secretaryId,{voucherId:v,meterId:m,from:'2026-12-01',to:'2026-12-10',qty:10000});
+  invoiceLine(db,secretaryId,chairmanId,{voucherId:v,meterId:m,from:'2026-12-01',to:'2026-12-10',qty:10000});
   const s=utilityInvoiceSnapshot(db);
   assert.equal(s.reviewCount,1);
   assert.equal(s.comparisons[0].comparison,'MISSING_BOUNDARY_READINGS');
