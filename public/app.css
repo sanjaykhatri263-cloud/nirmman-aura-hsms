@@ -1070,3 +1070,12 @@ body[data-simple-mode="true"]:not([data-searching="true"]) .nav a[data-nav-tier=
 .action-center-shortcuts .card a {margin-top:auto;font-weight:750}
 .action-center-footnote {font-size:.82rem;line-height:1.55;margin-top:18px}
 @media(max-width:600px){.action-center-item{padding:13px}.action-center-shortcuts{grid-template-columns:1fr}}
+
+/* Progressive disclosure: keep the four most-used role tasks visible; tuck specialist links away. */
+.workspace-more { margin-top: .75rem; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); overflow: hidden; }
+.workspace-more > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; color:var(--accent); font-weight:700; cursor:pointer; list-style:none; }
+.workspace-more > summary::-webkit-details-marker { display:none; }
+.workspace-more > summary::after { content:"＋"; font-size:1.05rem; }
+.workspace-more[open] > summary::after { content:"−"; }
+.workspace-more .workspace-links { padding:0 10px 10px; }
+.workspace-more-count { margin-left:auto; padding:1px 8px; border-radius:999px; color:var(--muted); background:var(--bg); font-size:.78rem; }

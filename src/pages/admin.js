@@ -70,8 +70,12 @@ function workspacePanel(user) {
   return html`<section class="workspace-panel" aria-label="Role workspace">
     <div class="workspace-heading"><div><span class="workspace-kicker" data-en="YOUR WORKSPACE" data-mr="तुमचे कार्यक्षेत्र">YOUR WORKSPACE</span>
       <h2 data-en="${w.title}" data-mr="${w.mr}">${w.title}</h2><p class="muted">${w.intro}</p></div><span class="workspace-role">${user.role}</span></div>
-    <div class="workspace-links">${links.map(([href, en, mr]) => html`<a class="workspace-link" href="${href}"><span data-en="${en}" data-mr="${mr}">${en}</span><span aria-hidden="true">↗</span></a>`)}</div>
-    <p class="workspace-note" data-en="Access is controlled by server-side permissions. Auditor links are read-only." data-mr="प्रवेश सर्व्हरवरील परवानग्यांनुसार नियंत्रित आहे. लेखापरीक्षकासाठी केवळ वाचनाची सुविधा आहे.">Access is controlled by server-side permissions. Auditor links are read-only.</p>
+    <div class="workspace-links" aria-label="Start with these common tasks">${links.slice(0, 4).map(([href, en, mr]) => html`<a class="workspace-link" href="${href}"><span data-en="${en}" data-mr="${mr}">${en}</span><span aria-hidden="true">↗</span></a>`)}</div>
+    ${links.length > 4 ? html`<details class="workspace-more">
+      <summary><span data-en="More tools for your role" data-mr="तुमच्या भूमिकेसाठी आणखी साधने">More tools for your role</span> <span class="workspace-more-count">${links.length - 4}</span></summary>
+      <div class="workspace-links" aria-label="Additional role tools">${links.slice(4).map(([href, en, mr]) => html`<a class="workspace-link" href="${href}"><span data-en="${en}" data-mr="${mr}">${en}</span><span aria-hidden="true">↗</span></a>`)}</div>
+    </details>` : ''}
+    <p class="workspace-note" data-en="Start with the common tasks above. Specialist registers remain available here and through search. Access is controlled by server-side permissions." data-mr="वरील सामान्य कामांपासून सुरुवात करा. विशेष नोंदवही येथे आणि शोधातून उपलब्ध आहेत. प्रवेश सर्व्हरवरील परवानग्यांनुसार नियंत्रित आहे.">Start with the common tasks above. Specialist registers remain available here and through search. Access is controlled by server-side permissions.</p>
   </section>`;
 }
 /** Problems the office must see on the overview. Each one is a sentence with a tone. */

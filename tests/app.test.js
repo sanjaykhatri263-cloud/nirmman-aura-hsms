@@ -270,6 +270,8 @@ describe('society app', () => {
     assert.equal(finance.status, 200);
     assert.match(finance.text, /Treasurer · Finance &amp; controls|Treasurer · Finance/);
     assert.match(finance.text, /Expense vouchers/);
+    assert.match(finance.text, /More tools for your role/);
+    assert.match(finance.text, /Additional role tools/);
     assert.doesNotMatch(finance.text, /Backup health/);
 
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
