@@ -9,6 +9,7 @@ const resolutionRef=n=>`RES/${new Date().getFullYear()}/${String(n).padStart(4,'
 function governancePage(r){
   requireUser(r,'admin.view');
   const db=r.c.db,editable=can(r.user,'governance.manage');
+  const today=new Date().toISOString().slice(0,10);
   const meetings=many(db,`SELECT m.*,u.name creator,
     (SELECT COUNT(*) FROM meeting_attendance a WHERE a.meeting_id=m.id AND a.attendance_status IN ('PRESENT','ONLINE')) present_count,
     (SELECT COUNT(*) FROM meeting_agenda_items g WHERE g.meeting_id=m.id) agenda_count,
@@ -26,15 +27,14 @@ function governancePage(r){
   const attendance=many(db,`SELECT a.*,u.name,u.role,
     (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id
       WHERE l.user_id=u.id AND l.status='VERIFIED' AND r.review_status='VERIFIED'
-      AND r.term_start<=date('now') AND (r.term_end IS NULL OR r.term_end>=date('now')) LIMIT 1) committee_person
-    FROM meeting_attendance a JOIN users u ON u.id=a.user_id ORDER BY a.meeting_id,u.name`);
+      AND r.term_start<=? AND (r.term_end IS NULL OR r.term_end>=?) LIMIT 1) committee_person
+    FROM meeting_attendance a JOIN users u ON u.id=a.user_id ORDER BY a.meeting_id,u.name`,today,today);
   const resolutions=many(db,`SELECT x.*,m.title meeting_title,p.name proposer,s.name seconder,
     (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id WHERE l.user_id=p.id AND l.status='VERIFIED' AND r.review_status='VERIFIED' LIMIT 1) proposer_committee_name,
     (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id WHERE l.user_id=s.id AND l.status='VERIFIED' AND r.review_status='VERIFIED' LIMIT 1) seconder_committee_name
     FROM meeting_resolutions x
     JOIN committee_meetings m ON m.id=x.meeting_id LEFT JOIN users p ON p.id=x.proposer_user_id LEFT JOIN users s ON s.id=x.seconder_user_id
     ORDER BY x.created_at DESC LIMIT 200`);
-  const today=new Date().toISOString().slice(0,10);
   render(r,{title:'AGM & governance engine',body:html`
     <header class="page-heading">
       <p class="eyebrow">AURA GOVERNANCE · MEETING-TO-RESOLUTION CONTROL</p>
