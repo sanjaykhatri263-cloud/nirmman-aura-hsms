@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { createSession, loadSession } from '../src/auth.js';
 import { one, run } from '../src/db.js';
-import { canRespondToGateAlert, gateNotificationTarget } from '../src/gate.js';
+import { canRespondToGateAlert, gateDayWindow, gateNotificationTarget } from '../src/gate.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
 const dir=await makeTempDir('clearblock-gate-');
@@ -40,4 +40,9 @@ test('any active flat-linked resident role can respond, but gate-only or unlinke
  assert.equal(canRespondToGateAlert({id:3,role:'TREASURER',flat_id:ids.flatId}),true);
  assert.equal(canRespondToGateAlert({id:4,role:'GATE',flat_id:ids.flatId}),false);
  assert.equal(canRespondToGateAlert({id:5,role:'MEMBER',flat_id:null}),false);
+});
+
+test('Gate daily register uses the India-local calendar day across UTC midnight',()=>{
+ const window=gateDayWindow(new Date('2026-12-23T18:45:00.000Z'));
+ assert.deepEqual(window,{date:'2026-12-24',start:'2026-12-23T18:30:00.000Z',end:'2026-12-24T18:30:00.000Z'});
 });
