@@ -353,6 +353,8 @@ describe('society app', () => {
     assert.match(page.text, /Your next steps/);
     assert.match(page.text, /Outstanding/);
     assert.match(page.text, /Open requests/);
+    assert.match(page.text, /तुमच्या विनंत्यांचा प्रवास/);
+    assert.match(page.text, /अद्याप कोणतीही विनंती नाही/);
     assert.match(page.text, /\/me\/statement/);
     assert.equal((await chair.get('/me/action-center')).status, 403);
   });
