@@ -326,7 +326,7 @@ function actionsPage(r) {
           ${reviewLabel ? html`<br>${badge(reviewLabel, a.closure_review_status === 'VERIFIED' ? 'good' : 'warn')}` : ''}
           ${a.closure_reviewer ? html`<br><small>Reviewed by ${a.closure_reviewer} · ${fmtDate(a.closure_verified_at?.slice(0,10))}</small>` : ''}`;
         const timeline = html`<details class="action-history"><summary>History · ${history.length} event(s)</summary>
-          <ol>${history.map(e => html`<li><strong>${e.event_type.replaceAll('_',' ')}</strong> · ${e.actor_name} · ${fmtDate(e.created_at.slice(0,10))}${e.note ? html`<br>${e.note}` : ''}${e.evidence_reference ? html`<br><small>Evidence: ${e.evidence_reference}</small>` : ''}</li>`)}</ol>
+          ${history.length ? html`<ol>${history.map(e => html`<li><strong>${e.event_type.replaceAll('_',' ')}</strong> · ${e.actor_name} · ${fmtDate(e.created_at.slice(0,10))}${e.note ? html`<br>${e.note}` : ''}${e.evidence_reference ? html`<br><small>Evidence: ${e.evidence_reference}</small>` : ''}</li>`)}</ol>` : '<p class="muted">No digital event history was captured before this history feature was introduced.</p>'}
         </details>`;
         const reviewForm = canVerify && a.status === 'DONE' && a.closure_review_status === 'PENDING' && a.completed_by !== r.user.id
           ? form({ action: `/admin/actions/${a.id}/review`, csrf: r.csrf, submit: 'Record independent review', body: html`
