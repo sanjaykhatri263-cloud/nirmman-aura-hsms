@@ -12,6 +12,7 @@ import { generateMasterKey } from '../src/crypto.js';
 import { one, run } from '../src/db.js';
 import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
+import { recordPayment } from '../src/payments.js';
 import { AGREEMENT_LINES, makePdf, makeTempDir } from './helpers.js';
 
 /**
@@ -1231,7 +1232,7 @@ describe('society app', () => {
     const beforeCsv = before.raw.toString('utf8');
     const beforeRow = beforeCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
     assert.ok(beforeRow, 'December sample-data row should exist');
-    const beforeSpend = Number(beforeRow.split(',')[3]);
+    const beforeSpend = Number(beforeRow.split(',')[5]);
 
     const createdAt = new Date().toISOString();
     const entries = [
@@ -1250,9 +1251,42 @@ describe('society app', () => {
     const afterCsv = after.raw.toString('utf8');
     const afterRow = afterCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
     assert.ok(afterRow, 'December sample-data row should remain present');
-    const afterSpend = Number(afterRow.split(',')[3]);
+    const afterSpend = Number(afterRow.split(',')[5]);
     assert.equal(Math.round((afterSpend - beforeSpend) * 100), 123456789);
   });
+
+  test('monthly MIS separates maintenance, deposit and other-purpose receipts', async () => {
+    const flatId = one(app.c.db, 'SELECT id FROM flats WHERE active = 1 ORDER BY id LIMIT 1').id;
+    const before = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(before.status, 200);
+    const beforeRow = before.raw.toString('utf8').split(/\\r?\\n/).find((line) => line.startsWith('2026-12,'));
+    assert.ok(beforeRow, 'December sample-data row should exist');
+    const beforeValues = beforeRow.split(',').map(Number);
+
+    for (const [amountPaise, purpose] of [
+      [10101, 'MAINTENANCE'],
+      [20202, 'DEPOSIT'],
+      [30303, 'OTHER'],
+    ]) {
+      recordPayment(app.c.db, {
+        flatId, amountPaise, mode: 'NEFT', receivedOn: '2026-12-22',
+        purpose, depositKind: purpose === 'DEPOSIT' ? 'OTHER' : undefined,
+      });
+    }
+
+    const after = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(after.status, 200);
+    const afterRow = after.raw.toString('utf8').split(/\\r?\\n/).find((line) => line.startsWith('2026-12,'));
+    assert.ok(afterRow, 'December sample-data row should remain present');
+    const afterValues = afterRow.split(',').map(Number);
+    assert.equal(Math.round((afterValues[2] - beforeValues[2]) * 100), 10101);
+    assert.equal(Math.round((afterValues[3] - beforeValues[3]) * 100), 20202);
+    assert.equal(Math.round((afterValues[4] - beforeValues[4]) * 100), 30303);
+    assert.equal(afterValues[7] - beforeValues[7], 1);
+    assert.equal(afterValues[8] - beforeValues[8], 1);
+    assert.equal(afterValues[9] - beforeValues[9], 1);
+  });
+
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
     const res = await chair.get('/admin/exports/payments');
     assert.equal(res.status, 200);
