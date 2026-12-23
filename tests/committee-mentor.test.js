@@ -71,6 +71,20 @@ test('guidance preferences and Mentor are isolated per signed-in member', async 
   assert.equal(mentorGuidanceState(db, 12, '2026-12-24').enabled, true);
 });
 
+test('Independent Mode turns off every guidance layer and Guided Mode restores them for this user only', async () => {
+  const { guidancePreferences, setGuidanceMode } = await import('../src/guidance-preferences.js');
+  setup();
+  setGuidanceMode(db, 'INDEPENDENT', 11);
+  assert.deepEqual(guidancePreferences(db, 11), { handholding: false, tips: false, traps: false });
+  assert.equal(mentorGuidanceState(db, 11).enabled, false);
+  assert.deepEqual(guidancePreferences(db, 12), { handholding: true, tips: true, traps: true });
+  assert.equal(mentorGuidanceState(db, 12).enabled, true);
+  setGuidanceMode(db, 'GUIDED', 11);
+  assert.deepEqual(guidancePreferences(db, 11), { handholding: true, tips: true, traps: true });
+  assert.equal(mentorGuidanceState(db, 11).enabled, true);
+  assert.throws(() => setGuidanceMode(db, 'NONE', 11), /काम करण्याची पद्धत निवडा/);
+});
+
 test('India-local date is used even when UTC date is still the previous day', () => {
   assert.equal(indiaDateString(new Date('2026-12-23T18:45:00.000Z')), '2026-12-24');
   assert.equal(indiaDateString(new Date('2026-12-23T18:29:59.000Z')), '2026-12-23');

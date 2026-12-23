@@ -15,6 +15,7 @@ test('utility register calculates usage only between valid consecutive readings'
   const s=utilityRegisterSnapshot(db,'2026-12-20');
   assert.equal(s.readingCount,3);assert.equal(s.deliveryCount,1);assert.equal(s.meterDeltas.length,2);
   assert.equal(s.latestDelta[0].quantity_milli,17500);assert.equal(s.latestDelta[0].days,7);assert.equal(s.tanker30,12000);
+  assert.deepEqual(s.tankerByMonth.map(x=>[x.period,x.total_milli,x.deliveries]),[['2026-12',12000,1]]);
  }finally{db.close();}
 });
 

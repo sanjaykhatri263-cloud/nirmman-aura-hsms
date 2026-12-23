@@ -46,13 +46,19 @@ export function utilityRegisterSnapshot(db,today=istDate()){
  const tanker30=one(db,`SELECT COALESCE(SUM(quantity_milli),0) AS total FROM utility_records
   WHERE record_type='TANKER_DELIVERY' AND status='VALID' AND record_on>=? AND record_on<=?`,from,today)?.total||0;
  const voidCount=one(db,"SELECT COUNT(*) AS n FROM utility_records WHERE status='VOID'")?.n||0;
+ const monthAnchor=new Date(today+'T00:00:00Z');monthAnchor.setUTCDate(1);
+ const tankerByMonth=many(db,`SELECT substr(record_on,1,7) AS period,COALESCE(SUM(quantity_milli),0) AS total_milli,COUNT(*) AS deliveries
+  FROM utility_records WHERE record_type='TANKER_DELIVERY' AND status='VALID'
+  AND record_on>=? AND record_on<=? GROUP BY substr(record_on,1,7) ORDER BY period`,
+  new Date(Date.UTC(monthAnchor.getUTCFullYear(),monthAnchor.getUTCMonth()-2,1)).toISOString().slice(0,10),today);
  return {meters,records,validCount:counts?.valid_count||0,readingCount:counts?.reading_count||0,
-  deliveryCount:counts?.delivery_count||0,tanker30,meterDeltas,latestDelta,voidCount};
+  deliveryCount:counts?.delivery_count||0,tanker30,meterDeltas,latestDelta,voidCount,tankerByMonth};
 }
 
 function page(r){
  requireUser(r,'admin.view');
  const db=r.c.db,s=utilityRegisterSnapshot(db),editable=can(r.user,'maintenance.manage'),today=istDate();
+ const tankerMaximum=Math.max(1,...s.tankerByMonth.map(item=>item.total_milli));
  const vendors=many(db,'SELECT id,name FROM vendors WHERE active=1 ORDER BY name');
  const vouchers=many(db,"SELECT id,voucher_no,vendor_name FROM vouchers WHERE status='APPROVED' ORDER BY paid_on DESC LIMIT 100");
  const meters=s.meters.filter(m=>m.status==='ACTIVE');
@@ -66,6 +72,10 @@ function page(r){
  ${card('Tanker volume · 30 days',showQty(s.tanker30,'KL'),'Recorded deliveries only')}
  ${card('Reading intervals',String(s.meterDeltas.length),'Sequential readings only')}
  </section>
+ <section class="panel cb-chart-panel"><div class="cb-chart-heading"><div><p class="eyebrow">WATER SUPPLY · MONTHLY TREND</p><h2>Tanker volume received</h2><p class="muted">Valid delivery dockets grouped by their recorded delivery month.</p></div></div>
+ <div class="cb-utility-chart" role="img" aria-label="Monthly tanker volume in kilolitres">
+  ${s.tankerByMonth.length?s.tankerByMonth.map(item=>html`<div class="cb-utility-month"><div class="cb-utility-bar-wrap"><i class="cb-utility-bar" style="height:${Math.max(3,Math.min(100,item.total_milli/tankerMaximum*100))}%"></i></div><strong>${showQty(item.total_milli,'KL')}</strong><span>${item.period}</span><small>${item.deliveries} deliveries</small></div>`):html`<p class="muted">No valid tanker deliveries are recorded for the last three months.</p>`}
+ </div><p class="cb-chart-footnote">Volume is based on recorded delivery quantities, not verified water consumption or tank-level measurements.</p></section>
  <section class="panel"><h2>Meter register</h2><p class="muted">Register each physical meter once. A replacement meter should receive a new code. Readings are cumulative meter-display values.</p>
  ${table([{label:'Meter code'},{label:'Resource'},{label:'Location'},{label:'Serial'},{label:'Readings'},{label:'Latest'},{label:'Status'}],
  s.meters.map(m=>[m.meter_code,m.utility_type,m.location,m.serial_number||'—',String(m.reading_count),m.latest_on?fmtDate(m.latest_on):'No reading',badge(m.status,m.status==='ACTIVE'?'good':'muted')]),{empty:'No meters registered.'})}
