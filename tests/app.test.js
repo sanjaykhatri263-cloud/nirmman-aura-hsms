@@ -1839,6 +1839,18 @@ describe('society app', () => {
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /text\/csv/);
     assert.match(csv.text, /opening snapshot/i);
+
+    // A later approved snapshot replaces the earlier as-at position; it is not added to it.
+    run(app.c.db, `INSERT INTO opening_balance_records
+      (flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at)
+      VALUES (?,'RECEIVABLE',2000000,'2026-12-01','FY2026-27 interim signed schedule','Replacement historical receivable snapshot for regression test.','APPROVED',?,? ,?,?)`,
+      flatId('A','304'), record.created_by, new Date().toISOString(), record.reviewed_by, new Date().toISOString());
+    const latestDossier = await chair.get('/admin/flats/' + flatId('A','304'));
+    assert.equal(latestDossier.status, 200);
+    assert.match(latestDossier.text, /Latest approved snapshot/);
+    assert.match(latestDossier.text, /₹20,000\.00/);
+    assert.match(latestDossier.text, /₹12,500\.00/);
+    assert.doesNotMatch(latestDossier.text, /₹32,500\.00/);
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
