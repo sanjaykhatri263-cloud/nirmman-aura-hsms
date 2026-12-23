@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { createSession, loadSession } from '../src/auth.js';
 import { one, run } from '../src/db.js';
-import { gateNotificationTarget } from '../src/gate.js';
+import { canRespondToGateAlert, gateNotificationTarget } from '../src/gate.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
 const dir=await makeTempDir('clearblock-gate-');
@@ -32,4 +32,12 @@ test('gate notification respects configured provider channel and has safe fallba
  assert.deepEqual(gateNotificationTarget('resend',{phone:'9000000002',email:'member@example.test'}),{channel:'email',to:'member@example.test'});
  assert.equal(gateNotificationTarget('resend',{phone:'9000000002',email:''}),null);
  assert.equal(gateNotificationTarget('console',{phone:'9000000002',email:'member@example.test'}),null);
+});
+
+test('any active flat-linked resident role can respond, but gate-only or unlinked accounts cannot',()=>{
+ assert.equal(canRespondToGateAlert({id:1,role:'MEMBER',flat_id:ids.flatId}),true);
+ assert.equal(canRespondToGateAlert({id:2,role:'CHAIRMAN',flat_id:ids.flatId}),true);
+ assert.equal(canRespondToGateAlert({id:3,role:'TREASURER',flat_id:ids.flatId}),true);
+ assert.equal(canRespondToGateAlert({id:4,role:'GATE',flat_id:ids.flatId}),false);
+ assert.equal(canRespondToGateAlert({id:5,role:'MEMBER',flat_id:null}),false);
 });
