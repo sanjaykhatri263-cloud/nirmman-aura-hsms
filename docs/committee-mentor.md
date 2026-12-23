@@ -1,11 +1,11 @@
 # First 30-day Committee Mentor
 
-The Marathi-first Mentor is a guided onboarding experience for a newly appointed committee. It is enabled by default on first use and tracks a 30-calendar-day internal onboarding window from its first initialisation date.
+The Marathi-first Mentor is a guided onboarding experience for a newly appointed committee. It is enabled by default for each signed-in committee member and tracks a separate 30-calendar-day internal onboarding window for that member.
 
 ## Operating principles
 
 - The Mentor is an optional guidance layer, not a statutory compliance engine or legal opinion.
-- A user with `governance.manage` may temporarily disable or re-enable it.
+- Each signed-in committee user has a personal Mentor setting and may disable or re-enable their own guidance without changing another member's experience.
 - Disabling does not delete, reset, hide or alter committee tasks, documents, evidence, by-law records, audit observations or history.
 - Re-enabling before day 31 resumes the same window; re-enabling after day 30 starts a fresh 30-day learning window.
 - Toggle changes are written to the central audit log.
@@ -24,4 +24,4 @@ Never infer a society's registered bye-laws from a model copy. Do not invent quo
 
 ## Adaptive guidance controls
 
-The `/admin/guidance-settings` page provides independent, auditable switches for the Mentor, step-by-step handholding, practical tips, and common traps. Defaults are enabled for first-time users. Experienced members may switch off any guidance layer to reduce clutter; operational records, committee tasks, evidence, reminders and audit history remain available and are never deleted by these preferences. The handholding switch controls explanatory task text in Committee Companion and detailed steps in Mentor. The tips switch controls Mentor explanations, and the traps switch controls the common-trap panel. Changes require `governance.manage` and are written to the central audit log.
+The `/admin/guidance-settings` page provides per-user, independent, auditable switches for the Mentor, step-by-step handholding, practical tips, and common traps. Each member starts with guidance enabled for their own account. Experienced members may switch off any guidance layer to reduce clutter; operational records, committee tasks, evidence, reminders and audit history remain available and are never deleted by these preferences. The handholding switch controls explanatory task text in Committee Companion and detailed steps in Mentor. The tips switch controls Mentor explanations, and the traps switch controls the common-trap panel. Changes apply only to the signed-in user's experience and are written to the central audit log.

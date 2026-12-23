@@ -1,72 +1,90 @@
 import { appendAudit } from './audit.js';
-import { can } from './auth.js';
 import { getMeta, setMeta } from './db.js';
 import { html } from './html.js';
 import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
-import { committeeMentorState } from './committee-mentor.js';
 
 const SETTINGS = {
-  handholding: { key: 'guidance_handholding_enabled', label: 'पाऊलोपाऊल handholding', detail: 'काम का करायचे, कुठे करायचे आणि पुढे काय करायचे हे सोप्या भाषेत दाखवा.' },
-  tips: { key: 'guidance_tips_enabled', label: 'Tips & practical hints', detail: 'उपयुक्त सूचना आणि काम करताना लक्षात ठेवण्याच्या गोष्टी दाखवा.' },
-  traps: { key: 'guidance_traps_enabled', label: 'Tricks, traps & common mistakes', detail: 'सामान्य चुका, जोखीम आणि टाळावयाचे सापळे दाखवा.' },
+  handholding: { label: 'पाऊलोपाऊल handholding', detail: 'काम का करायचे, कुठे करायचे आणि पुढे काय करायचे हे सोप्या भाषेत दाखवा.' },
+  tips: { label: 'Tips & practical hints', detail: 'उपयुक्त सूचना आणि काम करताना लक्षात ठेवण्याच्या गोष्टी दाखवा.' },
+  traps: { label: 'Tricks, traps & common mistakes', detail: 'सामान्य चुका, जोखीम आणि टाळावयाचे सापळे दाखवा.' },
 };
 
-export function guidancePreferences(db) {
+function userKey(userId, name) {
+  const id = Number(userId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new UserError('वापरकर्ता ओळख पडताळता आली नाही.');
+  return `guidance_user_${id}_${name}`;
+}
+
+export function mentorGuidanceState(db, userId, todayString = new Date().toISOString().slice(0, 10)) {
+  const enabledKey = userKey(userId, 'mentor_enabled');
+  const startKey = userKey(userId, 'mentor_start_date');
+  let enabled = getMeta(db, enabledKey);
+  let start = getMeta(db, startKey);
+  if (enabled === null) { enabled = '1'; setMeta(db, enabledKey, enabled); }
+  if (start === null) { start = todayString; setMeta(db, startKey, start); }
+  const startDate = new Date(start + 'T00:00:00Z');
+  const today = new Date(todayString + 'T00:00:00Z');
+  const elapsed = Math.floor((today - startDate) / 86400000);
+  const day = Number.isFinite(elapsed) ? elapsed + 1 : 1;
+  return { enabled: enabled === '1', start, day, remaining: Math.max(0, 30 - day + 1), expired: day > 30 };
+}
+
+export function setMentorGuidanceEnabled(db, userId, enabled, todayString = new Date().toISOString().slice(0, 10)) {
+  if (typeof enabled !== 'boolean') throw new UserError('Mentor सुरू किंवा बंद निवडा.');
+  const state = mentorGuidanceState(db, userId, todayString);
+  setMeta(db, userKey(userId, 'mentor_enabled'), enabled ? '1' : '0');
+  if (enabled && state.expired) setMeta(db, userKey(userId, 'mentor_start_date'), todayString);
+  return mentorGuidanceState(db, userId, todayString);
+}
+
+export function guidancePreferences(db, userId) {
   const result = {};
-  for (const [name, setting] of Object.entries(SETTINGS)) {
-    let value = getMeta(db, setting.key);
-    if (value === null) { value = '1'; setMeta(db, setting.key, value); }
+  for (const [name] of Object.entries(SETTINGS)) {
+    const key = userKey(userId, `${name}_enabled`);
+    let value = getMeta(db, key);
+    if (value === null) { value = '1'; setMeta(db, key, value); }
     result[name] = value === '1';
   }
   return result;
 }
 
-export function setGuidancePreference(db, name, enabled) {
-  const setting = SETTINGS[name];
-  if (!setting || typeof enabled !== 'boolean') throw new UserError('मार्गदर्शन सेटिंग निवडा.');
-  setMeta(db, setting.key, enabled ? '1' : '0');
+export function setGuidancePreference(db, name, enabled, userId) {
+  if (!Object.hasOwn(SETTINGS, name) || typeof enabled !== 'boolean') throw new UserError('मार्गदर्शन सेटिंग निवडा.');
+  setMeta(db, userKey(userId, `${name}_enabled`), enabled ? '1' : '0');
   return enabled;
 }
 
 function update(r) {
-  requireUser(r, 'governance.manage');
+  requireUser(r, 'admin.view');
   const db = r.c.db;
   const key = text(r.fields.key, 24);
   const value = text(r.fields.value, 8);
   if (!['ON', 'OFF'].includes(value)) throw new UserError('सुरू किंवा बंद यापैकी एक पर्याय निवडा.');
   const enabled = value === 'ON';
-  if (key === 'mentor') {
-    const state = committeeMentorState(db);
-    setMeta(db, 'committee_mentor_enabled', enabled ? '1' : '0');
-    if (enabled && state.expired) setMeta(db, 'committee_mentor_start_date', new Date().toISOString().slice(0, 10));
-  } else {
-    if (!SETTINGS[key]) throw new UserError('ही मार्गदर्शन सेटिंग उपलब्ध नाही.');
-    setGuidancePreference(db, key, enabled);
-  }
-  appendAudit(db, { actorId: r.user.id, action: 'GUIDANCE_PREFERENCE_CHANGED', entity: 'system_settings', entityId: key === 'mentor' ? 'committee_mentor_enabled' : SETTINGS[key].key, payload: { setting: key, enabled } });
-  flashRedirect(r, '/admin/guidance-settings', 'ok', 'मार्गदर्शन प्राधान्य जतन केले. कोणतीही नोंद किंवा पुरावा बदललेला नाही.');
+  if (key === 'mentor') setMentorGuidanceEnabled(db, r.user.id, enabled);
+  else setGuidancePreference(db, key, enabled, r.user.id);
+  appendAudit(db, { actorId: r.user.id, action: 'GUIDANCE_PREFERENCE_CHANGED', entity: 'user_preferences', entityId: `user:${r.user.id}:${key}`, payload: { setting: key, enabled, scope: 'individual_user' } });
+  flashRedirect(r, '/admin/guidance-settings', 'ok', 'तुमचे वैयक्तिक मार्गदर्शन प्राधान्य जतन केले. इतर सदस्यांच्या सेटिंग्ज बदललेल्या नाहीत.');
 }
 
 function page(r) {
   requireUser(r, 'admin.view');
-  const db = r.c.db;
-  const preferences = guidancePreferences(db);
-  const mentor = committeeMentorState(db);
-  const editable = can(r.user, 'governance.manage');
+  const preferences = guidancePreferences(r.c.db, r.user.id);
+  const mentor = mentorGuidanceState(r.c.db, r.user.id);
   const rows = [
     { key: 'mentor', label: 'वैयक्तिक समिती Mentor', detail: 'पहिल्या ३० दिवसांचा मराठी मार्गदर्शित प्रवास आणि आजचा फोकस.', enabled: mentor.enabled },
     ...Object.entries(SETTINGS).map(([key, setting]) => ({ key, ...setting, enabled: preferences[key] })),
   ];
   render(r, { title: 'मार्गदर्शन प्राधान्ये', body: html`
-    <header class="page-heading"><p class="eyebrow">AURA · YOUR EXPERIENCE, YOUR CHOICE</p><h1>मार्गदर्शन प्राधान्ये</h1>
-      <p class="muted">नवीन सदस्यांसाठी सोपे मार्गदर्शन; अनुभवी सदस्यांसाठी स्वच्छ, कमी गोंधळाचा workspace. प्रत्येक स्तर स्वतंत्रपणे सुरू किंवा बंद करा.</p>
+    <header class="page-heading"><p class="eyebrow">AURA · YOUR EXPERIENCE, YOUR CHOICE</p><h1>माझी मार्गदर्शन प्राधान्ये</h1>
+      <p class="muted">ही सेटिंग फक्त तुमच्या खात्यास लागू आहे. नवीन सदस्यांसाठी सोपे मार्गदर्शन; अनुभवी सदस्यांसाठी स्वच्छ, कमी गोंधळाचा workspace. प्रत्येक स्तर स्वतंत्रपणे सुरू किंवा बंद करा.</p>
       <div class="actions"><a class="button-link" href="/admin/committee-mentor">Mentor उघडा ↗</a><a class="button-link" href="/admin/committee-companion">समिती कृती साथी ↗</a></div></header>
     <section class="panel"><h2>तुमचा काम करण्याचा अनुभव निवडा</h2><p>ही सेटिंग फक्त मार्गदर्शन किती दिसेल ते नियंत्रित करते. आर्थिक नोंदी, कागदपत्रे, audit trail, जबाबदाऱ्या आणि पुरावे delete होत नाहीत.</p>
       ${rows.map(item => html`<article class="panel panel-nested"><div class="actions"><div><h3>${item.label}</h3><p class="muted">${item.detail}</p></div><span class="badge ${item.enabled ? 'tone-good' : 'tone-muted'}">${item.enabled ? 'सुरू' : 'बंद'}</span></div>
-        ${editable ? html`<form method="post" action="/admin/guidance-settings/update" class="actions"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="key" value="${item.key}"><input type="hidden" name="value" value="${item.enabled ? 'OFF' : 'ON'}"><button type="submit" class="${item.enabled ? 'button-secondary' : ''}">${item.enabled ? 'बंद करा' : 'सुरू करा'}</button></form>` : html`<p class="notice">बदल करण्यासाठी governance.manage परवानगी आवश्यक आहे.</p>`}
+        <form method="post" action="/admin/guidance-settings/update" class="actions"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="key" value="${item.key}"><input type="hidden" name="value" value="${item.enabled ? 'OFF' : 'ON'}"><button type="submit" class="${item.enabled ? 'button-secondary' : ''}">${item.enabled ? 'बंद करा' : 'सुरू करा'}</button></form>
       </article>`)}</section>
-    <section class="panel"><h2>अनुभवी सदस्यांसाठी</h2><p>Mentor, handholding आणि tips/traps बंद करूनही नियमित कामकाज सुरू राहते. सदस्यांना आवश्यक कार्यसूची, स्थिती, पुरावा व अपवाद उपलब्ध राहतात.</p><h2>नवीन सदस्यांसाठी</h2><p>Mentor, handholding, tips आणि traps सुरू ठेवा. प्रत्येक कृती संबंधित मूळ मॉड्यूलमध्येच नोंदवा.</p></section>
-    <section class="panel"><p class="muted">प्रत्येक बदल केंद्रीय audit log मध्ये नोंदवला जातो. ही मार्गदर्शनाची निवड आहे; कायदेशीर अनुपालनाचे प्रमाणपत्र नाही.</p></section>
+    <section class="panel"><h2>अनुभवी सदस्यांसाठी</h2><p>Mentor, handholding आणि tips/traps बंद करूनही नियमित कामकाज सुरू राहते. तुम्हाला आवश्यक कार्यसूची, स्थिती, पुरावा व अपवाद उपलब्ध राहतात.</p><h2>नवीन सदस्यांसाठी</h2><p>Mentor, handholding, tips आणि traps सुरू ठेवा. प्रत्येक कृती संबंधित मूळ मॉड्यूलमध्येच नोंदवा.</p></section>
+    <section class="panel"><p class="muted">तुमच्या प्रत्येक बदलाची नोंद केंद्रीय audit log मध्ये राहते; इतर सदस्यांच्या मार्गदर्शन सेटिंग्जवर परिणाम होत नाही. ही मार्गदर्शनाची निवड आहे; कायदेशीर अनुपालनाचे प्रमाणपत्र नाही.</p></section>
   ` });
 }
 
