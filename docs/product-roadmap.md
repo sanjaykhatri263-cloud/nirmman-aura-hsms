@@ -280,3 +280,12 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Kept the recent evidence table capped for a responsive screen while moving counts, 30-day tanker totals, void totals and meter interval calculations to uncapped source queries.
 - Prevented older readings from disappearing from interval calculations when a meter has more than 250 records.
 - Added a regression test with more than 500 utility records to verify full-history counts and totals alongside the recent-record display cap.
+
+
+## Unified Society Attention Engine
+
+- Expanded the Today / Guided Operations view into a cross-register attention layer joining data-trust findings, utility evidence reconciliation, verified utility invoice measurements and the financial assurance exception queue.
+- High-priority and review prompts are grouped by source category, with direct links to authoritative registers and plain-language next steps.
+- Signals are read-only and do not create observations, alter source records, post accounting entries or make compliance conclusions.
+- Counts can overlap across modules and must not be summed as unique incidents. The daily task queue remains separate from control signals so review prompts are not mistaken for assigned work.
+- Empty signals are not a completeness certificate; the view only reflects information captured in the connected registers.

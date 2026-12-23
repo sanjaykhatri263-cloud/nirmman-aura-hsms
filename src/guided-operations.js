@@ -1,5 +1,9 @@
 import { addDays, istDate } from './dates.js';
 import { many } from './db.js';
+import { dataTrustFindings } from './data-trust.js';
+import { financeAssuranceSnapshot } from './finance-assurance.js';
+import { utilityInvoiceSnapshot } from './utility-invoice-assurance.js';
+import { utilityReconciliationSnapshot } from './utility-reconciliation.js';
 import { badge, card, fmtDate, html, table } from './html.js';
 import { render, requireUser } from './pages/common.js';
 
@@ -7,11 +11,73 @@ import { render, requireUser } from './pages/common.js';
  * A plain-language daily brief assembled from existing operational registers.
  * It is deliberately read-only: it prioritises work but never changes a record.
  */
+
+/**
+ * Cross-register attention signals for the daily brief. These are grouped prompts,
+ * not a second ledger: every item links back to the authoritative source register.
+ */
+export function operatingAttentionSnapshot(db, today = istDate()) {
+  const signals = [];
+  const add = (priority, area, title, count, detail, href) => {
+    if (count > 0) signals.push({ priority, area, title, count, detail, href });
+  };
+  const trust = dataTrustFindings(db, today);
+  for (const item of trust.filter(x => x.severity === 'HIGH' || x.severity === 'REVIEW')) {
+    add(item.severity === 'HIGH' ? 'HIGH' : 'REVIEW', 'Data integrity', item.title,
+      item.count, 'Compare the original source records before changing anything. This is a review signal, not a finding of fault.', item.href);
+  }
+  const utility = utilityReconciliationSnapshot(db);
+  add('REVIEW','Utility evidence','Physical utility records without a linked voucher',utility.unlinkedCount,
+    'Check whether the supply is unpaid, recorded elsewhere or still needs a voucher link.','/admin/utility-reconciliation');
+  add('HIGH','Utility evidence','Supplier details differ between delivery and voucher',utility.supplierMismatchCount,
+    'Compare the supplier identity against the challan, invoice and vendor directory.','/admin/utility-reconciliation');
+  add('REVIEW','Utility evidence','Approved utility vouchers without linked resource evidence',utility.vouchersWithoutEvidenceCount,
+    'Check whether a meter/bill reference or tanker challan should be linked.','/admin/utility-reconciliation');
+  add('REVIEW','Utility evidence','Approved utility vouchers missing an invoice reference',utility.missingInvoiceCount,
+    'Review the original invoice and voucher attachment.','/admin/utility-reconciliation');
+  add('REVIEW','Utility evidence','Utility records linked to vouchers that are not approved',utility.notApprovedCount,
+    'Do not treat a pending or rejected voucher as approved spend.','/admin/vouchers');
+  const invoice = utilityInvoiceSnapshot(db);
+  add('REVIEW','Invoice measurement','Utility invoice measurements awaiting independent verification',invoice.pending.length,
+    'A different authorised checker should compare the captured quantity and service period with the source invoice.','/admin/utility-invoice-assurance');
+  const comparisonsNeedingReview = invoice.comparisons.filter(x => x.comparison !== 'MATCH');
+  add('HIGH','Invoice measurement','Verified utility measurements need a source review',comparisonsNeedingReview.length,
+    'A variance or missing source comparison is a prompt to inspect evidence; it does not prove overbilling, leakage or wastage.','/admin/utility-invoice-assurance');
+  const finance = financeAssuranceSnapshot(db);
+  const financeGroups = new Map();
+  for (const item of finance.exceptions) {
+    const key = item.title+'|'+item.href+'|'+item.severity;
+    const prior = financeGroups.get(key);
+    if (prior) prior.count += 1;
+    else financeGroups.set(key,{...item,count:1});
+  }
+  for (const item of financeGroups.values()) {
+    add(item.severity === 'bad' ? 'HIGH' : item.severity === 'warn' ? 'REVIEW' : 'INFO',
+      'Financial control', item.title, item.count, item.action, item.href);
+  }
+  const rank = { HIGH:0, REVIEW:1, INFO:2 };
+  signals.sort((a,b)=>rank[a.priority]-rank[b.priority] || b.count-a.count || a.title.localeCompare(b.title));
+  return {
+    signals,
+    highCount:signals.filter(x=>x.priority==='HIGH').reduce((n,x)=>n+x.count,0),
+    reviewCount:signals.filter(x=>x.priority==='REVIEW').reduce((n,x)=>n+x.count,0),
+    infoCount:signals.filter(x=>x.priority==='INFO').reduce((n,x)=>n+x.count,0),
+    signalGroups:signals.length,
+  };
+}
+
 function dailyBriefPage(r) {
   requireUser(r, 'admin.view');
   const db = r.c.db;
   const today = istDate();
   const weekEnd = addDays(today, 7);
+  const attention = operatingAttentionSnapshot(db, today);
+  const attentionRows = attention.signals.slice(0, 12).map(x => [
+    badge(x.priority === 'HIGH' ? 'High attention' : x.priority === 'REVIEW' ? 'Review' : 'Information', x.priority === 'HIGH' ? 'bad' : x.priority === 'REVIEW' ? 'warn' : 'muted'),
+    html`<strong>${x.title}</strong><small class="muted">${x.area} · ${x.count} record(s)</small>`,
+    x.detail,
+    html`<a href="${x.href}">Open source ↗</a>`,
+  ]);
 
   const actions = many(db, `SELECT a.id, a.title, COALESCE(u.name, a.assigned_to, 'Unassigned') AS owner,
       a.assignee_user_id, a.due_on, a.status, CASE WHEN a.assignee_user_id IS NOT NULL OR trim(a.assigned_to) <> '' THEN 1 ELSE 0 END AS has_owner, NULL AS priority, 'Committee action' AS kind
@@ -97,6 +163,13 @@ function dailyBriefPage(r) {
       ${card('Need an owner', String(unassigned.length), 'Assignment is missing', unassigned.length ? 'warn' : 'good')}
       ${card('Due in 7 days', String(dueSoon.length), 'Upcoming commitments', dueSoon.length ? 'warn' : 'good')}
       ${card('Requests 7+ days', String(all.filter((x) => x.kind === 'Member request' && x.ageDays >= 7).length), 'Ageing, not an SLA breach', all.some((x) => x.kind === 'Member request' && x.ageDays >= 7) ? 'warn' : 'good')}
+    </section>
+
+    <section class="panel">
+      <h2 data-en="Connected control radar" data-mr="एकत्रित नियंत्रण रडार">Connected control radar</h2>
+      <p class="muted" data-en="These signals come from data integrity, utility evidence, invoice measurement and financial assurance. They are grouped prompts, not new transactions. Open the source register to verify the original records." data-mr="हे संकेत डेटा अचूकता, युटिलिटी पुरावे, बिल मोजमाप आणि आर्थिक तपासणीतून येतात. हे तपासणीसाठीचे संकेत आहेत; नवीन व्यवहार नाहीत. मूळ नोंदी तपासण्यासाठी संबंधित नोंदवही उघडा.">These signals come from data integrity, utility evidence, invoice measurement and financial assurance. They are grouped prompts, not new transactions. Open the source register to verify the original records.</p>
+      ${table([{label:'Priority'},{label:'Signal / register'},{label:'Why it matters / next step'},{label:'Source'}], attentionRows, {empty:'No control signals were detected in these connected registers. This is not a completeness or audit certificate.'})}
+      <p class="muted">Showing up to 12 signal groups. Counts reflect records currently captured in HSMS. A signal may overlap another register's review queue; do not add counts across modules as if they were unique incidents.</p>
     </section>
 
     <h2 data-en="Start here · Priority queue" data-mr="येथून सुरुवात करा · प्राधान्य यादी">Start here · Priority queue</h2>
