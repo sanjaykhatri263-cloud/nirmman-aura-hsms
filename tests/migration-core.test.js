@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ImportValidationError, buildCorrectionReport, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
+import { ImportValidationError, buildCorrectionReport, buildMigrationReconciliation, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
 
 test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
   const parsed = parseImportCsv('\uFEFFwing,number,note\r\nA,101,"Block ""A""\nNorth"\r\n');
@@ -95,4 +95,22 @@ test('correction report is downloadable CSV with row references and spreadsheet 
   assert.match(report, /7,INVALID_AREA,"'=HYPERLINK\(""https:\/\/example\.invalid""\)"/);
   assert.match(report, /9,DUPLICATE_IN_FILE/);
   assert.match(report, /Correct the source CSV/);
+});
+
+
+test('migration reconciliation accounts for every source row exactly once', () => {
+  const summary = buildMigrationReconciliation({
+    sourceRows: 12, acceptedRows: 8, duplicateRows: 3, rejectedRows: 1, warningRows: 2,
+  });
+  assert.deepEqual(summary, {
+    status: 'RECONCILED', sourceRows: 12, acceptedRows: 8, duplicateRows: 3,
+    warningRows: 2, rejectedRows: 1, accountedRows: 12,
+    policy: 'ROW_COUNTS_ONLY_NO_SOURCE_RECORDS_CHANGED',
+  });
+  assert.throws(() => buildMigrationReconciliation({
+    sourceRows: 12, acceptedRows: 8, duplicateRows: 2, rejectedRows: 1,
+  }), /Every source row must be accounted for exactly once/);
+  assert.throws(() => buildMigrationReconciliation({
+    sourceRows: 2, acceptedRows: -1, duplicateRows: 2, rejectedRows: 1,
+  }), /non-negative whole numbers/);
 });
