@@ -403,8 +403,8 @@ function updateCommitteeAction(r) {
       closure_verified_at = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_verified_at END,
       closure_note = CASE WHEN ? = 'DONE' THEN ? ELSE closure_note END, closure_evidence_reference = CASE WHEN ? = 'DONE' THEN ? ELSE closure_evidence_reference END, updated_at = ? WHERE id = ?`,
       next, next === 'DONE' ? istDate() : null, next, r.user.id, next, next, next, next, next, closureNote || null, next, closureEvidence || null, now, id);
-    run(r.c.db, `INSERT INTO committee_action_events(action_id,event_type,from_status,to_status,note,actor_id,created_at)
-      VALUES(?,?,?,?,?,?,?)`, id, next === 'DONE' ? 'CLOSURE_SUBMITTED' : 'STATUS_CHANGED', action.status, next, closureNote || null, r.user.id, now);
+    run(r.c.db, `INSERT INTO committee_action_events(action_id,event_type,from_status,to_status,note,evidence_reference,actor_id,created_at)
+      VALUES(?,?,?,?,?,?,?,?)`, id, next === 'DONE' ? 'CLOSURE_SUBMITTED' : 'STATUS_CHANGED', action.status, next, closureNote || null, closureEvidence || null, r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_STATUS_CHANGED', entity: 'committee_actions', entityId: id, payload: { from: action.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
   });
   flashRedirect(r, '/admin/actions', 'ok', next === 'DONE' ? 'Completion submitted. It is now waiting for independent review.' : `Action moved to ${label(next)}.`);
