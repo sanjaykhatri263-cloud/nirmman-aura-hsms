@@ -253,3 +253,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Calculates interval usage only between valid sequential readings for the same meter. Decreases are flagged for meter-reset/rollover review; future-dated readings, duplicate references and non-increasing reading dates are refused.
 - Meter units are explicit (m³ for water meters, kWh for electricity meters; tanker deliveries in kL). Meter multipliers, CT/PT ratios, tariff slabs, occupancy and leakage are not inferred.
 - No sample readings or real society records are seeded. No paid infrastructure.
+
+
+## Utility resource-to-cost reconciliation — phase 1
+
+- Added a read-only evidence bridge joining valid tanker deliveries and cumulative meter readings to explicitly linked vouchers, invoice references, supplier directory records and voucher approval status.
+- Surfaces unlinked resource records, utility vouchers without linked resource evidence, non-approved linked vouchers, missing invoice references and supplier-directory mismatches.
+- Shows distinct approved voucher gross without double-counting vouchers linked to multiple utility records. Voucher paid date is displayed as a payment date, not treated as a service or consumption period.
+- No cost-per-kL or cost-per-kWh calculation: voucher records do not yet capture a controlled invoice service period and billed quantity. No inferred tariff, leakage, wastage, consumption variance or vendor score.
+- Bank settlement remains a separate evidence check; approved voucher status is not proof of payment.
+- No schema migration, financial mutation, sample society data or paid infrastructure. Original bills, challans, meter evidence, approvals and bank statements remain authoritative.
