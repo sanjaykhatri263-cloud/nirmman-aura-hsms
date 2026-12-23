@@ -57,7 +57,7 @@ export function parseImportCsv(input, options = {}) {
   const headers = rows.shift().map((v) => v.trim().toLowerCase());
   if (headers.some((v) => !v)) throw new ImportValidationError('Every column needs a heading.', 'EMPTY_HEADER');
   if (new Set(headers).size !== headers.length) throw new ImportValidationError('The CSV contains duplicate column headings.', 'DUPLICATE_HEADER');
-  if (rows.length > maxRows) throw new ImportValidationError('The CSV contains more than ${maxRows.toLocaleString('en-US')} data rows.', 'TOO_MANY_ROWS');
+  if (rows.length > maxRows) throw new ImportValidationError('The CSV contains more than ' + maxRows.toLocaleString('en-US') + ' data rows.', 'TOO_MANY_ROWS');
   const width = headers.length;
   const records = [];
   const rowErrors = [];
