@@ -25,6 +25,7 @@ test('schema v34 adds utility evidence registers while preserving legacy migrati
   assert.ok(db.prepare('PRAGMA table_info(member_requests)').all().some(column=>column.name==='resolved_at'));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_feedback'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='notice_acknowledgements'"));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='utility_invoice_lines'"));
   assert.ok(db.prepare('PRAGMA index_list(notice_acknowledgements)').all().some(index => index.unique === 1));
   const uniqueVendor=run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Unique Legacy Supplier','Repairs','2026-01-01')").lastId;
   run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Twin Legacy Supplier','Repairs','2026-01-01')");
