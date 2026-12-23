@@ -37,21 +37,21 @@ function loginPage(r) {
     title: 'A-to-Z सोसायटी व्यवस्थापन · सुरक्षित लॉगिन',
     body: html`<section class="page-heading">
       <p class="eyebrow">NIRMMAN AURA · A-TO-Z HOUSING SOCIETY MANAGEMENT</p>
-      <h1 data-en="Zero experience? Zero stress." data-mr="अनुभव शून्य? टेन्शनही शून्य.">अनुभव शून्य? टेन्शनही शून्य.</h1>
-      <p class="muted" data-en="A-to-Z society management, Marathi-first, with your own digital mentor. From daily operations and maintenance billing to records, governance and annual audit preparation." data-mr="A-to-Z सोसायटी व्यवस्थापन—मराठीमध्ये, तुमच्या स्वतःच्या डिजिटल मेंटॉरसह. दैनंदिन कामकाज आणि मेंटेनन्स बिलिंगपासून नोंदी, प्रशासन आणि वार्षिक ऑडिटच्या तयारीपर्यंत.">A-to-Z सोसायटी व्यवस्थापन—मराठीमध्ये, तुमच्या स्वतःच्या डिजिटल मेंटॉरसह. दैनंदिन कामकाज आणि मेंटेनन्स बिलिंगपासून नोंदी, प्रशासन आणि वार्षिक ऑडिटच्या तयारीपर्यंत.</p>
+      <h1 data-en="Every society task. Clear from start to evidence." data-mr="सोसायटीचे प्रत्येक काम — सुरुवातीपासून पुराव्यापर्यंत स्पष्ट.">सोसायटीचे प्रत्येक काम — सुरुवातीपासून पुराव्यापर्यंत स्पष्ट.</h1>
+      <p class="muted" data-en="A Marathi-first society operations platform that connects people, money, decisions and evidence—from daily requests to year-end review." data-mr="लोक, आर्थिक व्यवहार, निर्णय आणि पुरावे यांना जोडणारे मराठी-प्रथम सोसायटी व्यवस्थापन — दैनंदिन विनंत्यांपासून वर्षअखेरच्या तपासणीपर्यंत.">A-to-Z सोसायटी व्यवस्थापन—मराठीमध्ये, तुमच्या स्वतःच्या डिजिटल मेंटॉरसह. दैनंदिन कामकाज आणि मेंटेनन्स बिलिंगपासून नोंदी, प्रशासन आणि वार्षिक ऑडिटच्या तयारीपर्यंत.</p>
       <p class="muted" data-en="A practical workspace for first-time committee members and experienced professionals alike." data-mr="पहिल्यांदा समितीत आलेल्या सदस्यांपासून अनुभवी पदाधिकाऱ्यांपर्यंत—प्रत्येकासाठी सोपे आणि स्पष्ट कामकाज.">पहिल्यांदा समितीत आलेल्या सदस्यांपासून अनुभवी पदाधिकाऱ्यांपर्यंत—प्रत्येकासाठी सोपे आणि स्पष्ट कामकाज.</p>
     </section>
     <section class="grid-cards" aria-label="Platform pillars">
       <article class="card">
-        <h2 data-en="365-day audit discipline" data-mr="वर्षभर ऑडिट शिस्त">वर्षभर ऑडिट शिस्त</h2>
+        <h2 data-en="One connected evidence trail" data-mr="पुराव्यांची एकसंध साखळी">पुराव्यांची एकसंध साखळी</h2>
         <p data-en="Keep vouchers, bills, approvals, reconciliations, supporting evidence and open exceptions connected—so year-end is a review, not a rescue mission." data-mr="व्हाउचर, बिले, मंजुरी, ताळमेळ, आधारभूत पुरावे आणि प्रलंबित अपवाद यांची जोडलेली नोंद ठेवा—म्हणजे वर्षअखेरची तयारी शेवटच्या क्षणाची धावपळ ठरणार नाही.">व्हाउचर, बिले, मंजुरी, ताळमेळ, आधारभूत पुरावे आणि प्रलंबित अपवाद यांची जोडलेली नोंद ठेवा—म्हणजे वर्षअखेरची तयारी शेवटच्या क्षणाची धावपळ ठरणार नाही.</p>
       </article>
       <article class="card">
-        <h2 data-en="Easy for a first-time committee" data-mr="नवख्या समितीसाठीही सोपे">नवख्या समितीसाठीही सोपे</h2>
+        <h2 data-en="Confident, even on day one" data-mr="पहिल्या दिवसापासून आत्मविश्वास">पहिल्या दिवसापासून आत्मविश्वास</h2>
         <p data-en="Clear work queues, simple language, named owners, next steps and evidence prompts help people act confidently without needing an accounting background." data-mr="सोप्या सूचना, कामांची स्पष्ट यादी, जबाबदार व्यक्ती, पुढची कृती आणि पुराव्याची आठवण—अकाउंटिंगचा पूर्वानुभव नसतानाही काम पुढे नेता येते.">सोप्या सूचना, कामांची स्पष्ट यादी, जबाबदार व्यक्ती, पुढची कृती आणि पुराव्याची आठवण—अकाउंटिंगचा पूर्वानुभव नसतानाही काम पुढे नेता येते.</p>
       </article>
       <article class="card">
-        <h2 data-en="Your personal digital mentor" data-mr="तुमचा वैयक्तिक डिजिटल मेंटॉर">तुमचा वैयक्तिक डिजिटल मेंटॉर</h2>
+        <h2 data-en="A guide when you need one" data-mr="गरजेनुसार वैयक्तिक मार्गदर्शन">गरजेनुसार वैयक्तिक मार्गदर्शन</h2>
         <p data-en="A Marathi 30-day journey, step-by-step handholding, practical tips and common-mistake alerts. Each member can switch guidance layers on or off for their own account." data-mr="मराठीतील ३० दिवसांचा मार्गदर्शित प्रवास, पाऊलोपाऊल मदत, उपयुक्त टिप्स आणि सामान्य चुकांबाबत सूचना. प्रत्येक सदस्य स्वतःच्या खात्यात हे मार्गदर्शन स्वतंत्रपणे सुरू किंवा बंद करू शकतो.">मराठीतील ३० दिवसांचा मार्गदर्शित प्रवास, पाऊलोपाऊल मदत, उपयुक्त टिप्स आणि सामान्य चुकांबाबत सूचना. प्रत्येक सदस्य स्वतःच्या खात्यात हे मार्गदर्शन स्वतंत्रपणे सुरू किंवा बंद करू शकतो.</p>
       </article>
     </section>
