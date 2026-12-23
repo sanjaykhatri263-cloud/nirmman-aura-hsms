@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.js';
+import { appendAudit } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
 import { many, one, run } from '../src/db.js';
@@ -168,6 +169,8 @@ async function addSampleActivity(app, base) {
   const today = istDate();
   const thisMonth = today.slice(0, 7);
   const lastMonth = previousMonth(thisMonth);
+  const olderMonth = previousMonth(lastMonth);
+  const periods = [olderMonth, lastMonth, thisMonth];
   const chair = makeClient(base);
   const member = makeClient(base);
 
@@ -176,6 +179,21 @@ async function addSampleActivity(app, base) {
 
   // Every flat gets a carpet area (A-304 already has one from the seed), so billing can run.
   run(db, 'UPDATE flats SET carpet_sqft = 380 + (id * 37) % 320 WHERE carpet_sqft = 0');
+  // Populate one clearly synthetic resident login per flat, so flat-linked workflows have real demo relationships.
+  const demoFlats = many(db, 'SELECT id,wing,number FROM flats WHERE active=1 ORDER BY wing,length(number),number');
+  const residentNow = new Date().toISOString();
+  let residentsCreated = 0;
+  for (const flat of demoFlats) {
+    const existing = one(db, "SELECT id FROM users WHERE active=1 AND role='MEMBER' AND flat_id=? LIMIT 1", flat.id);
+    if (existing) continue;
+    const email = `resident.${flat.wing.toLowerCase()}-${flat.number.toLowerCase()}@example.invalid`;
+    run(db, "INSERT INTO users (name,email,role,relation,flat_id,active,created_at) VALUES (?,?, 'MEMBER','OWNER',?,1,?)",
+      `Sample Resident ${flat.wing}-${flat.number}`, email, flat.id, residentNow);
+    residentsCreated += 1;
+  }
+  appendAudit(db, { actorId: one(db, 'SELECT id FROM users WHERE email=?', CHAIRMAN.contact).id,
+    action: 'SAMPLE_RESIDENT_ROSTER_GENERATED', entity: 'users',
+    payload: { flats: demoFlats.length, residentAccountsCreated: residentsCreated, sampleOnly: true } });
   await submit(chair, '/admin/users', '/admin/users', {
     name: TREASURER.name,
     contact: TREASURER.contact,
@@ -184,15 +202,20 @@ async function addSampleActivity(app, base) {
     flat_id: '',
   });
 
-  // Last month is billed and paid; this month is billed and still due.
-  await submit(chair, '/admin/billing', '/admin/billing/run', { period: lastMonth, run_on: today });
-  must(one(db, 'SELECT COUNT(*) AS n FROM bills WHERE period = ?', lastMonth).n === 150, 'Billing did not cover all 150 flats');
+  // Three consecutive monthly assessments for every flat: 450 linked bills, not disconnected demo totals.
+  for (const period of periods) {
+    await submit(chair, '/admin/billing', '/admin/billing/run', {
+      period, run_on: period === thisMonth ? today : `${period}-05`,
+    });
+    must(one(db, 'SELECT COUNT(*) AS n FROM bills WHERE period = ?', period).n === 150,
+      `Billing did not cover all 150 flats for ${period}`);
+  }
   const flatId = one(db, "SELECT id FROM flats WHERE wing = 'A' AND number = '304'").id;
-  const lastBill = one(db, 'SELECT id, total_paise AS total FROM bills WHERE flat_id = ? AND period = ?', flatId, lastMonth);
+  const firstBill = one(db, 'SELECT id, total_paise AS total FROM bills WHERE flat_id = ? AND period = ?', flatId, olderMonth);
 
   const receiptAt = await submit(chair, '/admin/payments', '/admin/payments', {
     flat_id: String(flatId),
-    amount: String(lastBill.total / 100),
+    amount: String(firstBill.total / 100),
     mode: 'UPI',
     received_on: today,
     purpose: 'MAINTENANCE',
@@ -203,7 +226,7 @@ async function addSampleActivity(app, base) {
   must(paymentId, 'The payment did not produce a receipt');
   const receiptNo = /RCP\/\d{4}-\d{2}\/\d+/.exec((await chair.get(receiptAt)).text)?.[0];
   must(receiptNo, 'The receipt has no number');
-  must(one(db, 'SELECT status FROM bills WHERE id = ?', lastBill.id).status === 'PAID', 'The bill was not cleared by the payment');
+  must(one(db, 'SELECT status FROM bills WHERE id = ?', firstBill.id).status === 'PAID', 'The oldest sample assessment was not cleared by its receipt');
 
   await submit(chair, '/admin/payments', '/admin/payments', {
     flat_id: String(flatId),
@@ -219,7 +242,22 @@ async function addSampleActivity(app, base) {
     reason: 'Bank returned the payment; needs checking',
   });
 
-  await submit(chair, '/admin/billing', '/admin/billing/run', { period: thisMonth, run_on: today });
+  // A balanced spread of full and half receipts gives the collection chart meaningful, traceable movement.
+  const paymentFlats = demoFlats.filter(flat => flat.id !== flatId);
+  for (let monthIndex = 0; monthIndex < periods.length; monthIndex += 1) {
+    const period = periods[monthIndex];
+    for (let slot = 0; slot < 4; slot += 1) {
+      const flat = paymentFlats[monthIndex * 4 + slot];
+      if (!flat) continue;
+      const bill = one(db, 'SELECT total_paise FROM bills WHERE flat_id=? AND period=?', flat.id, period);
+      const amount = bill.total_paise * (slot === 3 ? 0.5 : 1);
+      await submit(chair, '/admin/payments', '/admin/payments', {
+        flat_id: String(flat.id), amount: (amount / 100).toFixed(2), mode: 'UPI',
+        received_on: period === thisMonth ? today : `${period}-20`,
+        purpose: 'MAINTENANCE', reference: `DEMO-COLLECT-${period}-${flat.wing}-${flat.number}`, notes: 'Synthetic sample receipt linked to this flat.',
+      });
+    }
+  }
   await submit(chair, '/admin/notices', '/admin/notices', {
     title: 'Water supply on Sunday',
     body: 'Water supply to all wings will stop from 10 am to 2 pm on Sunday for tank cleaning.',
@@ -301,6 +339,41 @@ async function addSampleActivity(app, base) {
   });
   const assetId = one(db, "SELECT id FROM assets WHERE name = 'A Wing Water Pump'").id;
   const chairId = one(db, "SELECT id FROM users WHERE email = ?", CHAIRMAN.contact).id;
+
+  // A separate tanker supplier and physical meter feed the same utility register and analytics.
+  await submit(chair, '/admin/vendors', '/admin/vendors', {
+    name: 'Demo Aqua Tanker Supply', category: 'Water tanker supplier',
+    contact_person: 'Sample Dispatch Desk', phone: '', email: 'dispatch@example.invalid',
+    notes: 'Synthetic water supplier. All delivery dockets below are fabricated for the public demo.',
+  });
+  const tankerVendorId = one(db, "SELECT id FROM vendors WHERE name='Demo Aqua Tanker Supply'").id;
+  await submit(chair, '/admin/utility-register', '/admin/utility-register/meters', {
+    meter_code: 'WTR-MAIN-01', utility_type: 'WATER', location: 'Main inlet · all wings',
+    serial_number: 'DEMO-WTR-001', installed_on: shiftDate(today, -700),
+    evidence_reference: 'DEMO-METER-COMMISSIONING-001', notes: 'Synthetic cumulative meter for the public sample workspace.',
+  });
+  const waterMeterId = one(db, "SELECT id FROM utility_meters WHERE meter_code='WTR-MAIN-01'").id;
+  for (let monthIndex = 0; monthIndex < periods.length; monthIndex += 1) {
+    const period = periods[monthIndex];
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      const day = delivery === 0 ? '08' : (period === thisMonth ? today.slice(8, 10) : '20');
+      const recordOn = `${period}-${day}`;
+      await submit(chair, '/admin/utility-register', '/admin/utility-register/records', {
+        record_type: 'TANKER_DELIVERY', meter_id: '', record_on: recordOn,
+        quantity: (12.5 + monthIndex * 0.8 + delivery * 1.25).toFixed(3),
+        record_reference: `DEMO-TANKER-${period}-${delivery + 1}`, vendor_id: String(tankerVendorId), voucher_id: '',
+        evidence_reference: `DEMO-CHALLAN-${period}-${delivery + 1}`,
+        note: 'Synthetic tanker delivery linked to Demo Aqua Tanker Supply.',
+      });
+    }
+    const readingDate = period === thisMonth ? today : `${period}-25`;
+    await submit(chair, '/admin/utility-register', '/admin/utility-register/records', {
+      record_type: 'METER_READING', meter_id: String(waterMeterId), record_on: readingDate,
+      quantity: String(1250 + monthIndex * 78), record_reference: `DEMO-WTR-READING-${period}`,
+      vendor_id: '', voucher_id: '', evidence_reference: `DEMO-METER-PHOTO-${period}`,
+      note: 'Synthetic cumulative inlet meter reading. Use the difference between readings for interval usage.',
+    });
+  }
   await submit(chair, '/admin/requests', `/admin/requests/${maintenanceRequestId}/assign`, {
     assignee_user_id: String(chairId),
   });
