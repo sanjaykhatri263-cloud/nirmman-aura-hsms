@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ImportValidationError, flatImportApplyBlockers, previewFlatImport } from './migration-core.js';
+import { ImportValidationError, buildCorrectionReport, flatImportApplyBlockers, previewFlatImport } from './migration-core.js';
 import { appendAudit } from './audit.js';
 import { normalizeIdentifier, isValidIdentifier } from './auth.js';
 import { many, one, run, transaction } from './db.js';
@@ -126,8 +126,8 @@ function stage(r) {
       throw error;
     }
     if(flatPreview.errorCount){
-      const detail=flatPreview.errors.slice(0,6).map(issue=>'Row '+issue.row+': '+issue.message).join(' ');
-      throw new UserError('Flat dry run blocked by '+flatPreview.errorCount+' issue(s). No batch was staged. '+detail);
+      sendDownload(r.res,{buffer:Buffer.from(buildCorrectionReport(flatPreview.errors),'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-flat-corrections-'+new Date().toISOString().slice(0,10)+'.csv'});
+      return;
     }
     if(!flatPreview.ready) throw new UserError('The CSV has no valid flat rows to stage. Add at least one flat record and run the preview again.');
     candidates=flatPreview.accepted.map(item=>({wing:item.wing,number:item.number,floor:item.floor,carpet_sqft:item.carpetSqft,occupancy:item.occupancy,_row:item.sourceRow}));
