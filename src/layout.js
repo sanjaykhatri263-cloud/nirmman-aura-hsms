@@ -52,6 +52,7 @@ const ADMIN_NAV = [
   ['/admin/committee-accountability', 'Committee accountability', 'समिती उत्तरदायित्व', 'admin.view'],
   ['/admin/committee-directory', 'Committee directory & terms', 'समिती सदस्य व कार्यकाळ', 'admin.view'],
   ['/admin/committee-identity', 'Committee identity links', 'समिती सदस्य खाते जोडणी', 'admin.view'],
+  ['/admin/committee-onboarding', 'New committee guide', 'नवीन समिती मार्गदर्शक', 'admin.view'],
   ['/admin/facilities-reliability', 'Facilities reliability intelligence', 'सुविधा विश्वासार्हता बुद्धिमत्ता', 'admin.view'],
   ['/admin/utility-cost-intelligence', 'Water & common-area cost intelligence', 'पाणी व सामायिक खर्च बुद्धिमत्ता', 'admin.view'],
   ['/admin/utility-register', 'Utility readings & deliveries', 'मीटर रीडिंग व टँकर नोंदी', 'admin.view'],
@@ -74,7 +75,7 @@ const ADMIN_NAV = [
   ['/admin/assurance', 'Audit assurance', 'ऑडिट निरीक्षणे', 'audit.view'],
   ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
 ];
-const ADVANCED_NAV = new Set(["/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/resolution-execution", "/admin/project-lifecycle", "/admin/committee-briefing", "/admin/committee-accountability", "/admin/committee-directory", "/admin/committee-identity", "/admin/facilities-reliability", "/admin/utility-cost-intelligence", "/admin/utility-register", "/admin/utility-reconciliation", "/admin/utility-invoice-assurance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/assurance", "/admin/audit"]);
+const ADVANCED_NAV = new Set(["/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/resolution-execution", "/admin/project-lifecycle", "/admin/committee-briefing", "/admin/committee-accountability", "/admin/committee-directory", "/admin/committee-identity", "/admin/committee-onboarding", "/admin/facilities-reliability", "/admin/utility-cost-intelligence", "/admin/utility-register", "/admin/utility-reconciliation", "/admin/utility-invoice-assurance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/assurance", "/admin/audit"]);
 export function homeFor(user) { return user && user.role !== 'MEMBER' ? '/admin' : '/me'; }
 function isActive(path, href) {
   if (path === href) return true;
@@ -90,7 +91,7 @@ function navFor(user, path, csrf) {
 export function layout({ title, society, user, csrf, path, flash, body }) {
   const home = user ? homeFor(user) : '/login';
   return html`<!doctype html>
-<html lang="en">
+<html lang="mr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -109,12 +110,12 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
     <span class="brand-copy"><a href="${home}">${society.name}</a><small>Society command centre · Pune</small></span>
   </div>
   ${user ? html`<div class="header-tools" aria-label="Display settings">
-    <button type="button" class="tool-btn" data-language-toggle aria-label="Switch language">मराठी</button>
+    <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>
     <button type="button" class="tool-btn" data-theme-toggle aria-label="Switch colour theme">☼ Theme</button>
     ${user.role !== 'MEMBER' ? html`<button type="button" class="tool-btn" data-simple-toggle data-simple-en="All tools" data-expanded-en="Simple view" data-simple-mr="सर्व साधने" data-expanded-mr="सुलभ दृश्य" aria-controls="main-navigation" aria-pressed="true">All tools</button>` : ''}
   </div>` : ''}
   ${user ? navFor(user, path, csrf) : ''}
-  ${user ? html`<div class="nav-search-wrap"><span class="command-search-icon" aria-hidden="true">⌕</span><input id="nav-search" type="search" placeholder="Find anything… (press /)" aria-label="Find a page" autocomplete="off"><kbd>/</kbd><span class="nav-search-hint">Search all tools · Enter to open · Esc to clear</span></div>` : ''}
+  ${user ? html`<div class="nav-search-wrap"><span class="command-search-icon" aria-hidden="true">⌕</span><input id="nav-search" type="search" placeholder="काहीही शोधा… ( / दाबा )" aria-label="पृष्ठ शोधा" autocomplete="off"><kbd>/</kbd><span class="nav-search-hint">सर्व साधने शोधा · उघडण्यासाठी Enter · पुसण्यासाठी Esc</span></div>` : ''}
   ${user ? html`<nav class="mobile-dock" aria-label="Quick navigation">
     ${(user.role === 'MEMBER'
       ? [['/me','⌂','Home'],['/me/statement','▤','Statement'],['/me/requests','＋','Requests'],['/me/notices','◉','Notices']]
