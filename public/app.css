@@ -1360,3 +1360,21 @@ button.secondary, .secondary, .tool-btn {
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }
 }
+
+/* ClearBlock Gate: guard-first, touch-friendly entry workflow */
+.gate-heading h1 { color: var(--text); }
+.gate-quick-panel { border-top: 4px solid #1769e8; }
+.gate-quick-panel form { display: grid; gap: 13px; }
+.gate-quick-panel select, .gate-quick-panel input { min-height: 48px; font-size: 1rem; }
+.gate-quick-panel button[type="submit"] { min-height: 54px; width: 100%; font-size: 1rem; font-weight: 800; }
+.gate-pulse .card { min-width: 0; }
+.gate-safety-note { border-left: 4px solid #19b98a; background: color-mix(in srgb, #19b98a 9%, var(--surface)); color: var(--text); padding: 11px 13px; border-radius: 8px; font-size: .9rem; }
+.gate-help li { margin: 9px 0; }
+.gate-alert-card { border-left: 5px solid #1769e8; }
+.gate-alert-card .actions form { flex: 1 1 140px; }
+.gate-alert-card .actions button { width: 100%; min-height: 48px; }
+@media (max-width: 650px) {
+  .gate-pulse { grid-template-columns: 1fr; }
+  .gate-quick-panel { padding: 15px; }
+  .gate-quick-panel button[type="submit"] { position: sticky; bottom: 8px; z-index: 2; box-shadow: 0 8px 24px rgba(11,27,58,.2); }
+}
