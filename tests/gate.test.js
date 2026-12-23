@@ -58,11 +58,11 @@ test('Gate role is confined to gate operations and cannot cross into society adm
 
 test('New arrival form renders real fields instead of escaped HTML source',()=>{
  const markup=String(gateEntryBody([{id:7,wing:'A',number:'304'}]));
- assert.match(markup,/<select name="category" required>/);
- assert.match(markup,/<option value="FOOD_DELIVERY">Food delivery \/ जेवण<\/option>/);
- assert.match(markup,/<select name="provider">/);
- assert.match(markup,/<option value="Zomato">Zomato<\/option>/);
- assert.match(markup,/<option value="7">A · 304<\/option>/);
+ assert.match(markup,/<select id="f-category" name="category" required>/);
+ assert.match(markup,/<option value="FOOD_DELIVERY"\\s*>Food delivery \/ जेवण<\\/option>/);
+ assert.match(markup,/<select id="f-provider" name="provider"\\s*>/);
+ assert.match(markup,/<option value="Zomato"\\s*>Zomato<\\/option>/);
+ assert.match(markup,/<option value="7"\\s*>A · 304<\\/option>/);
  assert.match(markup,/<input id="f-person_name"/);
  assert.match(markup,/Never ask for or record delivery OTP/);
  assert.doesNotMatch(markup,/&lt;select|&lt;label/);
