@@ -285,29 +285,70 @@ function createMeeting(r) {
 function actionsPage(r) {
   requireUser(r, 'admin.view');
   const { db } = r.c;
-  const rows = many(db, `SELECT a.*, m.title AS meeting_title, u.name AS assignee_name FROM committee_actions a
-    LEFT JOIN committee_meetings m ON m.id = a.meeting_id LEFT JOIN users u ON u.id = a.assignee_user_id
+  const rows = many(db, `SELECT a.*, m.title AS meeting_title, u.name AS assignee_name, maker.name AS completion_maker,
+      reviewer.name AS closure_reviewer
+    FROM committee_actions a
+    LEFT JOIN committee_meetings m ON m.id = a.meeting_id
+    LEFT JOIN users u ON u.id = a.assignee_user_id
+    LEFT JOIN users maker ON maker.id = a.completed_by
+    LEFT JOIN users reviewer ON reviewer.id = a.closure_verified_by
     ORDER BY CASE a.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END,
     a.due_on IS NULL, a.due_on, a.id DESC LIMIT 500`);
   const meetings = many(db, 'SELECT id, title, meeting_on FROM committee_meetings ORDER BY meeting_on DESC, id DESC LIMIT 200');
   const officers = many(db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name");
-  const editable = can(r.user, 'maintenance.manage'), today = istDate();
+  const editable = can(r.user, 'maintenance.manage'), canVerify = can(r.user, 'governance.manage'), today = istDate();
+  const events = many(db, `SELECT e.*, u.name AS actor_name FROM committee_action_events e
+    JOIN users u ON u.id = e.actor_id ORDER BY e.created_at DESC, e.id DESC LIMIT 1500`);
+  const eventsByAction = new Map();
+  for (const event of events) {
+    if (!eventsByAction.has(event.action_id)) eventsByAction.set(event.action_id, []);
+    eventsByAction.get(event.action_id).push(event);
+  }
   const open = rows.filter((a) => ['OPEN', 'IN_PROGRESS'].includes(a.status));
   const overdue = open.filter((a) => a.due_on && a.due_on < today).length;
+  const pendingReview = rows.filter((a) => a.status === 'DONE' && a.closure_review_status === 'PENDING').length;
+  const verified = rows.filter((a) => a.status === 'DONE' && a.closure_review_status === 'VERIFIED').length;
   render(r, { title: 'Committee action tracker', body: html`
     <h1>Committee action tracker</h1>
     <p class="muted">Turn meeting decisions and society tasks into owned actions with a due date. Update progress as work moves forward.</p>
     <section class="cards">
       ${card('Open actions', String(open.length), 'Needs follow-up')}
       ${card('Overdue actions', String(overdue), 'Past due date', overdue ? 'warn' : '')}
-      ${card('Completed', String(rows.filter((a) => a.status === 'DONE').length), 'In this register')}
+      ${card('Awaiting independent review', String(pendingReview), 'Completed by owner; checker still needed', pendingReview ? 'warn' : '')}
+      ${card('Independently verified', String(verified), 'Closure checked by another authorised officer')}
     </section>
-    ${table([{ label: 'Action / task' }, { label: 'Assigned to' }, { label: 'Meeting / source' }, { label: 'Due date' }, { label: 'Status' }, { label: 'Update' }],
-      rows.map((a) => [html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion note: ${a.closure_note}</small>` : ''}`, html`<strong>${a.assignee_name || a.assigned_to}</strong><br><small>${a.assignee_name ? a.assigned_to : 'Text owner / role'}</small>`, a.meeting_title || 'General committee task',
-        a.due_on ? fmtDate(a.due_on) : '—', badge(label(a.status), toneFor(a.status)),
-        editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
-          ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}${field({ label: 'Completion evidence / outcome (required to mark done)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'Record the result, date or document reference.' })}` })
-          : '—']),
+    <p class="muted">A completed action is not treated as independently verified until a different authorised office-bearer reviews its outcome and records a decision. Older completed records are labelled as legacy where no independent review was captured.</p>
+    ${table([{ label: 'Action / task & history' }, { label: 'Assigned to' }, { label: 'Meeting / source' }, { label: 'Due date' }, { label: 'Status' }, { label: 'Next step' }],
+      rows.map((a) => {
+        const history = eventsByAction.get(a.id) || [];
+        const reviewLabel = a.status !== 'DONE' ? null : a.closure_review_status === 'PENDING' ? 'Awaiting independent review' : a.closure_review_status === 'VERIFIED' ? 'Independently verified' : a.closure_review_status === 'RETURNED' ? 'Returned for more work' : 'Legacy closure · not independently verified';
+        const statusCell = html`${badge(label(a.status), toneFor(a.status))}
+          ${reviewLabel ? html`<br>${badge(reviewLabel, a.closure_review_status === 'VERIFIED' ? 'good' : 'warn')}` : ''}
+          ${a.closure_reviewer ? html`<br><small>Reviewed by ${a.closure_reviewer} · ${fmtDate(a.closure_verified_at?.slice(0,10))}</small>` : ''}`;
+        const timeline = html`<details class="action-history"><summary>History · ${history.length} event(s)</summary>
+          <ol>${history.map(e => html`<li><strong>${e.event_type.replaceAll('_',' ')}</strong> · ${e.actor_name} · ${fmtDate(e.created_at.slice(0,10))}${e.note ? html`<br>${e.note}` : ''}${e.evidence_reference ? html`<br><small>Evidence: ${e.evidence_reference}</small>` : ''}</li>`)}</ol>
+        </details>`;
+        const reviewForm = canVerify && a.status === 'DONE' && a.closure_review_status === 'PENDING' && a.completed_by !== r.user.id
+          ? form({ action: `/admin/actions/${a.id}/review`, csrf: r.csrf, submit: 'Record independent review', body: html`
+              ${field({ label: 'Review decision', name: 'decision', type: 'select', options: [{value:'VERIFIED',label:'Verify closure'},{value:'RETURNED',label:'Return for more work'}], required:true })}
+              ${field({ label: 'Independent review note', name: 'review_note', type: 'textarea', required:true, rows:2, placeholder:'Explain what was checked and why this decision is appropriate.' })}
+            ` })
+          : canVerify && a.status === 'DONE' && a.closure_review_status === 'PENDING' && a.completed_by === r.user.id
+            ? '<small>Independent review must be completed by a different authorised officer.</small>' : '';
+        const updateForm = editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
+          ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update progress', body: html`
+              ${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}
+              ${field({ label: 'Completion outcome / evidence note (required for completion)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was completed? Add a document reference or evidence location.' })}
+            ` }) : '';
+        return [
+          html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion evidence / outcome: ${a.closure_note}</small>` : ''}${a.closure_review_note ? html`<br><small class="evidence-note">Independent review: ${a.closure_review_note}</small>` : ''}${timeline}`,
+          html`<strong>${a.assignee_name || a.assigned_to}</strong><br><small>${a.assignee_name ? a.assigned_to : 'Text owner / role'}</small>`,
+          a.meeting_title || 'General committee task',
+          a.due_on ? fmtDate(a.due_on) : '—',
+          statusCell,
+          updateForm || reviewForm || '—',
+        ];
+      }),
       { empty: 'No committee actions recorded yet.' })}
     ${editable ? html`<h2>Add an action</h2>${form({ action: '/admin/actions', csrf: r.csrf, submit: 'Add action', body: html`
       ${field({ label: 'Action / task title', name: 'title', required: true })}
@@ -352,12 +393,42 @@ function updateCommitteeAction(r) {
   const allowed = action.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : action.status === 'IN_PROGRESS' ? ['DONE', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh and choose the next available step.');
   const now = new Date().toISOString();
+  const fullAction = one(r.c.db, 'SELECT * FROM committee_actions WHERE id = ?', id);
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE committee_actions SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'DONE\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?',
-      next, next === 'DONE' ? istDate() : null, next, closureNote || null, now, id);
+    run(r.c.db, `UPDATE committee_actions SET status = ?, completed_on = ?, completed_by = CASE WHEN ? = 'DONE' THEN ? ELSE completed_by END,
+      closure_review_status = CASE WHEN ? = 'DONE' THEN 'PENDING' ELSE closure_review_status END,
+      closure_review_note = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_review_note END,
+      closure_verified_by = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_verified_by END,
+      closure_verified_at = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_verified_at END,
+      closure_note = CASE WHEN ? = 'DONE' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?`,
+      next, next === 'DONE' ? istDate() : null, next, r.user.id, next, next, next, next, next, closureNote || null, now, id);
+    run(r.c.db, `INSERT INTO committee_action_events(action_id,event_type,from_status,to_status,note,actor_id,created_at)
+      VALUES(?,?,?,?,?,?,?)`, id, next === 'DONE' ? 'CLOSURE_SUBMITTED' : 'STATUS_CHANGED', action.status, next, closureNote || null, r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_STATUS_CHANGED', entity: 'committee_actions', entityId: id, payload: { from: action.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
   });
-  flashRedirect(r, '/admin/actions', 'ok', `Action moved to ${label(next)}.`);
+  flashRedirect(r, '/admin/actions', 'ok', next === 'DONE' ? 'Completion submitted. It is now waiting for independent review.' : `Action moved to ${label(next)}.`);
+}
+
+function reviewCommitteeAction(r) {
+  requireUser(r, 'governance.manage');
+  const id = idParam(r.params.id), decision = text(r.fields.decision, 20), note = text(r.fields.review_note, 1500);
+  if (!['VERIFIED', 'RETURNED'].includes(decision) || !note) throw new UserError('Choose a review decision and explain the independent check.');
+  const action = one(r.c.db, 'SELECT * FROM committee_actions WHERE id = ?', id);
+  if (!action) throw new HttpError(404, 'Committee action not found.');
+  if (action.status !== 'DONE' || action.closure_review_status !== 'PENDING') throw new UserError('This action is not awaiting independent closure review.');
+  if (action.completed_by === r.user.id) throw new UserError('The person who submitted completion cannot independently verify the same action.');
+  const now = new Date().toISOString();
+  const nextStatus = decision === 'RETURNED' ? 'IN_PROGRESS' : 'DONE';
+  transaction(r.c.db, () => {
+    run(r.c.db, `UPDATE committee_actions SET status = ?, closure_review_status = ?, closure_review_note = ?,
+      closure_verified_by = ?, closure_verified_at = ?, completed_on = CASE WHEN ? = 'RETURNED' THEN NULL ELSE completed_on END, updated_at = ?
+      WHERE id = ?`, nextStatus, decision, note, r.user.id, now, decision, now, id);
+    run(r.c.db, `INSERT INTO committee_action_events(action_id,event_type,from_status,to_status,note,actor_id,created_at)
+      VALUES(?,?,?,?,?,?,?)`, id, decision === 'VERIFIED' ? 'CLOSURE_VERIFIED' : 'CLOSURE_RETURNED', 'DONE', nextStatus, note, r.user.id, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: decision === 'VERIFIED' ? 'COMMITTEE_ACTION_CLOSURE_VERIFIED' : 'COMMITTEE_ACTION_CLOSURE_RETURNED',
+      entity: 'committee_actions', entityId: id, payload: { decision, completedBy: action.completed_by, independentReviewer: r.user.id } });
+  });
+  flashRedirect(r, '/admin/actions', 'ok', decision === 'VERIFIED' ? 'Closure independently verified.' : 'Action returned to the owner for further work.');
 }
 
 
@@ -445,6 +516,7 @@ export function adminOperationsRoutes(router) {
     .get('/admin/actions', actionsPage)
     .post('/admin/actions', createCommitteeAction, { back: '/admin/actions' })
     .post('/admin/actions/:id/status', updateCommitteeAction, { back: '/admin/actions' })
+    .post('/admin/actions/:id/review', reviewCommitteeAction, { back: '/admin/actions' })
     .get('/admin/work-orders', workOrdersPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
     .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' });
