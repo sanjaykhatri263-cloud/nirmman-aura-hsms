@@ -1,6 +1,6 @@
 # First 30-day Committee Mentor
 
-The Marathi-first Mentor is a guided onboarding experience for a newly appointed committee. It is enabled by default on first use and tracks a 30-calendar-day internal onboarding window from its first initialisation date.
+The Marathi-first Mentor is a guided onboarding experience for a newly appointed committee. It is enabled by default for each signed-in committee member and tracks a separate 30-calendar-day internal onboarding window for that member.
 
 ## Operating principles
 
