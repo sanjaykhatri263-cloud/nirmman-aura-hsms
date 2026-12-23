@@ -10,7 +10,7 @@ const OPTION_LABELS = Object.freeze({
 
 function safePaise(value, label) {
   const raw=String(value ?? '').trim();
-  if(!/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(raw)) throw new Error(label+' must be a non-negative amount with up to two decimal places.');
+  if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(raw)) throw new Error(label+' must be a non-negative amount with up to two decimal places.');
   const [whole,fraction='']=raw.split('.');
   const paise=Number(whole)*100+Number((fraction+'00').slice(0,2));
   if(!Number.isSafeInteger(paise)) throw new Error(label+' is too large.');
@@ -19,7 +19,7 @@ function safePaise(value, label) {
 
 function safeHours(value,label) {
   const raw=String(value ?? '').trim();
-  if(!/^\\d{1,6}$/.test(raw)) throw new Error(label+' must be a whole number of hours.');
+  if(!/^\d{1,6}$/.test(raw)) throw new Error(label+' must be a whole number of hours.');
   const hours=Number(raw);
   if(!Number.isSafeInteger(hours)) throw new Error(label+' is too large.');
   return hours;
@@ -43,11 +43,13 @@ export function calculateDecisionScenarios({ options, horizonYears=3, uncertaint
     const variablePaise=annualPaise*horizonYears;
     const totalPaise=option.upfrontPaise+variablePaise;
     const uncertaintyPaise=Math.round(variablePaise*uncertaintyPct/100);
-    if(![downtimePaise,annualPaise,variablePaise,totalPaise,uncertaintyPaise].every(Number.isSafeInteger)) throw new Error('The scenario total exceeds the safe calculation range. Reduce the inputs or horizon.');
+    const lowPaise=option.upfrontPaise+variablePaise-uncertaintyPaise;
+    const highPaise=option.upfrontPaise+variablePaise+uncertaintyPaise;
+    if(![downtimePaise,annualPaise,variablePaise,totalPaise,uncertaintyPaise,lowPaise,highPaise].every(Number.isSafeInteger)) throw new Error('The scenario total exceeds the safe calculation range. Reduce the inputs or horizon.');
     return Object.freeze({
       key,complete:true,totalPaise,
-      lowPaise:option.upfrontPaise+variablePaise-uncertaintyPaise,
-      highPaise:option.upfrontPaise+variablePaise+uncertaintyPaise,
+      lowPaise,
+      highPaise,
       annualPaise,
       breakdown:Object.freeze({upfrontPaise:option.upfrontPaise,recurringPaise:option.annualRecurringPaise*horizonYears,downtimePaise:downtimePaise*horizonYears})
     });
