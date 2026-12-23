@@ -217,3 +217,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Office-bearers can review eligible, acknowledged and pending counts.
 - Acknowledgements are idempotent and recorded in the hash-chained audit log.
 - An in-app acknowledgement records a portal action only; it is not proof of legal service, delivery, reading or understanding.
+
+
+## Delivered facilities reliability intelligence — cross-register service continuity
+
+- Added a read-only Facilities Reliability Intelligence cockpit joining active asset schedules and service history with linked open work orders, internal assignees, linked vendor contracts, contractor service visits, overdue contract obligations and shared stores reorder signals.
+- Surfaces practical review prompts for overdue service without an open job, service due within 30 days without a linked job, assets marked under repair without an open job, unassigned linked work, expired linked contract records, overdue work orders and overdue contract obligations.
+- Adds an asset-to-service continuity map and links every prompt to the source register responsible for authorised action.
+- Shared low-stock items are shown separately; the system does not infer which spare fits which asset or recommend a purchase without human verification.
+- No schema migration or paid infrastructure. No automatic work order, assignment, procurement, inventory, approval or financial mutation.
+- Limitations: does not diagnose engineering condition, determine statutory inspection frequency or AMC necessity, establish vendor fault/performance, prove service quality or certify asset safety. Source records and signed evidence remain authoritative.
