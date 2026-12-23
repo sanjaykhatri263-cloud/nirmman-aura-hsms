@@ -463,24 +463,41 @@ function decoratePage(html, pageDir, session, ctx) {
 
 function landingPage({ office, member, receipt }) {
   return `<!doctype html>
-<html lang="en">
+<html lang="mr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Housing society app: demo</title>
+<meta name="theme-color" content="#0b1b3a">
+<meta name="description" content="ClearBlock A-to-Z — Marathi-first, evidence-led society operations with guided workflows and continuous audit discipline.">
+<title>ClearBlock A-to-Z · Society Operations Demo</title>
 <link rel="stylesheet" href="static/app.css">
+<style>
+.cb-landing{max-width:920px;margin:32px auto;padding:clamp(20px,5vw,48px);background:#fff;border:1px solid #dce5f0;border-radius:26px;box-shadow:0 18px 55px #0b1b3a14;color:#0b1b3a}
+.cb-brand{display:flex;align-items:center;gap:18px;margin-bottom:22px}.cb-brand img{width:82px;height:92px;object-fit:contain}.cb-word{font-size:clamp(2rem,6vw,3.8rem);font-weight:850;letter-spacing:-.055em;line-height:1}.cb-word span{display:inline-block;background:#19b98a;color:#0b1b3a;border-radius:999px;padding:5px 13px;font-size:.48em;letter-spacing:0;vertical-align:middle}
+.cb-kicker{display:inline-block;border-radius:999px;background:#1769e8;color:white;padding:7px 15px;font-weight:700}.cb-usp{font-size:clamp(1.2rem,3vw,1.8rem);font-weight:750;line-height:1.5;margin:18px 0}.cb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:24px 0}.cb-card{border:1px solid #dce5f0;border-left:4px solid #19b98a;border-radius:14px;padding:16px;background:#f7f9fc}.cb-card b{display:block;margin-bottom:5px}.cb-actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}.cb-actions a{display:inline-block;padding:13px 18px;border-radius:12px;background:#1769e8;color:white;text-decoration:none;font-weight:750}.cb-actions a.secondary{background:#e9f7f3;color:#0b1b3a;border:1px solid #19b98a}.cb-note{border-radius:12px;background:#fff7e6;border:1px solid #f2d18a;padding:14px;font-size:.94rem}.cb-footer{color:#52627a;font-size:.88rem;margin-top:24px}
+</style>
 </head>
 <body>
-<main class="wrap">
-<h1>Housing society app: demo</h1>
-<p>A copy of the app's screens with illustrative sample data. The committee roster is transcribed from a supplied image and remains unverified. Nothing you do here is saved.</p>
-<ul>
-<li><a href="${relDir('', office)}">Office view</a>: overview, flats, billing, payments, deposits, approvals, documents, compliance, notices, backups and the audit log.</li>
-<li><a href="${relDir('', member)}">Member view</a>: sample flat A-304, with dues, deposits, payments, receipts, documents, notices and requests.</li>
-<li><a href="${relDir('', receipt)}">Receipt check</a>: how a printed receipt is verified without showing member details.</li>
-</ul>
-<p>The real app runs on the society's own server. This copy has no server, so its forms are shown but do nothing.</p>
+<main class="cb-landing">
+<div class="cb-brand"><img src="static/clearblock-mark.svg" alt="ClearBlock shield, building and verification mark"><div><div class="cb-word">ClearBlock <span>A-to-Z</span></div><p>स्पष्ट नोंदी. विश्वासपूर्ण निर्णय.</p></div></div>
+<span class="cb-kicker">A-to-Z Society Operations Platform</span>
+<p class="cb-usp">सोसायटीचे प्रत्येक काम स्पष्ट, सोपे आणि पुराव्यासह.</p>
+<p>Marathi-first society operations for residents, committee members, office teams, vendors and reviewers — with personal guidance for newcomers and evidence connected to the work.</p>
+<div class="cb-grid">
+<div class="cb-card"><b>नवीन सदस्यांसाठी सोपे</b>एकावेळी एक पुढचे पाऊल, मार्गदर्शन आणि सामान्य चुका टाळण्यासाठी सूचना.</div>
+<div class="cb-card"><b>पुराव्यासह कामकाज</b>निर्णय, मंजुरी, कागदपत्रे, जबाबदारी आणि तपासणी यांची जोडलेली नोंद.</div>
+<div class="cb-card"><b>आर्थिक स्पष्टता</b>देयके, पावत्या, ताळमेळ आणि अपवाद सहज समजणाऱ्या पद्धतीने.</div>
+<div class="cb-card"><b>सर्व भागधारकांसाठी</b>रहिवासी, समिती, कार्यालय, पुरवठादार आणि स्वतंत्र पुनरावलोककांसाठी भूमिका-आधारित अनुभव.</div>
+</div>
+<h2>Explore the sample experience · नमुना अनुभव पाहा</h2>
+<div class="cb-actions">
+<a href="${relDir('', office)}">Committee / Office view</a>
+<a class="secondary" href="${relDir('', member)}">Resident / Member view</a>
+<a class="secondary" href="${relDir('', receipt)}">Receipt verification</a>
+</div>
+<div class="cb-note"><b>Demo only:</b> This is a static, illustrative copy with fabricated sample records. Forms do not save or send anything. It is not a live society system and must not be used for real transactions.</div>
+<div class="cb-footer">Built for continuous audit discipline — not a guarantee of legal compliance or audit certification. Professional validation remains essential.</div>
 </main>
 </body>
 </html>
