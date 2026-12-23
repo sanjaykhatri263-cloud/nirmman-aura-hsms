@@ -50,7 +50,7 @@ test('flat preview requires the canonical headers and flags missing area without
   assert.ok(missing.errors.some((e) => e.code === 'MISSING_REQUIRED_HEADER'));
   const blankArea = previewFlatImport('wing,number,floor,carpet_sqft\nA,103,1,');
   assert.equal(blankArea.ready, true);
-  assert.equal(blankArea.accepted[0].carpetSqft, 0);
+  assert.equal(blankArea.accepted[0].carpetSqft, null);
   assert.equal(blankArea.warnings[0].code, 'AREA_MISSING');
 });
 
