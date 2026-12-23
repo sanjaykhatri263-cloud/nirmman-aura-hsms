@@ -310,3 +310,11 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Added pending independent closure reviews to the Task Command Centre and Committee Briefing Pack so completed-but-unverified actions remain visible to the people responsible for governance.
 - Review queue items are distinct from open operational tasks; they are not counted as overdue tasks using the action delivery deadline.
 - Schema v37 adds the accountability-change history. No automatic reminders, reassignment, deadline extension or reviewer assignment is performed.
+
+## Role-aware personal work & independent review inbox
+
+- Extended the personal work queue with a separate independent closure-review inbox for Chairman and Secretary, the roles authorised to review committee-action closure.
+- Reviewers see only pending closures submitted by a different office-bearer. The submitter is excluded from their own review queue, and roles without review authority do not see the review material.
+- The inbox shows the submitted outcome, evidence reference, submitter and date, with a direct route to the authoritative Action Tracker.
+- Operational assignments and governance review responsibilities remain visibly separate; review items are not counted as assigned or overdue delivery tasks.
+- This is an in-app queue only. It does not send reminders, assign reviewers, auto-verify evidence or imply that a physical inspection has occurred.
