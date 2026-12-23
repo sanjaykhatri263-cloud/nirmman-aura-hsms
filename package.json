@@ -1,8 +1,8 @@
 {
-  "name": "nirmman-aura-hsms",
+  "name": "clearblock-a-to-z",
   "version": "1.0.0",
   "private": true,
-  "description": "Housing Society Management System for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Pune: member login, document vault with extraction, billing, deposits, statutory compliance and encrypted backups. Zero runtime dependencies.",
+  "description": "ClearBlock A-to-Z: Marathi-first, evidence-led housing society operations, governance, financial controls and audit workflows. Zero runtime dependencies.",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
