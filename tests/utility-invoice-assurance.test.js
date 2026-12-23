@@ -5,7 +5,8 @@ import { can } from '../src/auth.js';
 import { run } from '../src/db.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
-function verifier(db){return run(db,\"INSERT INTO users(name,role,created_at) VALUES('Chairman Sample','CHAIRMAN','2026-12-01')\").lastId;}\nfunction vendor(db,name){return run(db,"INSERT INTO vendors(name,category,active,created_at) VALUES(?,'UTILITY',1,'2026-12-01')",name).lastId;}
+function verifier(db){return run(db,"INSERT INTO users(name,role,created_at) VALUES('Chairman Sample','CHAIRMAN','2026-12-01')").lastId;}
+function vendor(db,name){return run(db,"INSERT INTO vendors(name,category,active,created_at) VALUES(?,'UTILITY',1,'2026-12-01')",name).lastId;}
 function voucher(db,{no,category='WATER',vendorId}) {
  return run(db,`INSERT INTO vouchers(voucher_no,vendor_name,vendor_id,payee_type,gross_paise,tds_paise,net_paise,description,invoice_no,paid_on,mode,expense_category,status,created_at)
  VALUES(?,?,?,'OTHER',100000,0,100000,'Utility bill','INV-1','2026-12-20','NEFT',?,'APPROVED','2026-12-20')`,no,'Utility Supplier',vendorId,category).lastId;
