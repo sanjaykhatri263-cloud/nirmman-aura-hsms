@@ -203,7 +203,7 @@ function actionCenter(r) {
   const flat = needFlat(r);
   const st = statementFor(db, flat.id, istDate());
   const docs = documentCompleteness(db, flat.id);
-  const requests = many(db, 'SELECT q.id,q.kind,q.status,q.progress_note,q.updated_at,q.resolved_at,f.id AS feedback_id FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id=? ORDER BY COALESCE(q.updated_at,q.created_at) DESC,q.id DESC LIMIT 100', r.user.id);
+  const requests = many(db, `SELECT q.id,q.kind,q.status,q.progress_note,q.updated_at,q.resolved_at,q.created_at,q.assignee_user_id,f.id AS feedback_id,\n      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_count,\n      (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_statuses\n    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id\n    WHERE q.user_id=? ORDER BY COALESCE(q.updated_at,q.created_at) DESC,q.id DESC LIMIT 100`, r.user.id);
   const openRequests = requests.filter((q) => q.status !== 'DONE');
   const feedbackDue = requests.filter((q) => q.status === 'DONE' && !q.feedback_id);
   const notices = noticesFor(r, 5);
@@ -230,6 +230,22 @@ function actionCenter(r) {
         ${actions.length ? html`<ol class="action-center-list">${actions.map((a, index) => html`
           <li class="action-center-item" data-tone="${a.tone}"><span class="action-center-number" aria-hidden="true">${index + 1}</span><div class="action-center-copy"><h3>${a.title}</h3><p>${a.detail}</p><a class="button-link" href="${a.href}">${a.link} →</a></div></li>`)}</ol>`
           : html`<div class="action-center-clear"><span aria-hidden="true">✓</span><div><h3>No urgent action is showing</h3><p>Your recorded data shows no overdue maintenance, missing required documents, open requests or recent notices. This is not a certificate that every society record is complete.</p></div></div>`}
+      </section>
+      <section class="panel" aria-labelledby="request-journey-title">
+        <div class="action-center-heading"><div><p class="eyebrow">NO MORE GUESSWORK</p><h2 id="request-journey-title">तुमच्या विनंत्यांचा प्रवास · Request tracker</h2></div><a href="/me/requests">सर्व विनंत्या ↗</a></div>
+        <p class="muted">प्रत्येक विनंती कुठे आहे, पुढे कोणती पायरी अपेक्षित आहे आणि कार्यालयाने शेवटचे काय कळवले आहे ते येथे पाहा.</p>
+        ${requests.length ? html`<div class="request-journey-list">${requests.slice(0,5).map((q) => html`
+          <article class="request-journey-item">
+            <div class="action-center-heading"><div><strong>#${q.id} · ${labelOf(REQUEST_LABEL,q.kind)}</strong><p class="muted">नोंद: ${fmtDate((q.created_at || '').slice(0,10))}</p></div>${badge(q.status === 'DONE' ? 'कार्यालयाने पूर्ण केले' : 'प्रगतीत',q.status === 'DONE' ? 'good' : 'warn')}</div>
+            <ol class="request-journey-steps">
+              <li data-done="true"><strong>विनंती प्राप्त</strong><small>कार्यालयीन नोंद तयार झाली</small></li>
+              <li data-done="${q.assignee_user_id ? 'true' : 'false'}"><strong>${q.assignee_user_id ? 'जबाबदार अधिकारी नियुक्त' : 'जबाबदार अधिकारी नियुक्ती बाकी'}</strong><small>${q.assignee_user_id ? 'पुढील कार्यवाहीसाठी मालक निश्चित' : 'कार्यालयाकडून जबाबदारी निश्चित होणे बाकी'}</small></li>
+              <li data-done="${q.work_order_count ? 'true' : 'false'}"><strong>${q.work_order_count ? 'देखभाल कामाशी जोडले' : 'देखभाल कामाची जोडणी नाही'}</strong><small>${q.work_order_count ? `${q.work_order_count} काम · ${q.work_order_statuses || 'स्थिती नोंद नाही'}` : 'लागू असल्यास कार्यालय कामाची नोंद जोडेल'}</small></li>
+              <li data-done="${q.status === 'DONE' ? 'true' : 'false'}"><strong>${q.status === 'DONE' ? 'कार्यालयाने निराकरण नोंदवले' : 'निराकरणाची पुष्टी बाकी'}</strong><small>${q.resolved_at ? `निराकरण नोंद: ${fmtDate(q.resolved_at.slice(0,10))}` : 'तुम्हाला अपडेट मिळाल्यावर येथे स्थिती बदलेल'}</small></li>
+            </ol>
+            <div class="request-journey-update"><strong>शेवटचा कार्यालयीन अपडेट</strong><p>${q.progress_note || 'अद्याप कोणताही प्रगती अपडेट नोंदवलेला नाही.'}</p><small class="muted">${q.updated_at ? `अपडेट: ${fmtDate(q.updated_at.slice(0,10))}` : 'अद्ययावत वेळ नोंद उपलब्ध नाही'}</small></div>
+          </article>`).join('')}</div>` : html`<div class="action-center-clear"><span aria-hidden="true">✓</span><div><h3>अद्याप कोणतीही विनंती नाही</h3><p>देखभाल, दुरुस्ती किंवा नोंदीतील बदलासाठी विनंती पाठवा. तिची स्थिती येथे दिसेल.</p><a class="button-link" href="/me/requests">नवीन विनंती करा →</a></div></div>`}
+        <p class="muted">कामाशी जोडलेली नोंद म्हणजे काम पूर्ण किंवा समाधानकारक झाले याचा पुरावा नाही. निराकरणानंतर तुमचा अभिप्राय देऊ शकता.</p>
       </section>
       <section class="grid-cards action-center-shortcuts" aria-label="Quick actions">
         <article class="card"><h3>Money & receipts</h3><p>See bills, payment allocations, deposits and printable receipts.</p><a href="/me/statement">Open statement →</a></article>
