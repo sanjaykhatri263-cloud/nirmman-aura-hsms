@@ -60,7 +60,10 @@ Settings come from environment variables. Copy `.env.example` to `.env`. Never c
 | `PORT` | Port to listen on. | `3000` |
 | `HSMS_DATA_DIR` | Database, document vault and lock file. | `./data` |
 | `HSMS_CONFIG_DIR` | Folder with `society.json` and `rules.json`. | `./config` |
-| `HSMS_BACKUP_MIRROR_DIR` | Optional second folder that receives a copy of each backup, such as a mounted drive. | unset |
+| `HSMS_BACKUP_MIRROR_DIR` | Optional local second copy; not off-site protection. | unset |
+| `HSMS_BACKUP_S3_ENDPOINT`, `HSMS_BACKUP_S3_BUCKET`, `HSMS_BACKUP_S3_REGION` | Private S3-compatible off-site object-storage destination. | unset |
+| `HSMS_BACKUP_S3_ACCESS_KEY_ID`, `HSMS_BACKUP_S3_SECRET_ACCESS_KEY`, `HSMS_BACKUP_S3_PREFIX` | Dedicated least-privilege upload credentials and object prefix. | unset |
+| `HSMS_BACKUP_OFFSITE_VERIFIED` | Set to `1` only after retrieving a remote backup and successfully restoring it in isolation. | `0` |
 | `NOTIFY_PROVIDER` | `console` (development only), `memory` (tests), `resend` (email only) or `webhook` (to an SMS or WhatsApp gateway you run). | `console` |
 | `NOTIFY_DRY_RUN` | While `1`, reminders and notices are recorded but not sent. Login codes are always sent. | `1` |
 | `RESEND_API_KEY`, `RESEND_FROM` | Email through Resend. | unset |
@@ -89,8 +92,9 @@ To build it locally, run `node scripts/build-demo.js`. It writes to `demo-site/`
 
 - Made every night at 02:00 IST, and on demand from the Backups page or with `npm run backup`. Each backup is checked right after it is written.
 - Encrypted with `BACKUP_PASSPHRASE` (scrypt, then AES-256-GCM). A backup holds the database, the document vault, the config files and the exports.
-- Kept: the last 30 daily and 12 monthly backups.
-- Copy the newest backup off-site regularly. Copies stay encrypted.
+- Kept locally: the last 30 daily and 12 monthly backups.
+- When S3-compatible storage is configured, the encrypted backup is uploaded to the private bucket and its remote size and SHA-256 metadata are checked.
+- Set `HSMS_BACKUP_OFFSITE_VERIFIED=1` only after a retrieved remote backup has been successfully restored in isolation.
 - Restore: stop the server, then run `npm run restore -- <backup-file> --yes`. The current data is saved first as a pre-restore backup.
 
 ## Tests
