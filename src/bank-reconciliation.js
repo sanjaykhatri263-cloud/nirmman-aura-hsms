@@ -179,7 +179,46 @@ function reconciliationPage(r) {
           <p class="muted">Maximum file size 2 MB. Exact file duplicates are refused; overlapping statement rows are fingerprinted and duplicate lines are skipped. Invalid rows stop the entire batch.</p>
         </section>` : ''}
       <section class="panel">
-        <h2>2 · Match and investigate</h2>
+        <h2>2 · Statement period balance control</h2>
+        <p class="muted">Record the bank's opening and closing balances for each imported date range. The system calculates opening + credits − debits. A different authorised officer may verify an exact match. This arithmetic does not prove that the bank export is complete.</p>
+        \${canReconcile ? html\`
+          <form method="post" action="/admin/bank-reconciliation/periods" class="form">
+            <input type="hidden" name="_csrf" value="\${r.csrf}">
+            <label>Account nickname (must match the import label)</label><input name="account_label" maxlength="60" required placeholder="Society current account">
+            <div class="grid-cards">
+              <div><label>Statement from</label><input type="date" name="from_on" required></div>
+              <div><label>Statement to</label><input type="date" name="to_on" required></div>
+              <div><label>Opening balance (₹)</label><input name="opening_balance" inputmode="decimal" required placeholder="0.00"></div>
+              <div><label>Closing balance (₹)</label><input name="closing_balance" inputmode="decimal" required placeholder="0.00"></div>
+            </div>
+            <label>Statement evidence reference</label><input name="evidence_reference" maxlength="120" required placeholder="Vault document / bank statement reference">
+            <label>Note</label><input name="note" maxlength="500" required placeholder="Statement source and context">
+            <button type="submit">Record balance control</button>
+          </form>\` : ''}
+        \${table(
+          [{label:'Account / period'},{label:'Opening'},{label:'Credits'},{label:'Debits'},{label:'Calculated close'},{label:'Bank close'},{label:'Difference'},{label:'Lines'},{label:'Independent review'}],
+          periods.map((p) => {
+            const snap = bankPeriodSnapshot(db, p.id), diff = snap.differencePaise;
+            const status = p.reviewed_by ? badge('Independently reviewed','good') : (snap.balanced ? badge('Ready for review','warn') : badge('Difference / no lines','bad'));
+            const review = p.reviewed_by
+              ? html\`\${status}<small class="muted">By \${p.reviewer_name} · \${p.reviewed_at}<br>\${p.review_note || ''}</small>\`
+              : (canReconcile && p.created_by !== r.user.id && snap.balanced
+                ? html\`<form method="post" action="/admin/bank-reconciliation/periods/\${p.id}/review" class="inline-form"><input type="hidden" name="_csrf" value="\${r.csrf}"><input name="review_note" required minlength="10" placeholder="Review note"><button type="submit">Verify</button></form>\`
+                : html\`\${status}<small class="muted">Recorded by \${p.creator_name}</small>\`);
+            return [
+              html\`<strong>\${p.account_label}</strong><br><span class="muted">\${p.from_on} – \${p.to_on}</span><br><small class="muted">\${p.evidence_reference}</small>\`,
+              inr(p.opening_paise), inr(snap.credits_paise), inr(snap.debits_paise),
+              inr(snap.calculatedClosingPaise), inr(p.closing_paise),
+              diff === 0 ? badge('₹0','good') : badge(inr(Math.abs(diff)) + (diff > 0 ? ' excess' : ' short'),'bad'),
+              html\`\${snap.line_count} total<br><small class="muted">\${snap.matched_count || 0} matched · \${snap.unmatched_count || 0} unmatched</small>\`,
+              review,
+            ];
+          }),
+          {empty:'No statement periods recorded yet.'},
+        )}
+      </section>
+      <section class="panel">
+        <h2>3 · Match and investigate</h2>
         <p class="muted">Credits can match cleared payment receipts. Debits can match approved voucher net amounts. A match is never inferred or posted automatically. Only the Chairman or Treasurer can import and match; Auditor access is read-only.</p>
         ${table(
           [{label:'Date'},{label:'Bank narrative / reference'},{label:'Debit',align:'right'},{label:'Credit',align:'right'},{label:'Account'},{label:'Match / action'}],
@@ -195,7 +234,7 @@ function reconciliationPage(r) {
         )}
       </section>
       <section class="panel">
-        <h2>Recent import batches</h2>
+        <h2>4 · Recent import batches</h2>
         ${table(
           [{label:'Imported'},{label:'Account'},{label:'File'},{label:'Rows'},{label:'Added'},{label:'Duplicates'},{label:'Operator'},{label:'Fingerprint'}],
           batches.map((b) => [b.imported_at, b.account_label, b.filename, String(b.row_count), String(b.inserted_count), String(b.duplicate_count), b.imported_name, b.sha256.slice(0,16)]),
