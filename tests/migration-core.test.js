@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ImportValidationError, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
+import { ImportValidationError, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
 
 test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
   const parsed = parseImportCsv('\uFEFFwing,number,note\r\nA,101,"Block ""A""\nNorth"\r\n');
@@ -71,8 +71,7 @@ test('flat preview treats unknown columns as a blocking mapping issue', () => {
 });
 
 
-test('flat apply gate requires a verified positive carpet area', async () => {
-  const { flatImportApplyBlockers } = await import('../src/migration-core.js');
+test('flat apply gate requires a verified positive carpet area', () => {
   assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '101', carpet_sqft: 650 }]).length, 0);
   assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '102', carpet_sqft: null }])[0].code, 'AREA_REQUIRED');
   assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '103', carpet_sqft: '' }])[0].code, 'AREA_REQUIRED');
