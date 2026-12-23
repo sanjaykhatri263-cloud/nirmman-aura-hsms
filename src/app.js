@@ -43,6 +43,7 @@ import { utilityInvoiceRoutes } from './utility-invoice-assurance.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
+import { openingBalanceControlRoutes } from './opening-balance-control.js';
 import { memberLedgerStatementRoutes } from './member-ledger-statements.js';
 import { receiptControlRoutes } from './receipt-control.js';
 import { cashReceiptRoutes } from './cash-receipt-intelligence.js';
@@ -151,6 +152,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
+  openingBalanceControlRoutes(router);
   memberLedgerStatementRoutes(router);
   receiptControlRoutes(router);
   cashReceiptRoutes(router);
