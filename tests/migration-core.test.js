@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ImportValidationError, buildCorrectionReport, buildMigrationReconciliation, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
+import { ImportValidationError, buildCorrectionReport, buildMigrationReconciliation, buildWarningReport, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
 
 test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
   const parsed = parseImportCsv('\uFEFFwing,number,note\r\nA,101,"Block ""A""\nNorth"\r\n');
@@ -113,4 +113,12 @@ test('migration reconciliation accounts for every source row exactly once', () =
   assert.throws(() => buildMigrationReconciliation({
     sourceRows: 2, acceptedRows: -1, duplicateRows: 2, rejectedRows: 1,
   }), /non-negative whole numbers/);
+});
+
+
+test('warning report is downloadable CSV with formula-safe cells and explicit next action', () => {
+  const report = buildWarningReport([{ row: 4, code: 'AREA_MISSING', message: '=Review this value' }]);
+  assert.ok(report.startsWith('\uFEFFsource_row,warning_code,warning,recommended_action'));
+  assert.match(report, /4,AREA_MISSING,'=Review this value/);
+  assert.match(report, /run a fresh dry-run before applying/);
 });

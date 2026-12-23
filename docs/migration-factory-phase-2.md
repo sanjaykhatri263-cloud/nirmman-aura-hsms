@@ -21,11 +21,16 @@ A society should not need a consultant to understand why an import failed. Clear
 - The same summary is included in the append-only migration staging audit event.
 - This is a count reconciliation only; it does not claim financial, ownership or source-to-ledger reconciliation.
 
+## Delivered in this increment
+
+- Warning-only rows can be downloaded separately from the batch ledger as a spreadsheet-safe CSV.
+- Each warning includes its source row, stable warning code, explanation and recommended action.
+- Downloading is read-only; existing warnings continue to block application until the source is corrected and a fresh dry run is completed.
+
 ## Next controlled increments
 
-1. Add downloadable warning reports for non-blocking issues and missing-but-required-before-activation values.
-2. Add explicit mapping profiles and a column-mapping review before validation.
-3. Introduce financial opening-balance imports only after source-to-target amount reconciliation, maker/checker separation, pre-apply backup verification, idempotency and controlled reversal are implemented.
+1. Add explicit mapping profiles and a column-mapping review before validation.
+2. Introduce financial opening-balance imports only after source-to-target amount reconciliation, maker/checker separation, pre-apply backup verification, idempotency and controlled reversal are implemented.
 4. Add an exportable migration evidence pack with source fingerprint, operator, reviewer, timestamp, validation summary and final sign-off.
 
 ## Non-negotiable controls
