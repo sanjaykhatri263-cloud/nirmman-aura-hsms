@@ -82,6 +82,7 @@
     languageButton.textContent = language === 'en' ? 'मराठी' : 'English';
     languageButton.setAttribute('aria-label', language === 'mr' ? 'भाषा बदला' : 'Switch language');
     paintSimpleMode();
+    paintSoundToggle();
     if (search) search.placeholder = language === 'en' ? 'Find a page… (press /)' : 'पृष्ठ शोधा… ( / दाबा )';
   });
   if (search) {
@@ -159,7 +160,7 @@
   let audioContext = null;
   const paintSoundToggle = () => {
     if (!soundToggle) return;
-    soundToggle.textContent = soundEnabled ? '♪ Sound on' : '♪ Sound off';
+    soundToggle.textContent = language === 'mr' ? (soundEnabled ? '♪ ध्वनी सुरू' : '♪ ध्वनी बंद') : (soundEnabled ? '♪ Sound on' : '♪ Sound off');
     soundToggle.setAttribute('aria-pressed', String(soundEnabled));
     soundToggle.setAttribute('aria-label', soundEnabled ? 'Turn interface sounds off' : 'Turn interface sounds on');
   };
