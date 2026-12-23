@@ -764,6 +764,7 @@ describe('society app', () => {
     assert.match(finalPage.text, /Independently verified/);
     assert.match(finalPage.text, /History · 5 event\(s\)/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_CLOSURE_VERIFIED' AND entity_id = ?", String(action.id)));
+    run(app.c.db, 'UPDATE users SET active = 0 WHERE id = ?', secretaryId);
   });
 
   test('members cannot access committee meeting minutes or action tracking', async () => {
