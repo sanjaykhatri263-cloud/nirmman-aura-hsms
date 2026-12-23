@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 33;
+export const SCHEMA_VERSION = 34;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -842,6 +842,33 @@ CREATE TABLE IF NOT EXISTS utility_records (
 CREATE INDEX IF NOT EXISTS utility_records_date_idx ON utility_records(record_on DESC,status,utility_type);
 CREATE INDEX IF NOT EXISTS utility_records_meter_idx ON utility_records(meter_id,record_on DESC,id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS utility_meter_reading_day_idx ON utility_records(meter_id,record_on) WHERE record_type='METER_READING' AND status='VALID';
+CREATE TABLE IF NOT EXISTS utility_invoice_lines (
+ id INTEGER PRIMARY KEY,
+ voucher_id INTEGER NOT NULL REFERENCES vouchers(id),
+ utility_type TEXT NOT NULL CHECK(utility_type IN ('WATER','ELECTRICITY')),
+ service_from TEXT NOT NULL,
+ service_to TEXT NOT NULL,
+ meter_id INTEGER REFERENCES utility_meters(id),
+ billed_quantity_milli INTEGER NOT NULL CHECK(billed_quantity_milli>0),
+ unit TEXT NOT NULL CHECK(unit IN ('KL','M3','KWH')),
+ line_reference TEXT NOT NULL,
+ evidence_reference TEXT NOT NULL CHECK(length(trim(evidence_reference))>=3),
+ note TEXT,
+ status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','VERIFIED','REJECTED')),
+ created_by INTEGER NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL,
+ verified_by INTEGER REFERENCES users(id),
+ verified_at TEXT,
+ review_note TEXT,
+ CHECK(service_to>=service_from),
+ CHECK((utility_type='WATER' AND ((meter_id IS NULL AND unit='KL') OR (meter_id IS NOT NULL AND unit='M3'))) OR
+       (utility_type='ELECTRICITY' AND meter_id IS NOT NULL AND unit='KWH')),
+ UNIQUE(voucher_id,line_reference)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS utility_invoice_tanker_voucher_idx ON utility_invoice_lines(voucher_id) WHERE meter_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS utility_invoice_meter_voucher_idx ON utility_invoice_lines(voucher_id,meter_id) WHERE meter_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS utility_invoice_status_period_idx ON utility_invoice_lines(status,service_from,service_to);
+
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
