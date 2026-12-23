@@ -34,33 +34,41 @@ const ipOf = (r) => r.req.socket.remoteAddress || 'unknown';
 function loginPage(r) {
   if (r.user) return redirect(r.res, homeFor(r.user));
   render(r, {
-    title: 'Sign in',
-    body: html`<section class="narrow">
-      <h1>Sign in</h1>
-      <p class="muted">Enter the email address or 10-digit mobile number the society office has on record. We will send a one-time code. If the contact is not registered, no code is sent.</p>
+    title: 'A-to-Z सोसायटी व्यवस्थापन · सुरक्षित लॉगिन',
+    body: html`<section class="page-heading">
+      <p class="eyebrow">NIRMMAN AURA · A-TO-Z HOUSING SOCIETY MANAGEMENT</p>
+      <h1 data-en="Zero experience? Zero stress." data-mr="अनुभव शून्य? टेन्शनही शून्य.">अनुभव शून्य? टेन्शनही शून्य.</h1>
+      <p class="muted" data-en="A-to-Z society management, Marathi-first, with your own digital mentor. From daily operations and maintenance billing to records, governance and annual audit preparation." data-mr="A-to-Z सोसायटी व्यवस्थापन—मराठीमध्ये, तुमच्या स्वतःच्या डिजिटल मेंटॉरसह. दैनंदिन कामकाज आणि मेंटेनन्स बिलिंगपासून नोंदी, प्रशासन आणि वार्षिक ऑडिटच्या तयारीपर्यंत.">A-to-Z सोसायटी व्यवस्थापन—मराठीमध्ये, तुमच्या स्वतःच्या डिजिटल मेंटॉरसह. दैनंदिन कामकाज आणि मेंटेनन्स बिलिंगपासून नोंदी, प्रशासन आणि वार्षिक ऑडिटच्या तयारीपर्यंत.</p>
+      <p class="muted" data-en="A practical workspace for first-time committee members and experienced professionals alike." data-mr="पहिल्यांदा समितीत आलेल्या सदस्यांपासून अनुभवी पदाधिकाऱ्यांपर्यंत—प्रत्येकासाठी सोपे आणि स्पष्ट कामकाज.">पहिल्यांदा समितीत आलेल्या सदस्यांपासून अनुभवी पदाधिकाऱ्यांपर्यंत—प्रत्येकासाठी सोपे आणि स्पष्ट कामकाज.</p>
+    </section>
+    <section class="grid-cards" aria-label="Platform pillars">
+      <article class="card">
+        <h2 data-en="365-day audit discipline" data-mr="वर्षभर ऑडिट शिस्त">वर्षभर ऑडिट शिस्त</h2>
+        <p data-en="Keep vouchers, bills, approvals, reconciliations, supporting evidence and open exceptions connected—so year-end is a review, not a rescue mission." data-mr="व्हाउचर, बिले, मंजुरी, ताळमेळ, आधारभूत पुरावे आणि प्रलंबित अपवाद यांची जोडलेली नोंद ठेवा—म्हणजे वर्षअखेरची तयारी शेवटच्या क्षणाची धावपळ ठरणार नाही.">व्हाउचर, बिले, मंजुरी, ताळमेळ, आधारभूत पुरावे आणि प्रलंबित अपवाद यांची जोडलेली नोंद ठेवा—म्हणजे वर्षअखेरची तयारी शेवटच्या क्षणाची धावपळ ठरणार नाही.</p>
+      </article>
+      <article class="card">
+        <h2 data-en="Easy for a first-time committee" data-mr="नवख्या समितीसाठीही सोपे">नवख्या समितीसाठीही सोपे</h2>
+        <p data-en="Clear work queues, simple language, named owners, next steps and evidence prompts help people act confidently without needing an accounting background." data-mr="सोप्या सूचना, कामांची स्पष्ट यादी, जबाबदार व्यक्ती, पुढची कृती आणि पुराव्याची आठवण—अकाउंटिंगचा पूर्वानुभव नसतानाही काम पुढे नेता येते.">सोप्या सूचना, कामांची स्पष्ट यादी, जबाबदार व्यक्ती, पुढची कृती आणि पुराव्याची आठवण—अकाउंटिंगचा पूर्वानुभव नसतानाही काम पुढे नेता येते.</p>
+      </article>
+      <article class="card">
+        <h2 data-en="Your personal digital mentor" data-mr="तुमचा वैयक्तिक डिजिटल मेंटॉर">तुमचा वैयक्तिक डिजिटल मेंटॉर</h2>
+        <p data-en="A Marathi 30-day journey, step-by-step handholding, practical tips and common-mistake alerts. Each member can switch guidance layers on or off for their own account." data-mr="मराठीतील ३० दिवसांचा मार्गदर्शित प्रवास, पाऊलोपाऊल मदत, उपयुक्त टिप्स आणि सामान्य चुकांबाबत सूचना. प्रत्येक सदस्य स्वतःच्या खात्यात हे मार्गदर्शन स्वतंत्रपणे सुरू किंवा बंद करू शकतो.">मराठीतील ३० दिवसांचा मार्गदर्शित प्रवास, पाऊलोपाऊल मदत, उपयुक्त टिप्स आणि सामान्य चुकांबाबत सूचना. प्रत्येक सदस्य स्वतःच्या खात्यात हे मार्गदर्शन स्वतंत्रपणे सुरू किंवा बंद करू शकतो.</p>
+      </article>
+    </section>
+    <section class="narrow panel">
+      <h2 data-en="Secure society sign-in" data-mr="सोसायटीचे सुरक्षित लॉगिन">सोसायटीचे सुरक्षित लॉगिन</h2>
+      <p class="muted" data-en="Use the email address or 10-digit mobile number registered with the society office. We will send a one-time code." data-mr="सोसायटी कार्यालयात नोंदवलेला ईमेल पत्ता किंवा १० अंकी मोबाईल नंबर टाका. तुम्हाला एकदाच वापरता येणारा कोड पाठवला जाईल.">सोसायटी कार्यालयात नोंदवलेला ईमेल पत्ता किंवा १० अंकी मोबाईल नंबर टाका. तुम्हाला एकदाच वापरता येणारा कोड पाठवला जाईल.</p>
       <form class="form" method="post" action="/login">
-        ${field({ label: 'Email address or mobile number', name: 'identifier', required: true, autocomplete: 'username', placeholder: 'you@example.com or 9876543210' })}
-        <div class="actions"><button type="submit">Send login code</button></div>
+        ${field({ label: 'ईमेल किंवा नोंदणीकृत १० अंकी मोबाईल नंबर', name: 'identifier', required: true, autocomplete: 'username', placeholder: 'you@example.com किंवा 9876543210' })}
+        <div class="actions"><button type="submit">सुरक्षित लॉगिन कोड पाठवा</button></div>
       </form>
+      <p class="muted" data-en="Your data remains within the society's own system. Access depends on your assigned role." data-mr="तुमच्या नोंदी सोसायटीच्या स्वतःच्या प्रणालीत राहतात. उपलब्ध सुविधा तुमच्या अधिकृत भूमिकेनुसार असतात.">तुमच्या नोंदी सोसायटीच्या स्वतःच्या प्रणालीत राहतात. उपलब्ध सुविधा तुमच्या अधिकृत भूमिकेनुसार असतात.</p>
+    </section>
+    <section class="panel">
+      <h2 data-en="A promise built on evidence, not slogans" data-mr="घोषणांपेक्षा पुराव्यावर आधारलेले कामकाज">घोषणांपेक्षा पुराव्यावर आधारलेले कामकाज</h2>
+      <p data-en="The system helps maintain audit discipline through linked records, reconciliations, approvals, evidence and independent review. Statutory applicability, legal interpretation and filing deadlines still require confirmation by the society's qualified CA or co-operative-law professional. No software can promise a 100% audit outcome." data-mr="जोडलेल्या नोंदी, ताळमेळ, मंजुरी, पुरावे आणि स्वतंत्र तपासणी यांच्या मदतीने प्रणाली ऑडिट शिस्त राखण्यास मदत करते. कायद्याची लागूता, अर्थ लावणे आणि वैधानिक मुदती यांची सोसायटीच्या पात्र CA किंवा सहकार-कायदा तज्ज्ञाकडून पुष्टी आवश्यक आहे. कोणतेही सॉफ्टवेअर १००% ऑडिट निकालाची हमी देऊ शकत नाही.">जोडलेल्या नोंदी, ताळमेळ, मंजुरी, पुरावे आणि स्वतंत्र तपासणी यांच्या मदतीने प्रणाली ऑडिट शिस्त राखण्यास मदत करते. कायद्याची लागूता, अर्थ लावणे आणि वैधानिक मुदती यांची सोसायटीच्या पात्र CA किंवा सहकार-कायदा तज्ज्ञाकडून पुष्टी आवश्यक आहे. कोणतेही सॉफ्टवेअर १००% ऑडिट निकालाची हमी देऊ शकत नाही.</p>
     </section>`,
   });
-}
-
-async function postLogin(r) {
-  if (limited(ipOf(r), 'login', 20)) {
-    throw new UserError('Too many attempts from this connection. Wait 15 minutes and try again.');
-  }
-  const identifier = text(r.fields.identifier, 254);
-  if (!isValidIdentifier(normalizeIdentifier(identifier))) {
-    throw new UserError('Enter the email address or the 10-digit mobile number the office has on record.');
-  }
-  const { challengeId } = await startLogin(
-    { db: r.c.db, otpKey: r.c.keys.otp, notifier: r.c.notifier, societyName: r.c.society.name, now: Date.now() },
-    identifier,
-  );
-  // The same message whether or not a code was sent, so the form cannot reveal who is registered.
-  if (challengeId) setCookie(r.res, OTP_COOKIE, challengeId, { maxAge: 600, secure: r.c.config.cookieSecure });
-  flashRedirect(r, '/login/code', 'info', 'If that contact is registered, a 6-digit code has been sent. It expires in 10 minutes.');
 }
 
 function codePage(r) {
