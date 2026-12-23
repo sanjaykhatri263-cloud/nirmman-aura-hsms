@@ -338,10 +338,10 @@ function actionsPage(r) {
         const updateForm = editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
           ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update progress', body: html`
               ${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}
-              ${field({ label: 'Completion outcome / evidence note (required for completion)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was completed? Add a document reference or evidence location.' })}
+              ${field({ label: 'What was completed?', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'Describe the result and outcome.' })}${field({ label: 'Evidence reference (required for completion)', name: 'closure_evidence_reference', required: false, placeholder: 'Document vault ID, invoice, work order, photo reference or minutes reference' })}
             ` }) : '';
         return [
-          html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion evidence / outcome: ${a.closure_note}</small>` : ''}${a.closure_review_note ? html`<br><small class="evidence-note">Independent review: ${a.closure_review_note}</small>` : ''}${timeline}`,
+          html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion outcome: ${a.closure_note}</small>` : ''}${a.closure_evidence_reference ? html`<br><small class="evidence-note">Evidence reference: ${a.closure_evidence_reference}</small>` : ''}${a.closure_review_note ? html`<br><small class="evidence-note">Independent review: ${a.closure_review_note}</small>` : ''}${timeline}`,
           html`<strong>${a.assignee_name || a.assigned_to}</strong><br><small>${a.assignee_name ? a.assigned_to : 'Text owner / role'}</small>`,
           a.meeting_title || 'General committee task',
           a.due_on ? fmtDate(a.due_on) : '—',
@@ -389,8 +389,8 @@ function updateCommitteeAction(r) {
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
   if (!ACTION_STATUSES.includes(next)) throw new UserError('Choose a valid action status.');
   const action = one(r.c.db, 'SELECT id, status FROM committee_actions WHERE id = ?', id);
-  const closureNote = text(r.fields.closure_note, 1500);
-  if (next === 'DONE' && !closureNote) throw new UserError('Add a completion outcome or evidence note before marking this action done.');
+  const closureNote = text(r.fields.closure_note, 1500), closureEvidence = text(r.fields.closure_evidence_reference, 240);
+  if (next === 'DONE' && (!closureNote || !closureEvidence)) throw new UserError('Add both a completion outcome and an evidence reference before submitting completion.');
   if (!action) throw new HttpError(404, 'Committee action not found.');
   const allowed = action.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : action.status === 'IN_PROGRESS' ? ['DONE', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh and choose the next available step.');
@@ -401,8 +401,8 @@ function updateCommitteeAction(r) {
       closure_review_note = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_review_note END,
       closure_verified_by = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_verified_by END,
       closure_verified_at = CASE WHEN ? = 'DONE' THEN NULL ELSE closure_verified_at END,
-      closure_note = CASE WHEN ? = 'DONE' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?`,
-      next, next === 'DONE' ? istDate() : null, next, r.user.id, next, next, next, next, next, closureNote || null, now, id);
+      closure_note = CASE WHEN ? = 'DONE' THEN ? ELSE closure_note END, closure_evidence_reference = CASE WHEN ? = 'DONE' THEN ? ELSE closure_evidence_reference END, updated_at = ? WHERE id = ?`,
+      next, next === 'DONE' ? istDate() : null, next, r.user.id, next, next, next, next, next, closureNote || null, next, closureEvidence || null, now, id);
     run(r.c.db, `INSERT INTO committee_action_events(action_id,event_type,from_status,to_status,note,actor_id,created_at)
       VALUES(?,?,?,?,?,?,?)`, id, next === 'DONE' ? 'CLOSURE_SUBMITTED' : 'STATUS_CHANGED', action.status, next, closureNote || null, r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_STATUS_CHANGED', entity: 'committee_actions', entityId: id, payload: { from: action.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
