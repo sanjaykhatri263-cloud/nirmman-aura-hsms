@@ -2,7 +2,7 @@ import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { getMeta, setMeta } from './db.js';
 import { html } from './html.js';
-import { guidancePreferences } from './guidance-preferences.js';
+import { guidancePreferences, mentorGuidanceState, setMentorGuidanceEnabled } from './guidance-preferences.js';
 import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
 
 const KEY_ENABLED = 'committee_mentor_enabled';
@@ -61,16 +61,15 @@ const JOURNEY = [
 ];
 
 function toggle(r) {
-  requireUser(r, 'governance.manage');
+  requireUser(r, 'admin.view');
   const db = r.c.db;
-  const state = committeeMentorState(db);
+  const state = mentorGuidanceState(db, r.user.id);
   const action = text(r.fields.action, 16);
   const now = new Date().toISOString();
   if (action === 'DISABLE') {
-    setMeta(db, KEY_ENABLED, '0');
+    setMentorGuidanceEnabled(db, r.user.id, false);
   } else if (action === 'ENABLE') {
-    setMeta(db, KEY_ENABLED, '1');
-    if (state.expired) setMeta(db, KEY_START, now.slice(0, 10));
+    setMentorGuidanceEnabled(db, r.user.id, true, now.slice(0, 10));
   } else {
     throw new UserError('मार्गदर्शक सुरू/बंद करण्याचा पर्याय निवडा.');
   }
@@ -78,8 +77,8 @@ function toggle(r) {
     actorId: r.user.id,
     action: action === 'DISABLE' ? 'COMMITTEE_MENTOR_DISABLED' : 'COMMITTEE_MENTOR_ENABLED',
     entity: 'system_settings',
-    entityId: KEY_ENABLED,
-    payload: { previous_enabled: state.enabled, enabled: action === 'ENABLE', start_date: getMeta(db, KEY_START) },
+    entityId: `user:${r.user.id}:${KEY_ENABLED}`,
+    payload: { scope: 'individual_user', user_id: r.user.id, previous_enabled: state.enabled, enabled: action === 'ENABLE', start_date: mentorGuidanceState(db, r.user.id).start },
   });
   flashRedirect(r, '/admin/committee-mentor', 'ok', action === 'DISABLE'
     ? 'पहिल्या ३० दिवसांचा Mentor सध्या बंद केला आहे. सर्व नोंदी व प्रगती सुरक्षित आहेत.'
@@ -88,8 +87,8 @@ function toggle(r) {
 
 function page(r) {
   requireUser(r, 'admin.view');
-  const state = committeeMentorState(r.c.db);
-  const preferences = guidancePreferences(r.c.db);
+  const state = mentorGuidanceState(r.c.db, r.user.id);
+  const preferences = guidancePreferences(r.c.db, r.user.id);
   const editable = can(r.user, 'governance.manage');
   const activeStage = state.day <= 7 ? 0 : state.day <= 15 ? 1 : 2;
   render(r, { title: 'पहिले ३० दिवस — समिती Mentor', body: html`
@@ -105,7 +104,7 @@ function page(r) {
       <p>प्रारंभ दिनांक: <strong>${state.start}</strong> · ${state.day > 0 ? 'आजचा दिवस: ' + Math.min(state.day,30) + ' / ३०' : 'प्रारंभ दिनांक तपासा'}</p>
       <progress max="30" value="${Math.min(30, Math.max(0,state.day))}" aria-label="३० दिवसांचा कालावधी">${Math.min(30,Math.max(0,state.day))}/30</progress>
       <p class="muted">${state.enabled ? (state.expired ? 'प्रारंभिक handholding कालावधी पूर्ण झाला. मार्गदर्शक पुन्हा सुरू केल्यास नवीन ३० दिवसांचा प्रवास सुरू होईल.' : 'उर्वरित दिवस: ' + state.remaining + '. मार्गदर्शक बंद केला तरी आधीच्या नोंदी, पुरावे व कामांची स्थिती पुसली जाणार नाही.') : 'Mentor बंद आहे. सर्व कामे, पुरावे, उपविधी नोंदी व audit trail जतन आहेत. पुन्हा सुरू केल्यावर प्रवास पुढे चालू राहील.'}</p>
-      ${editable ? html`<form method="post" action="/admin/committee-mentor/toggle" class="actions"><input type="hidden" name="_csrf" value="${r.csrf}">${state.enabled ? html`<input type="hidden" name="action" value="DISABLE"><button type="submit" class="button-secondary">Mentor तात्पुरता बंद करा</button>` : html`<input type="hidden" name="action" value="ENABLE"><button type="submit">Mentor पुन्हा सुरू करा</button>`}</form>` : html`<p class="notice">Mentor सुरू/बंद करण्यासाठी governance.manage परवानगी असलेल्या अधिकाऱ्याशी संपर्क करा.</p>`}
+      ${editable ? html`<form method="post" action="/admin/committee-mentor/toggle" class="actions"><input type="hidden" name="_csrf" value="${r.csrf}">${state.enabled ? html`<input type="hidden" name="action" value="DISABLE"><button type="submit" class="button-secondary">Mentor तात्पुरता बंद करा</button>` : html`<input type="hidden" name="action" value="ENABLE"><button type="submit">Mentor पुन्हा सुरू करा</button>`}</form>` : html`<p class="notice">तुमची वैयक्तिक Mentor सेटिंग बदलण्यासाठी मार्गदर्शन प्राधान्ये उघडा.</p>`}
     </section>
     ${!state.enabled ? html`<section class="panel"><h2>Mentor बंद असताना</h2><p>मार्गदर्शन स्क्रीनवर दाखवले जाणार नाही; मात्र सोसायटीची नियमित कामे, नोंदी, पुरावे, reminders आणि इतर मॉड्यूल्स सुरू राहतात. Mentor बंद केल्याने कोणताही डेटा delete किंवा reset होत नाही.</p></section>` : html`
       <section class="panel"><h2>आजचा फोकस</h2>${preferences.tips ? html`<p>${JOURNEY[activeStage].goal}</p>` : ""}<p class="muted">ही वेळापत्रकातील अंतर्गत शिकण्याची रूपरेषा आहे; कायद्यातील वैधानिक मुदत नाही. एखादे काम आधी/नंतर करणे आवश्यक असल्यास प्रत्यक्ष परिस्थितीनुसार प्राधान्य बदला.</p></section>
