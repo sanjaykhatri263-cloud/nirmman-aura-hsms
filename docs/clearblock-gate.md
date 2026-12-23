@@ -30,3 +30,11 @@ An in-app Gate alert is created for the flat. If a member phone is registered, t
 This first release provides secure OTP-based gate login, flat-linked approvals, entry/exit tracking, audit events and notification-outbox integration. It does not yet provide device push notifications, QR passes, visitor pre-registration, recurring domestic-help schedules, vehicle whitelist, parcel handover signatures, camera/ANPR integration, emergency muster or offline synchronisation. These require separate security/privacy design and acceptance testing. A browser alert screen is not a substitute for a staffed emergency process.
 
 Before live use, verify the member-to-flat mapping, add and test individual guard accounts, test OTP delivery and the WhatsApp webhook, agree visitor/parcel policy, and conduct a day/night shift acceptance test using fabricated data first.
+
+
+## Shift continuity and resident eligibility
+The gate desk keeps every AWAITING_MEMBER, APPROVED and ADMITTED visit visible even after midnight or a guard shift change. Closed visits remain in the current-day register. This prevents an admitted visitor from disappearing from the active-inside list merely because the date changed.
+
+A flat-linked account can approve for its own flat even if the account also holds a committee office (Chairman, Secretary, Treasurer or Auditor). A Gate-only operator account cannot approve resident requests. The approval route always scopes the visit to the signed-in account's flat; a resident cannot decide another flat's request.
+
+The guard's open-visit list is an operational aid, not an emergency muster list. The society must still define its emergency headcount and physical fallback process.
