@@ -40,6 +40,7 @@ function governancePage(r){
       <p class="eyebrow">AURA GOVERNANCE · MEETING-TO-RESOLUTION CONTROL</p>
       <h1>AGM & Governance Engine</h1>
       <p class="muted">A structured workflow for meeting preparation, agenda, attendance, quorum evidence, motions, voting, resolutions and accountable follow-up actions.</p>
+      <p><a href="/admin/meeting-decision-readiness">Open the Meeting Decision Readiness Radar →</a></p>
     </header>
     <section class="grid-cards">
       ${card('Meetings',String(meetings.length),'Committee, AGM, SGM and other')}
