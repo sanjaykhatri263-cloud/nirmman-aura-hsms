@@ -91,9 +91,11 @@ function deactivate(r){
  transaction(r.c.db,()=>{run(r.c.db,'UPDATE gate_operators SET active=0,deactivated_by=?,deactivated_at=? WHERE id=?',r.user.id,new Date().toISOString(),id);appendAudit(r.c.db,{actorId:r.user.id,action:'GATE_OPERATOR_DEACTIVATED',entity:'gate_operators',entityId:id,payload:{user_id:op.user_id}});});
  flashRedirect(r,'/admin/gate','ok','Gate access deactivated.');
 }
+function admit(r){requireUser(r,'gate.manage');changeStatus(r,'ADMITTED');}
+function exit(r){requireUser(r,'gate.manage');changeStatus(r,'EXITED');}
 export function gateRoutes(router){
  router.get('/gate',desk);router.post('/gate/visits',createVisit,{back:'/gate'});
- router.post('/gate/visits/:id/admit',r=>changeStatus(r,'ADMITTED'),{back:'/gate'});router.post('/gate/visits/:id/exit',r=>changeStatus(r,'EXITED'),{back:'/gate'});
+ router.post('/gate/visits/:id/admit',admit,{back:'/gate'});router.post('/gate/visits/:id/exit',exit,{back:'/gate'});
  router.get('/me/gate-alerts',alerts);router.post('/me/gate-alerts/:id/respond',respond,{back:'/me/gate-alerts'});
  router.get('/admin/gate',configPage);router.post('/admin/gate/operators',assign,{back:'/admin/gate'});router.post('/admin/gate/operators/:id/deactivate',deactivate,{back:'/admin/gate'});
 }
