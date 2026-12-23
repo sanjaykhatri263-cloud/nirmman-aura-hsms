@@ -5,7 +5,7 @@ import { can } from '../src/auth.js';
 import { run } from '../src/db.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
-function vendor(db,name){return run(db,"INSERT INTO vendors(name,category,active,created_at) VALUES(?,'UTILITY',1,'2026-12-01')",name).lastId;}
+function verifier(db){return run(db,\"INSERT INTO users(name,role,created_at) VALUES('Chairman Sample','CHAIRMAN','2026-12-01')\").lastId;}\nfunction vendor(db,name){return run(db,"INSERT INTO vendors(name,category,active,created_at) VALUES(?,'UTILITY',1,'2026-12-01')",name).lastId;}
 function voucher(db,{no,category='WATER',vendorId}) {
  return run(db,`INSERT INTO vouchers(voucher_no,vendor_name,vendor_id,payee_type,gross_paise,tds_paise,net_paise,description,invoice_no,paid_on,mode,expense_category,status,created_at)
  VALUES(?,?,?,'OTHER',100000,0,100000,'Utility bill','INV-1','2026-12-20','NEFT',?,'APPROVED','2026-12-20')`,no,'Utility Supplier',vendorId,category).lastId;
@@ -29,7 +29,7 @@ function invoiceLine(db,userId,verifiedBy,{voucherId,meterId=null,from='2026-12-
 test('verified metered invoice compares only exact boundary readings',async()=>{
  const dir=await makeTempDir('hsms-utility-invoice-meter-'),db=openTestDb(dir);
  try{
-  const {secretaryId,chairmanId}=seedSociety(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-METER',vendorId:supplier}),m=meter(db,secretaryId);
+  const {secretaryId}=seedSociety(db),chairmanId=verifier(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-METER',vendorId:supplier}),m=meter(db,secretaryId);
   reading(db,secretaryId,m,'2026-12-01',100000,'M-START');
   reading(db,secretaryId,m,'2026-12-10',112500,'M-END');
   invoiceLine(db,secretaryId,chairmanId,{voucherId:v,meterId:m,qty:12500});
@@ -44,7 +44,7 @@ test('verified metered invoice compares only exact boundary readings',async()=>{
 test('verified tanker invoice compares with linked valid deliveries in the invoice period',async()=>{
  const dir=await makeTempDir('hsms-utility-invoice-tanker-'),db=openTestDb(dir);
  try{
-  const {secretaryId,chairmanId}=seedSociety(db),supplier=vendor(db,'Tanker Supplier'),v=voucher(db,{no:'UV-TANKER',vendorId:supplier});
+  const {secretaryId}=seedSociety(db),chairmanId=verifier(db),supplier=vendor(db,'Tanker Supplier'),v=voucher(db,{no:'UV-TANKER',vendorId:supplier});
   tanker(db,secretaryId,v,'2026-12-02',5000,'T-1');
   tanker(db,secretaryId,v,'2026-12-08',3000,'T-2');
   invoiceLine(db,secretaryId,chairmanId,{voucherId:v,meterId:null,from:'2026-12-01',to:'2026-12-10',qty:8000,unit:'KL'});
