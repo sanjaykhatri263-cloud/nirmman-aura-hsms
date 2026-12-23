@@ -82,6 +82,7 @@
     languageButton.textContent = language === 'en' ? 'मराठी' : 'English';
     languageButton.setAttribute('aria-label', language === 'mr' ? 'भाषा बदला' : 'Switch language');
     paintSimpleMode();
+    paintSoundToggle();
     if (search) search.placeholder = language === 'en' ? 'Find a page… (press /)' : 'पृष्ठ शोधा… ( / दाबा )';
   });
   if (search) {
@@ -149,5 +150,64 @@
     });
     calculateScenario();
   }
+
+
+  // Delightful, optional micro-feedback for navigation and primary controls.
+  const soundToggle = document.querySelector('[data-sound-toggle]');
+  let soundEnabled = (() => {
+    try { return localStorage.getItem('clearblock-ui-sound') !== 'off'; } catch { return true; }
+  })();
+  let audioContext = null;
+  const paintSoundToggle = () => {
+    if (!soundToggle) return;
+    soundToggle.textContent = language === 'mr' ? (soundEnabled ? '♪ ध्वनी सुरू' : '♪ ध्वनी बंद') : (soundEnabled ? '♪ Sound on' : '♪ Sound off');
+    soundToggle.setAttribute('aria-pressed', String(soundEnabled));
+    soundToggle.setAttribute('aria-label', soundEnabled ? 'Turn interface sounds off' : 'Turn interface sounds on');
+  };
+  const playUiClick = () => {
+    if (!soundEnabled) return;
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      audioContext ||= new Audio();
+      if (audioContext.state === 'suspended') audioContext.resume();
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const now = audioContext.currentTime;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(740, now);
+      oscillator.frequency.exponentialRampToValueAtTime(520, now + .045);
+      gain.gain.setValueAtTime(.0001, now);
+      gain.gain.exponentialRampToValueAtTime(.035, now + .008);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + .075);
+      oscillator.connect(gain); gain.connect(audioContext.destination);
+      oscillator.start(now); oscillator.stop(now + .08);
+    } catch { /* Audio is an enhancement; navigation never depends on it. */ }
+  };
+  if (soundToggle) {
+    paintSoundToggle();
+    soundToggle.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      try { localStorage.setItem('clearblock-ui-sound', soundEnabled ? 'on' : 'off'); } catch {}
+      paintSoundToggle();
+      if (soundEnabled) playUiClick();
+    });
+  }
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element
+      ? event.target.closest('.nav a, .mobile-dock a, .brand-logo-link, .tool-btn, button, .button')
+      : null;
+    if (!target || target.matches('[data-sound-toggle]')) return;
+    if (target.matches('.nav a, .mobile-dock a, .brand-logo-link, .tool-btn')) playUiClick();
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const bounds = target.getBoundingClientRect();
+    const ripple = document.createElement('span');
+    ripple.className = 'cb-tap-ripple';
+    ripple.style.left = (event.clientX - bounds.left) + 'px';
+    ripple.style.top = (event.clientY - bounds.top) + 'px';
+    target.classList.add('cb-tap-feedback');
+    target.append(ripple);
+    window.setTimeout(() => ripple.remove(), 650);
+  });
 
 })();

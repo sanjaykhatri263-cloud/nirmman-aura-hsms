@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { can, createSession, loadSession, POLICY } from '../src/auth.js';
 import { one, run } from '../src/db.js';
-import { canRespondToGateAlert, gateDayWindow, gateNotificationTarget } from '../src/gate.js';
+import { canRespondToGateAlert, gateDayWindow, gateEntryBody, gateNotificationTarget } from '../src/gate.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
 const dir=await makeTempDir('clearblock-gate-');
@@ -54,4 +54,16 @@ test('Gate role is confined to gate operations and cannot cross into society adm
  for(const action of Object.keys(POLICY).filter(action=>!['gate.view','gate.manage'].includes(action))) {
   assert.equal(can(gate,action),false,`${action} must remain unavailable to Gate`);
  }
+});
+
+test('New arrival form renders real fields instead of escaped HTML source',()=>{
+ const markup=String(gateEntryBody([{id:7,wing:'A',number:'304'}]));
+ assert.match(markup,/<select id="f-category" name="category" required>/);
+ assert.ok(markup.includes('<option value="FOOD_DELIVERY"') && markup.includes('Food delivery / जेवण'));
+ assert.match(markup,/<select id="f-provider" name="provider"\s*>/);
+ assert.ok(markup.includes('<option value="Zomato"') && markup.includes('>Zomato</option>'));
+ assert.ok(markup.includes('<option value="7"') && markup.includes('A · 304</option>'));
+ assert.match(markup,/<input id="f-person_name"/);
+ assert.match(markup,/Never ask for or record delivery OTP/);
+ assert.doesNotMatch(markup,/&lt;select|&lt;label/);
 });
