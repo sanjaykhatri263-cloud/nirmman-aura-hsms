@@ -227,3 +227,14 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Shared low-stock items are shown separately; the system does not infer which spare fits which asset or recommend a purchase without human verification.
 - No schema migration or paid infrastructure. No automatic work order, assignment, procurement, inventory, approval or financial mutation.
 - Limitations: does not diagnose engineering condition, determine statutory inspection frequency or AMC necessity, establish vendor fault/performance, prove service quality or certify asset safety. Source records and signed evidence remain authoritative.
+
+
+## Delivered water, electricity & common-area cost intelligence — phase 1
+
+- Added a read-only, role-protected cost cockpit covering approved voucher gross/net/TDS, monthly paid-date movement, expense-head mix, entered financial-year budgets, vendor concentration and evidence-led review prompts.
+- Material monthly cost movement is compared with the previous three completed calendar months; a signal is a reason to inspect bills and approvals, not proof of excess consumption, leakage, overcharging or misconduct.
+- Budget comparisons show missing budgets explicitly rather than treating them as zero. Cost per active flat is labelled as a denominator for context only, not an occupancy or legal-liability calculation.
+- Uses only approved vouchers and the recorded paid date. Pending/rejected vouchers are excluded; paid date is not a service/consumption month and gross voucher amount is not bank-confirmed payment.
+- No meter readings, tanker litres, kWh, tariffs, occupancy, leakage, consumption or service-month data are fabricated or inferred. A later phase should introduce a separately evidenced utility reading/supply register before any consumption analytics.
+- No schema migration, paid infrastructure or financial mutation. Source vouchers, invoices, bank statements and authorised approvals remain authoritative.
+- Limitations: not a consumption audit, bank reconciliation, tariff verification, statutory audit, engineering diagnosis or proof of completeness.
