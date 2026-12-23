@@ -168,7 +168,7 @@ function decisionDossierPage(r) {
       <p class="eyebrow">CLEARBLOCK · DECISION INTELLIGENCE · SOURCE-LINKED</p>
       <h1>Evidence-led decision dossiers</h1>
       <p class="muted">A printable, read-only committee pre-read that connects recorded authority, alternatives, commitment, delivery, inspection, invoices and contract obligations. Every source register remains authoritative.</p>
-      <div class="actions"><button type="button" class="secondary" data-print>Print / save dossier pack</button><a class="button secondary" href="/admin/procurement">Procurement register ↗</a></div>
+      <div class="actions"><button type="button" class="secondary" data-print>Print / save dossier pack</button><a class="button secondary" href="/admin/procurement">Procurement register ↗</a> · <a class="button secondary" href="/admin/decision-scenario-studio">Compare lifecycle options ↗</a></div>
       <p class="muted">Snapshot as of ${fmtDate(snapshot.asOf)}. ${snapshot.requestCount} active requirements · ${snapshot.awardedCount} awarded.</p>
     </header>
     <section class="grid-cards">
