@@ -32,6 +32,7 @@ import { societyBrainRoutes } from './society-brain.js';
 import { scenarioLabRoutes } from './scenario-lab.js';
 import { serviceExperienceRoutes } from './service-experience.js';
 import { resolutionExecutionRoutes } from './resolution-execution.js';
+import { projectLifecycleRoutes } from './project-lifecycle.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
@@ -132,6 +133,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   scenarioLabRoutes(router);
   serviceExperienceRoutes(router);
   resolutionExecutionRoutes(router);
+  projectLifecycleRoutes(router);
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
