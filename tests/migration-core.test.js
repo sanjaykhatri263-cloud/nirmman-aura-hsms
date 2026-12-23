@@ -91,7 +91,7 @@ test('correction report is downloadable CSV with row references and spreadsheet 
     { row: 7, code: 'INVALID_AREA', message: '=HYPERLINK("https://example.invalid")' },
     { row: 9, code: 'DUPLICATE_IN_FILE', message: 'Flat A-101 appears more than once.' },
   ]);
-  assert.ok(report.startsWith('\\uFEFFsource_row,issue_code,issue,next_step'));
+  assert.ok(report.startsWith('\uFEFFsource_row,issue_code,issue,next_step'));
   assert.match(report, /7,INVALID_AREA,"'=HYPERLINK\(""https:\/\/example\.invalid""\)"/);
   assert.match(report, /9,DUPLICATE_IN_FILE/);
   assert.match(report, /Correct the source CSV/);
