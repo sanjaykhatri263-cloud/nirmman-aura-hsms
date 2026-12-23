@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ImportValidationError, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
+import { ImportValidationError, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
 
 test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
   const parsed = parseImportCsv('\uFEFFwing,number,note\r\nA,101,"Block ""A""\nNorth"\r\n');
@@ -68,4 +68,19 @@ test('flat preview treats unknown columns as a blocking mapping issue', () => {
   const result = previewFlatImport('wing,number,owner_name\nA,101,Example');
   assert.equal(result.ready, false);
   assert.ok(result.errors.some((e) => e.code === 'UNKNOWN_HEADER'));
+});
+
+
+test('flat apply gate requires a verified positive carpet area', () => {
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '101', carpet_sqft: 650 }]).length, 0);
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '102', carpet_sqft: null }])[0].code, 'AREA_REQUIRED');
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '103', carpet_sqft: '' }])[0].code, 'AREA_REQUIRED');
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '104', carpet_sqft: 0 }])[0].code, 'AREA_REQUIRED');
+});
+
+
+test('flat preview refuses a header-only file as a ready batch', () => {
+  const result = previewFlatImport('wing,number,floor,carpet_sqft,occupancy');
+  assert.equal(result.ready, false);
+  assert.equal(result.acceptedRows, 0);
 });
