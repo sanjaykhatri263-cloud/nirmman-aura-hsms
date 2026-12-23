@@ -59,7 +59,7 @@ export function committeeCompanionSnapshot(db, today = new Date().toISOString().
 function page(r) {
   requireUser(r,'admin.view');
   const s=committeeCompanionSnapshot(r.c.db);
-  const guidance=guidancePreferences(r.c.db);
+  const guidance=guidancePreferences(r.c.db, r.user.id);
   const editable=can(r.user,'governance.manage');
   const groups=[...new Set(s.tasks.map(t=>t.stage))];
   render(r,{title:'समिती कृती साथी',body:html`
