@@ -11,7 +11,7 @@ const poRef = (n) => `PO/${new Date().getFullYear()}/${String(n).padStart(4,'0')
 export function approvedProcurementResolution(db, rawId) {
   const value=String(rawId??'').trim();
   if(!value) return null;
-  if(!/^\\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value)<=0) throw new UserError('Choose a valid passed committee resolution.');
+  if(!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value)<=0) throw new UserError('Choose a valid passed committee resolution.');
   const resolution=one(db,`SELECT x.id,x.resolution_no,x.title,x.outcome,m.title AS meeting_title,m.meeting_on
     FROM meeting_resolutions x JOIN committee_meetings m ON m.id=x.meeting_id WHERE x.id=?`,Number(value));
   if(!resolution || resolution.outcome!=='PASSED') throw new UserError('Only an existing PASSED committee resolution can authorise a linked procurement requirement.');
