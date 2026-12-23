@@ -115,6 +115,8 @@ function createLine(r){
  }
  if(!['KL','M3','KWH'].includes(unit)) throw new UserError('Choose KL, m³ or kWh.');
  if(one(r.c.db,'SELECT id FROM utility_invoice_lines WHERE voucher_id=? AND line_reference=?',voucherId,reference)) throw new UserError('This invoice line reference is already registered for the voucher.');
+ if(meterId&&one(r.c.db,'SELECT id FROM utility_invoice_lines WHERE voucher_id=? AND meter_id=?',voucherId,meterId)) throw new UserError('An invoice measurement for this voucher and meter is already registered.');
+ if(!meterId&&one(r.c.db,'SELECT id FROM utility_invoice_lines WHERE voucher_id=? AND meter_id IS NULL',voucherId)) throw new UserError('A tanker measurement for this voucher is already registered.');
  transaction(r.c.db,()=>{
   const saved=run(r.c.db,`INSERT INTO utility_invoice_lines(voucher_id,utility_type,service_from,service_to,meter_id,billed_quantity_milli,unit,line_reference,evidence_reference,note,status,created_by,created_at)
    VALUES(?,?,?,?,?,?,?,?,?,?,'PENDING',?,?)`,voucherId,voucher.expense_category,from,through,meterId,qty,unit,reference,evidence,note||null,r.user.id,new Date().toISOString());
