@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 40;
+export const SCHEMA_VERSION = 41;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1099,6 +1099,28 @@ export function migrate(db) {
       CREATE INDEX committee_roster_name_idx ON committee_roster(person_name COLLATE NOCASE);
     `);
   }
+
+  // Schema v41: explicit, independently reviewed links between a verified committee person and an existing login account.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS committee_roster_user_links (
+      id INTEGER PRIMARY KEY,
+      roster_id INTEGER NOT NULL REFERENCES committee_roster(id),
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','VERIFIED','REJECTED')),
+      purpose_note TEXT NOT NULL CHECK (length(trim(purpose_note)) >= 8),
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at TEXT,
+      review_note TEXT,
+      CHECK ((status='PENDING' AND reviewed_by IS NULL AND reviewed_at IS NULL) OR (status IN ('VERIFIED','REJECTED') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)),
+      CHECK (reviewed_by IS NULL OR reviewed_by <> created_by),
+      UNIQUE(roster_id,user_id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS committee_roster_link_verified_person_idx ON committee_roster_user_links(roster_id) WHERE status='VERIFIED';
+    CREATE UNIQUE INDEX IF NOT EXISTS committee_roster_link_verified_user_idx ON committee_roster_user_links(user_id) WHERE status='VERIFIED';
+    CREATE INDEX IF NOT EXISTS committee_roster_link_queue_idx ON committee_roster_user_links(status,created_at);
+  `);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
   const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
