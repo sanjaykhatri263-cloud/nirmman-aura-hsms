@@ -701,7 +701,13 @@ describe('society app', () => {
     const actionPage = await chair.get('/admin/actions');
     const noEvidence = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
     assert.equal(noEvidence.status, 303);
-    assert.match((await chair.get('/admin/actions')).text, /completion outcome or evidence note/i);
+    assert.match((await chair.get('/admin/actions')).text, /completion outcome and an evidence reference/i);
+    const noEvidenceRef = await chair.post(`/admin/actions/${action.id}/status`, {
+      _csrf: csrfOf((await chair.get('/admin/actions')).text), status: 'DONE',
+      closure_note: 'The quotations were collected and compared.',
+    });
+    assert.equal(noEvidenceRef.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM committee_actions WHERE id = ?', action.id).status, 'OPEN');
     const evidencePage = await chair.get('/admin/actions');
     const completed = await chair.post(`/admin/actions/${action.id}/status`, {
       _csrf: csrfOf(evidencePage.text), status: 'DONE',
