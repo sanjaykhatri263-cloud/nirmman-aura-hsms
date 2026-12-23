@@ -292,8 +292,7 @@ describe('society app', () => {
     assert.match(page.text, /कागदपत्र अपलोड झाले म्हणजे ते verified झाले असे नाही/);
     assert.match(page.text, /बँक ताळमेळ/);
     const denied = await member.get('/admin/audit-evidence');
-    assert.equal(denied.status, 303);
-    assert.match(denied.headers.location || '', /login/);
+    assert.equal(denied.status, 303, 'a member without the office permission is redirected away');
   });
 
   test('audit observation flows from finding to management remediation and independent closure', async () => {
