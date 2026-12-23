@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { productionPreflight } from '../src/preflight.js';
+
+function readyConfig() {
+  return {
+    rootDir: '/app',
+    dataDir: '/var/lib/hsms',
+    backupMirrorDir: '/mnt/offsite/hsms',
+    production: true,
+    publicUrl: 'https://society.example.org',
+    cookieSecure: true,
+    masterKey: Buffer.alloc(32, 7),
+    backupPassphrase: 'separate-backup-passphrase',
+    notify: { provider: 'resend', resendApiKey: 'test-key', resendFrom: 'office@example.org', dryRun: true },
+    society: { name: 'Example Society', address: 'Pune', registration_no: 'PUN/123/2020', email: 'office@example.org', phone: '9876543210' },
+    rules: { billing: { interest: { status: 'VERIFIED' } }, gst: { status: 'VERIFIED' } },
+  };
+}
+
+test('production preflight passes configuration but retains non-certification warnings', () => {
+  const result = productionPreflight(readyConfig());
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.blockers, []);
+  assert.ok(result.warnings.some((item) => item.includes('NOTIFY_DRY_RUN')));
+  assert.ok(result.warnings.some((item) => item.includes('cannot prove')));
+});
+
+test('production preflight blocks insecure URL, in-repository data, missing off-site backup and weak secrets', () => {
+  const config = readyConfig();
+  config.publicUrl = 'http://society.example.org';
+  config.cookieSecure = false;
+  config.dataDir = '/app/data';
+  config.backupMirrorDir = '';
+  config.backupPassphrase = 'short';
+  config.masterKey = null;
+  const result = productionPreflight(config);
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.some((item) => item.includes('HTTPS')));
+  assert.ok(result.blockers.some((item) => item.includes('persistent, access-controlled volume')));
+  assert.ok(result.blockers.some((item) => item.includes('off-site encrypted backup')));
+  assert.ok(result.blockers.some((item) => item.includes('BACKUP_PASSPHRASE')));
+  assert.ok(result.blockers.some((item) => item.includes('HSMS_MASTER_KEY')));
+});
+
+test('production preflight blocks unverified or contested rule values', () => {
+  const config = readyConfig();
+  config.rules.billing.interest.status = 'PARTLY VERIFIED';
+  config.rules.gst.status = 'CONTESTED';
+  const result = productionPreflight(config);
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.some((item) => item.includes('billing.interest.status is PARTLY VERIFIED')));
+  assert.ok(result.blockers.some((item) => item.includes('gst.status is CONTESTED')));
+});
+
+test('production preflight validates provider settings and society identity', () => {
+  const config = readyConfig();
+  config.notify = { provider: 'webhook', webhookUrl: 'http://insecure.example.org', webhookToken: '' };
+  config.society.registration_no = '';
+  const result = productionPreflight(config);
+  assert.ok(result.blockers.some((item) => item.includes('HTTPS endpoint')));
+  assert.ok(result.blockers.some((item) => item.includes('NOTIFY_WEBHOOK_TOKEN')));
+  assert.ok(result.blockers.some((item) => item.includes('registration_no')));
+});
