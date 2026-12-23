@@ -38,7 +38,7 @@ test('only an existing PASSED resolution can be linked as procurement authority'
 
 test('procurement requirement resolution foreign key rejects a dangling source reference',()=>{
   const {add}=setup();
-  const officer=run(db,"SELECT id FROM users WHERE name='Governance Officer'").id;
+  const officer=one(db,"SELECT id FROM users WHERE name='Governance Officer'").id;
   assert.throws(()=>run(db,`INSERT INTO procurement_requests(request_no,title,scope,budget_paise,resolution_id,created_by,created_at)
     VALUES('PRQ/2026/0001','Invalid source','Test scope',100000,999999,?,'2026-12-11')`,officer),/FOREIGN KEY constraint failed/);
   const source=add('RES/2026/0004','PASSED');
