@@ -479,8 +479,9 @@ async function addGateDemoActivity(app, base, member) {
     package_ref: 'DEMO-AWB-002', purpose_note: 'Parcel awaiting resident response · sample only',
   });
 
-  // Historical Gate activity is tied to actual demo flats and their resident logins.
-  // Every visit follows the same request -> resident decision -> gate admission/exit workflow.
+  // Historical Gate activity is tied to actual demo flats and their resident accounts.
+  // The first two live-form journeys above exercise the real workflow; these older sample journeys
+  // are inserted with append-only event history so the three-month timeline remains chronologically true.
   const periods = [previousMonth(previousMonth(istDate().slice(0, 7))), previousMonth(istDate().slice(0, 7)), istDate().slice(0, 7)];
   const sampleFlats = many(db, "SELECT id,wing,number FROM flats WHERE active=1 AND NOT (wing='A' AND number='304') ORDER BY wing,length(number),number").slice(0, 12);
   const categories = ['VISITOR', 'FOOD_DELIVERY', 'COURIER', 'CAB', 'SERVICE_TECHNICIAN', 'FOOD_DELIVERY'];
@@ -489,34 +490,40 @@ async function addGateDemoActivity(app, base, member) {
     const flat = sampleFlats[i];
     const period = periods[Math.floor(i / 4)];
     const day = ['06', '12', '18', '22'][i % 4];
-    const visitDate = `${period}-${day}`;
+    const stamp = `${period}-${day}T${String(9 + (i % 7)).padStart(2, '0')}:15:00+05:30`;
     const reference = `DEMO-GATE-${period}-${flat.wing}-${flat.number}`;
-    await submit(gate, '/gate', '/gate/visits', {
-      category: categories[i % categories.length], provider: providers[i % providers.length],
-      flat_id: String(flat.id), person_name: `Sample ${categories[i % categories.length].replaceAll('_', ' ').toLowerCase()} ${String(i + 1).padStart(2, '0')}`,
-      phone: '', vehicle: '', package_ref: reference, purpose_note: 'Synthetic historical Gate journey linked to this flat and resident.',
-    });
-    const visit = one(db, 'SELECT id FROM gate_visits WHERE package_ref=?', reference);
-    const resident = one(db, "SELECT email FROM users WHERE active=1 AND role='MEMBER' AND flat_id=? ORDER BY id LIMIT 1", flat.id);
-    must(visit && resident?.email, `No resident or Gate record was linked to ${flat.wing}-${flat.number}`);
-    const residentClient = makeClient(base);
-    must((await signIn(app, residentClient, resident.email)) === '/me', `Resident sign-in failed for ${flat.wing}-${flat.number}`);
+    const resident = one(db, "SELECT id FROM users WHERE active=1 AND role='MEMBER' AND flat_id=? ORDER BY id LIMIT 1", flat.id);
+    must(resident, `No sample resident is linked to ${flat.wing}-${flat.number}`);
     const outcome = i % 4;
-    if (outcome !== 1) {
-      const decision = outcome === 0 ? 'DENIED' : 'APPROVED';
-      await submit(residentClient, '/me/gate-alerts', `/me/gate-alerts/${visit.id}/respond`, { decision });
-      if (decision === 'APPROVED') {
-        await submit(gate, '/gate', `/gate/visits/${visit.id}/admit`, {});
-        if (outcome === 2) await submit(gate, '/gate', `/gate/visits/${visit.id}/exit`, {});
-      }
-    }
-    const stamp = `${visitDate}T${String(9 + (i % 7)).padStart(2, '0')}:15:00+05:30`;
-    run(db, `UPDATE gate_visits SET created_at=?,updated_at=?,
-      member_responded_at=CASE WHEN member_response IS NOT NULL THEN ? ELSE NULL END,
-      admitted_at=CASE WHEN status IN ('ADMITTED','EXITED') THEN ? ELSE NULL END,
-      exited_at=CASE WHEN status='EXITED' THEN ? ELSE NULL END WHERE id=?`,
-      stamp, stamp, stamp, stamp, stamp, visit.id);
-    run(db, 'UPDATE gate_visit_events SET created_at=? WHERE visit_id=?', stamp, visit.id);
+    const status = outcome === 0 ? 'DENIED' : outcome === 1 ? 'AWAITING_MEMBER' : outcome === 2 ? 'EXITED' : 'ADMITTED';
+    const decision = outcome === 0 ? 'DENIED' : outcome === 1 ? null : 'APPROVED';
+    const minute = (n) => new Date(Date.parse(stamp) + n * 60000).toISOString();
+    const requestedAt = minute(0);
+    const respondedAt = decision ? minute(3) : null;
+    const admittedAt = ['ADMITTED','EXITED'].includes(status) ? minute(5) : null;
+    const exitedAt = status === 'EXITED' ? minute(32) : null;
+    const latestAt = exitedAt || admittedAt || respondedAt || requestedAt;
+    const visitRef = `CBG-DEMO-${period.replace('-', '')}-${String(i + 1).padStart(5, '0')}`;
+    const saved = run(db, `INSERT INTO gate_visits
+      (visit_ref,category,provider,person_name,phone,flat_id,vehicle,package_ref,purpose_note,status,
+       member_response,member_responded_by,member_responded_at,admitted_at,exited_at,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,NULL,?,NULL,?,?,?, ?,?,?,?,?,?,?,?)`,
+      visitRef, categories[i % categories.length], providers[i % providers.length],
+      `Sample visitor ${String(i + 1).padStart(2, '0')}`, flat.id, reference,
+      'Synthetic historical Gate journey linked to this flat and resident.', status,
+      decision, decision ? resident.id : null, respondedAt, admittedAt, exitedAt,
+      gateUser.lastId, requestedAt, latestAt);
+    const events = [{ type: 'REQUESTED', actor: gateUser.lastId, at: requestedAt, note: 'Sample visit request created.' }];
+    if (decision) events.push({ type: decision === 'APPROVED' ? 'MEMBER_APPROVED' : 'MEMBER_DENIED',
+      actor: resident.id, at: respondedAt, note: 'Sample resident decision.' });
+    if (admittedAt) events.push({ type: 'ADMITTED', actor: gateUser.lastId, at: admittedAt, note: 'Sample visitor admitted at gate.' });
+    if (exitedAt) events.push({ type: 'EXITED', actor: gateUser.lastId, at: exitedAt, note: 'Sample visitor exit recorded.' });
+    for (const event of events) run(db,
+      'INSERT INTO gate_visit_events (visit_id,event_type,actor_id,note,created_at) VALUES (?,?,?,?,?)',
+      saved.lastId, event.type, event.actor, event.note, event.at);
+    appendAudit(db, { actorId: gateUser.lastId, action: 'SAMPLE_GATE_JOURNEY_GENERATED',
+      entity: 'gate_visits', entityId: saved.lastId,
+      payload: { visitRef, flatId: flat.id, status, syntheticOnly: true } });
   }
   must(one(db, 'SELECT COUNT(*) AS n FROM gate_visits WHERE substr(created_at,1,7) IN (?,?,?)', ...periods).n >= 14,
     'Three-month Gate sample activity was not generated.');
