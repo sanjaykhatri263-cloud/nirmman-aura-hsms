@@ -266,8 +266,104 @@ function verifyObservation(r) {
   flashRedirect(r,'/admin/assurance','ok',`Verified and closed ${o.reference_no}.`);
 }
 
+
+function auditEvidencePage(r) {
+  requireUser(r, 'audit.view');
+  const db = r.c.db;
+  const docs = one(db, `SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status='VERIFIED' THEN 1 ELSE 0 END) AS verified,
+      SUM(CASE WHEN status='UPLOADED' THEN 1 ELSE 0 END) AS awaiting_review,
+      SUM(CASE WHEN status='REJECTED' THEN 1 ELSE 0 END) AS rejected
+    FROM documents WHERE scope='SOCIETY'`);
+  const invoices = one(db, `SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status='PENDING_REVIEW' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status='VERIFIED' THEN 1 ELSE 0 END) AS verified,
+      SUM(CASE WHEN status='DISPUTED' THEN 1 ELSE 0 END) AS disputed
+    FROM vendor_invoices`);
+  const vouchers = one(db, `SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status='PENDING_APPROVAL' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status='APPROVED' THEN 1 ELSE 0 END) AS approved,
+      SUM(CASE WHEN status='REJECTED' THEN 1 ELSE 0 END) AS rejected,
+      SUM(CASE WHEN status='APPROVED' AND NOT EXISTS
+        (SELECT 1 FROM bank_statement_lines b WHERE b.match_type='VOUCHER' AND b.match_id=v.id)
+        THEN 1 ELSE 0 END) AS approved_unmatched,
+      SUM(CASE WHEN status='APPROVED' AND NOT EXISTS
+        (SELECT 1 FROM vendor_invoice_voucher_links l WHERE l.voucher_id=v.id)
+        THEN 1 ELSE 0 END) AS approved_without_invoice
+    FROM vouchers v`);
+  const bank = one(db, `SELECT COUNT(*) AS total,
+      SUM(CASE WHEN match_type IS NULL THEN 1 ELSE 0 END) AS unmatched
+    FROM bank_statement_lines`);
+  const observations = one(db, `SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status NOT IN ('CLOSED','REJECTED') THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN status NOT IN ('CLOSED','REJECTED') AND evidence_reference IS NULL THEN 1 ELSE 0 END) AS without_evidence,
+      SUM(CASE WHEN status NOT IN ('CLOSED','REJECTED') AND due_on IS NOT NULL AND due_on < date('now') THEN 1 ELSE 0 END) AS overdue
+    FROM audit_observations`);
+  const close = one(db, `SELECT COUNT(*) AS total,
+      SUM(CASE WHEN status IN ('IN_PROGRESS','REOPENED') THEN 1 ELSE 0 END) AS in_progress,
+      SUM(CASE WHEN status='READY_FOR_REVIEW' THEN 1 ELSE 0 END) AS awaiting_review,
+      SUM(CASE WHEN status='REVIEWED' THEN 1 ELSE 0 END) AS reviewed
+    FROM financial_close_periods`);
+
+  const signals = [
+    {name:'सोसायटी कागदपत्रे', detail:`${docs.verified || 0} verified · ${docs.awaiting_review || 0} review pending · ${docs.rejected || 0} rejected`, count:docs.awaiting_review || 0, href:'/admin/documents', action:'कागदपत्रे तपासा'},
+    {name:'पुरवठादारांची बिले', detail:`${invoices.verified || 0} verified · ${invoices.pending || 0} review pending · ${invoices.disputed || 0} disputed`, count:(invoices.pending || 0)+(invoices.disputed || 0), href:'/admin/po-fulfilment', action:'बिल तपासणी उघडा'},
+    {name:'व्हाउचर मंजुरी', detail:`${vouchers.approved || 0} approved · ${vouchers.pending || 0} pending · ${vouchers.rejected || 0} rejected`, count:vouchers.pending || 0, href:'/admin/vouchers', action:'मंजुरी यादी उघडा'},
+    {name:'बँक पुरावा जुळणी', detail:`${bank.total || 0} statement lines · ${bank.unmatched || 0} unmatched`, count:bank.unmatched || 0, href:'/admin/bank-reconciliation', action:'बँक ताळमेळ उघडा'},
+    {name:'ऑडिट निरीक्षणे', detail:`${observations.active || 0} open · ${observations.without_evidence || 0} without evidence reference · ${observations.overdue || 0} overdue`, count:(observations.active || 0), href:'/admin/assurance', action:'निरीक्षणे उघडा'},
+    {name:'वार्षिक क्लोजिंग', detail:`${close.in_progress || 0} in progress · ${close.awaiting_review || 0} awaiting independent review · ${close.reviewed || 0} reviewed`, count:(close.in_progress || 0)+(close.awaiting_review || 0), href:'/admin/financial-close', action:'क्लोजिंग उघडा'},
+  ];
+  const openSignals = signals.filter(x=>x.count>0).length;
+  render(r, {title:'Audit evidence command centre', body:html`
+    <header class="page-heading">
+      <p class="eyebrow">NIRMMAN AURA · EVIDENCE-LED GOVERNANCE</p>
+      <h1>ऑडिट पुरावा नियंत्रण कक्ष</h1>
+      <p class="muted">एकाच ठिकाणी कागदपत्रे, बिले, मंजुरी, बँक ताळमेळ, ऑडिट निरीक्षणे आणि वार्षिक क्लोजिंगची स्थिती. प्रत्येक संख्या संबंधित नोंदवहीतून थेट वाचली जाते.</p>
+      <p><a href="/admin/finance-assurance">आर्थिक नियंत्रण कक्ष</a> · <a href="/admin/assurance">ऑडिट निरीक्षणे</a> · <a href="/admin/financial-close">वार्षिक क्लोजिंग</a></p>
+    </header>
+    <section class="grid-cards">
+      <article class="card"><strong>${docs.total || 0}</strong><span>Society documents captured</span><small>${docs.verified || 0} verified · ${docs.awaiting_review || 0} awaiting review</small></article>
+      <article class="card"><strong>${invoices.total || 0}</strong><span>Vendor invoices captured</span><small>${invoices.pending || 0} pending · ${invoices.disputed || 0} disputed</small></article>
+      <article class="card"><strong>${vouchers.total || 0}</strong><span>Vouchers recorded</span><small>${vouchers.pending || 0} awaiting approval</small></article>
+      <article class="card"><strong>${bank.unmatched || 0}</strong><span>Unmatched bank lines</span><small>Of ${bank.total || 0} imported statement lines</small></article>
+      <article class="card"><strong>${observations.active || 0}</strong><span>Open audit observations</span><small>${observations.overdue || 0} overdue · ${observations.without_evidence || 0} no evidence reference</small></article>
+      <article class="card"><strong>${openSignals}</strong><span>Areas needing attention</span><small>Signals from captured records only</small></article>
+    </section>
+    <section class="panel">
+      <h2>पुराव्याची संपूर्ण साखळी · Evidence journey</h2>
+      <ol class="timeline">
+        <li><strong>१. मूळ कागदपत्र</strong><br>Invoice, receipt, contract, bank statement किंवा meeting record — source file आणि reference जतन करा.</li>
+        <li><strong>२. संबंधित व्यवहार</strong><br>Voucher, purchase order, delivery, bill किंवा compliance item शी योग्य नोंद जोडा.</li>
+        <li><strong>३. मंजुरी व देयक</strong><br>Maker-checker मंजुरी आणि bank statement मधील प्रत्यक्ष पुरावा स्वतंत्रपणे तपासा.</li>
+        <li><strong>४. स्वतंत्र पडताळणी</strong><br>नोंद करणाऱ्या व्यक्तीपेक्षा वेगळ्या अधिकृत व्यक्तीने पुरावा तपासावा.</li>
+        <li><strong>५. ऑडिट निरीक्षण व सुधारणा</strong><br>Finding, जबाबदार व्यक्ती, कृती, मुदत आणि supporting evidence नोंदवा.</li>
+        <li><strong>६. पडताळलेली समाप्ती</strong><br>सुधारणा प्रत्यक्ष तपासल्यानंतरच स्वतंत्र verifier ने closure नोंदवावे.</li>
+      </ol>
+    </section>
+    <section class="panel">
+      <h2>आज कुठे लक्ष द्यायचे?</h2>
+      <p class="muted">प्रत्येक विभागात पुढची कृती दिली आहे. आकडे नोंदवलेल्या डेटावर आधारित आहेत; नोंद नसणे म्हणजे काम पूर्ण किंवा नियमांचे पालन झाले असे नाही.</p>
+      ${table([{label:'विभाग'},{label:'नोंदींची स्थिती'},{label:'पुढची कृती'}],
+        signals.map(x=>[html`<strong>${x.name}</strong>`,x.detail,html`<a href="${x.href}">${x.action} ↗</a>`]),
+        {empty:'अद्याप कोणत्याही विभागात नोंदी नाहीत.'})}
+    </section>
+    <section class="panel">
+      <h2>महत्त्वाचे नियंत्रण नियम</h2>
+      <ul>
+        <li>कागदपत्र अपलोड झाले म्हणजे ते verified झाले असे नाही.</li>
+        <li>Invoice, voucher आणि bank debit हे वेगवेगळे टप्पे आहेत; त्यांची रक्कम एकत्र बेरीज करू नका.</li>
+        <li>फक्त reference लिहिणे म्हणजे source file तपासली याचा पुरावा नाही.</li>
+        <li>ऑडिट निरीक्षण creator स्वतः बंद करू शकत नाही; स्वतंत्र पडताळणी आवश्यक आहे.</li>
+        <li>रिकामी नोंदवही किंवा शून्य नोंदी म्हणजे अनुपालनाचा पुरावा नाही.</li>
+      </ul>
+    </section>
+    <p class="notice">हे अंतर्गत नियंत्रण व तयारीचे साधन आहे; वैधानिक ऑडिट प्रमाणपत्र किंवा CA/Registrar यांचे मत नाही. कायदेशीर लागूता, अंतिम खातेवही, कर आणि वैधानिक दाखले पात्र तज्ज्ञांकडून पडताळून घ्या. हा डॅशबोर्ड फक्त वाचन करतो; कोणतीही आर्थिक किंवा उत्पादन नोंद बदलत नाही.</p>
+  `});
+}
+
 export function adminAssuranceRoutes(router) {
   router
+    .get('/admin/audit-evidence',auditEvidencePage)
     .get('/admin/assurance',observationsPage)
     .post('/admin/assurance',createObservation,{back:'/admin/assurance'})
     .get('/admin/assurance/:id',observationDetail)
