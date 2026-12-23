@@ -1,0 +1,75 @@
+# First-customer deployment runbook
+
+**Status: prepared, not approved for live customer records.** This runbook describes a production web service separate from the public static demo.
+
+## Architecture selected for the first controlled pilot
+
+- Node.js application, Node 22.13 or newer.
+- SQLite database, encrypted document vault and backups stored beneath `/var/data`.
+- One Render web-service instance in Singapore with a 5 GB persistent disk.
+- HTTPS public endpoint and `/healthz` readiness check.
+- GitHub CI checks gate automatic deployments.
+- Email OTP through Resend as the initial notification path. This supports email addresses, not mobile-number OTP. SMS/WhatsApp requires a separately configured gateway and DLT-compliant templates.
+- No automatic seeding. No sample people, sample flat owners, or demo transactions are copied into the customer database.
+
+## Important platform constraints
+
+1. Render's default filesystem is ephemeral. Only the mounted `/var/data` directory persists.
+2. The application uses SQLite and a local encrypted document vault. Keep exactly one running instance; do not enable horizontal scaling.
+3. A service-attached persistent disk requires a paid web service and disables zero-downtime deploys. Expect a short interruption during deploys.
+4. The Render disk's automatic snapshots are not a substitute for application-consistent encrypted HSMS backups or off-site recovery.
+5. This Blueprint is a proposed paid configuration. Do not apply it until the customer/owner has reviewed the recurring cost and accepted it.
+6. The current code does not automatically copy encrypted backups to independent off-site object storage. An independently operated off-site backup and successful restore drill remain a hard go-live gate.
+
+## Blueprint setup
+
+The repository-root `render.yaml` defines a separate `nirmman-aura-hsms-live` web service. It does not change the existing static demo service.
+
+During initial Blueprint setup, set these values directly in the Render Dashboard:
+- `HSMS_PUBLIC_URL`: the final HTTPS URL.
+- `RESEND_API_KEY`: customer-approved email provider credential.
+- `RESEND_FROM`: sender address on a domain verified by the email provider.
+
+Render generates separate `HSMS_MASTER_KEY` and `BACKUP_PASSPHRASE` values. Export and escrow both securely under the society's approved key-custody procedure. Never put either value in Git, email, tickets or this chat.
+
+The service copies `config/society.json` and `config/rules.json` to persistent storage on first start only. Later deployments preserve the customer-edited files and do not overwrite them with repository defaults.
+
+## Before any real records are entered
+
+- [ ] Committee authorises the pilot, data controller/owner, system administrator and vendor responsibilities in recorded minutes.
+- [ ] Society registration certificate and registered bye-laws obtained; legal identity and official contact details verified.
+- [ ] CA confirms accounting policy, chart of accounts, opening balances, GST/TDS applicability and report mappings.
+- [ ] Advocate/co-operative-law professional confirms applicable statutory and bye-law workflows and dates.
+- [ ] Every configured rule has a primary source, version/date, checker and VERIFIED status. Contested/unknown rules remain disabled for operational decisions.
+- [ ] Approved role-to-person matrix; no shared logins; account recovery and officer exit process tested.
+- [ ] Email OTP delivery tested with representative committee/member accounts. Mobile OTP is not enabled by this Blueprint.
+- [ ] Persistent storage test completed: create a non-sensitive test record, redeploy/restart, and verify it remains.
+- [ ] Encrypted backup created, copied to a separately controlled off-site destination, retrieved and successfully restored into an isolated test instance.
+- [ ] Restore time and maximum acceptable data-loss window agreed and recorded.
+- [ ] Security/privacy review covers authentication, authorisation, OTP abuse, file uploads, exports, audit log, retention, incident handling and access revocation.
+- [ ] Migration rehearsal completed from signed source records; flat/member counts and every opening balance reconciled; exceptions signed off.
+- [ ] Committee and representative members complete Marathi-first user acceptance, including mobile devices, print/export and accessibility.
+- [ ] Existing society accounting/records remain authoritative throughout the parallel pilot.
+- [ ] Written go-live approval records scope, date, rollback owner, support contacts and exit/export procedure.
+
+## Cutover rules
+
+- Do not seed or import any live data until the preflight and all acceptance gates are signed off.
+- Do not bulk-import guessed flat owners, phone numbers, carpet areas, rates, opening balances or bank transactions.
+- Never mark missing source evidence as zero, nil, verified or complete.
+- No payment execution or bank credential collection is part of this system.
+- A clean dashboard is not proof that omitted source records are complete.
+- Keep the prior accounting records and statutory books available during the pilot.
+- If reconciliation, backup recovery, permission isolation or OTP delivery fails, stop the pilot and return to the existing process.
+
+## Operational ownership
+
+Record named primary and deputy owners for: application administration, key custody, backups, restore drills, member onboarding/offboarding, finance review, security incidents, vendor access, and monthly access review. At least one person other than the operator must be able to retrieve the keys and restore a verified backup.
+
+## Exit and portability
+
+At contract end or on committee instruction, provide a verified encrypted backup, CSV/PDF exports where supported, document-vault export, data dictionary/schema version, key-custody transfer and deletion certificate for any vendor-held copies, subject to the society's retention obligations.
+
+## Current readiness decision
+
+**Not approved for production records.** The Blueprint is a technical deployment template, not evidence of successful infrastructure provisioning, security assessment, backup restore, financial validation or committee acceptance.
