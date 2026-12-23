@@ -284,6 +284,16 @@ describe('society app', () => {
   });
 
 
+  test('audit evidence command centre joins document, invoice, voucher, bank and observation controls read-only', async () => {
+    const page = await auditor.get('/admin/audit-evidence');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /ऑडिट पुरावा नियंत्रण कक्ष/);
+    assert.match(page.text, /Evidence journey/);
+    assert.match(page.text, /कागदपत्र अपलोड झाले म्हणजे ते verified झाले असे नाही/);
+    assert.match(page.text, /बँक ताळमेळ/);
+    assert.equal((await member.get('/admin/audit-evidence')).status, 403);
+  });
+
   test('audit observation flows from finding to management remediation and independent closure', async () => {
     const page = await auditor.get('/admin/assurance');
     assert.equal(page.status, 200);
