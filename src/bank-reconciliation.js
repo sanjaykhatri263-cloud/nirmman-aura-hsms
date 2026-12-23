@@ -41,6 +41,67 @@ const csvCell = (value) => {
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 
+/** Statement-period arithmetic is a control calculation, not proof that the bank export is complete. */
+export function bankPeriodSnapshot(db, periodId) {
+  const period = one(db, 'SELECT * FROM bank_statement_periods WHERE id = ?', periodId);
+  if (!period) return null;
+  const totals = one(db, 'SELECT COUNT(*) AS line_count, COALESCE(SUM(debit_paise),0) AS debits_paise, COALESCE(SUM(credit_paise),0) AS credits_paise, SUM(CASE WHEN match_type IS NOT NULL THEN 1 ELSE 0 END) AS matched_count, SUM(CASE WHEN match_type IS NULL THEN 1 ELSE 0 END) AS unmatched_count FROM bank_statement_lines WHERE account_label = ? AND transaction_on >= ? AND transaction_on <= ?', period.account_label, period.from_on, period.to_on);
+  const calculatedClosingPaise = period.opening_paise + totals.credits_paise - totals.debits_paise;
+  return { period, ...totals, calculatedClosingPaise, differencePaise: calculatedClosingPaise - period.closing_paise, balanced: calculatedClosingPaise === period.closing_paise && totals.line_count > 0 };
+}
+
+
+/** Refuse new rows that would alter a period already independently reviewed. */
+export function assertStatementPeriodMutable(db, accountLabel, rows) {
+  for (const row of rows) {
+    const frozen = one(db, `SELECT p.id FROM bank_statement_periods p
+      WHERE p.account_label = ? AND p.reviewed_by IS NOT NULL
+        AND p.from_on <= ? AND p.to_on >= ?
+        AND NOT EXISTS (SELECT 1 FROM bank_statement_lines existing WHERE existing.fingerprint = ?)
+      LIMIT 1`, accountLabel, row.date, row.date, row.fingerprint);
+    if (frozen) throw new UserError('A new transaction cannot be imported into an independently reviewed statement period. The reviewed evidence is locked.');
+  }
+}
+
+function createStatementPeriod(r) {
+  requireUser(r, 'bank.reconcile');
+  const account = text(r.fields.account_label, 60).replace(/\s+/g, ' ');
+  const from = validDate(r.fields.from_on), to = validDate(r.fields.to_on);
+  const opening = parseRupees(r.fields.opening_balance), closing = parseRupees(r.fields.closing_balance);
+  const evidence = text(r.fields.evidence_reference, 120), note = text(r.fields.note, 500);
+  if (account.length < 3 || !from || !to || to < from || opening === null || closing === null || opening < 0 || closing < 0 || evidence.length < 5 || note.length < 10) throw new UserError('Enter the account nickname, valid date range, opening and closing balances, statement evidence reference, and a short note.');
+  const db = r.c.db;
+  const imported = one(db, 'SELECT COUNT(*) AS n FROM bank_statement_lines WHERE account_label = ? AND transaction_on >= ? AND transaction_on <= ?', account, from, to).n;
+  if (!imported) throw new UserError('Import statement transactions for this account and date range before recording its balance control.');
+  const overlap = one(db, 'SELECT id FROM bank_statement_periods WHERE account_label = ? AND from_on <= ? AND to_on >= ? LIMIT 1', account, to, from);
+  if (overlap) throw new UserError('This date range overlaps an existing statement period. Use non-overlapping periods or review the existing period.');
+  transaction(db, () => {
+    const saved = run(db, 'INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)', account, from, to, opening, closing, evidence, note, r.user.id, new Date().toISOString());
+    appendAudit(db, { actorId: r.user.id, action: 'BANK_STATEMENT_PERIOD_RECORDED', entity: 'bank_statement_periods', entityId: saved.lastId, payload: { accountLabel: account, fromOn: from, toOn: to, openingPaise: opening, closingPaise: closing, evidenceReference: evidence } });
+  });
+  flashRedirect(r, '/admin/bank-reconciliation', 'ok', 'Statement period recorded. Review the calculated balance and ask a different authorised officer to verify it.');
+}
+
+function reviewStatementPeriod(r) {
+  requireUser(r, 'bank.reconcile');
+  const id = parseCount(r.params.id), note = text(r.fields.review_note, 500);
+  if (!id || note.length < 10) throw new UserError('Enter a review note of at least 10 characters.');
+  const db = r.c.db;
+  transaction(db, () => {
+    const period = one(db, 'SELECT * FROM bank_statement_periods WHERE id = ?', id);
+    if (!period) throw new UserError('Statement period not found.');
+    if (period.reviewed_by) throw new UserError('This statement period has already been independently reviewed.');
+    if (period.created_by === r.user.id) throw new UserError('The person who recorded the period cannot independently review it.');
+    const snapshot = bankPeriodSnapshot(db, id);
+    if (!snapshot?.balanced) throw new UserError('The period cannot be verified until imported transactions calculate exactly to the recorded closing balance.');
+    const changed = run(db, 'UPDATE bank_statement_periods SET reviewed_by=?,reviewed_at=?,review_note=? WHERE id=? AND reviewed_by IS NULL', r.user.id, new Date().toISOString(), note, id);
+    if (changed.changes !== 1) throw new UserError('The period changed during review. Reload and try again.');
+    appendAudit(db, { actorId: r.user.id, action: 'BANK_STATEMENT_PERIOD_INDEPENDENTLY_REVIEWED', entity: 'bank_statement_periods', entityId: id, payload: { accountLabel: period.account_label, fromOn: period.from_on, toOn: period.to_on, differencePaise: snapshot.differencePaise } });
+  });
+  flashRedirect(r, '/admin/bank-reconciliation', 'ok', 'Statement period independently reviewed. Unmatched lines remain visible for investigation.');
+}
+
+
 function template(r) {
   requireUser(r, 'bank.reconcile');
   const rows = [
@@ -95,6 +156,7 @@ function reconciliationPage(r) {
     FROM bank_statement_lines`);
   const batches = many(db, `SELECT b.*, u.name AS imported_name FROM bank_statement_batches b
     JOIN users u ON u.id = b.imported_by ORDER BY b.id DESC LIMIT 20`);
+  const periods = many(db, 'SELECT p.*, creator.name AS creator_name, reviewer.name AS reviewer_name FROM bank_statement_periods p JOIN users creator ON creator.id=p.created_by LEFT JOIN users reviewer ON reviewer.id=p.reviewed_by ORDER BY p.from_on DESC,p.id DESC LIMIT 30');
   const lines = many(db, `SELECT l.*, b.filename, u.name AS matcher_name FROM bank_statement_lines l
     JOIN bank_statement_batches b ON b.id = l.batch_id
     LEFT JOIN users u ON u.id = l.matched_by
@@ -130,7 +192,46 @@ function reconciliationPage(r) {
           <p class="muted">Maximum file size 2 MB. Exact file duplicates are refused; overlapping statement rows are fingerprinted and duplicate lines are skipped. Invalid rows stop the entire batch.</p>
         </section>` : ''}
       <section class="panel">
-        <h2>2 · Match and investigate</h2>
+        <h2>2 · Statement period balance control</h2>
+        <p class="muted">Record the bank's opening and closing balances for each imported date range. The system calculates opening + credits − debits. A different authorised officer may verify an exact match. This arithmetic does not prove that the bank export is complete.</p>
+        ${canReconcile ? html`
+          <form method="post" action="/admin/bank-reconciliation/periods" class="form">
+            <input type="hidden" name="_csrf" value="${r.csrf}">
+            <label>Account nickname (must match the import label)</label><input name="account_label" maxlength="60" required placeholder="Society current account">
+            <div class="grid-cards">
+              <div><label>Statement from</label><input type="date" name="from_on" required></div>
+              <div><label>Statement to</label><input type="date" name="to_on" required></div>
+              <div><label>Opening balance (₹)</label><input name="opening_balance" inputmode="decimal" required placeholder="0.00"></div>
+              <div><label>Closing balance (₹)</label><input name="closing_balance" inputmode="decimal" required placeholder="0.00"></div>
+            </div>
+            <label>Statement evidence reference</label><input name="evidence_reference" maxlength="120" required placeholder="Vault document / bank statement reference">
+            <label>Note</label><input name="note" maxlength="500" required placeholder="Statement source and context">
+            <button type="submit">Record balance control</button>
+          </form>` : ''}
+        ${table(
+          [{label:'Account / period'},{label:'Opening'},{label:'Credits'},{label:'Debits'},{label:'Calculated close'},{label:'Bank close'},{label:'Difference'},{label:'Lines'},{label:'Independent review'}],
+          periods.map((p) => {
+            const snap = bankPeriodSnapshot(db, p.id), diff = snap.differencePaise;
+            const status = p.reviewed_by ? badge('Independently reviewed','good') : (snap.balanced ? badge('Ready for review','warn') : badge('Difference / no lines','bad'));
+            const review = p.reviewed_by
+              ? html`${status}<small class="muted">By ${p.reviewer_name} · ${p.reviewed_at}<br>${p.review_note || ''}</small>`
+              : (canReconcile && p.created_by !== r.user.id && snap.balanced
+                ? html`<form method="post" action="/admin/bank-reconciliation/periods/${p.id}/review" class="inline-form"><input type="hidden" name="_csrf" value="${r.csrf}"><input name="review_note" required minlength="10" placeholder="Review note"><button type="submit">Verify</button></form>`
+                : html`${status}<small class="muted">Recorded by ${p.creator_name}</small>`);
+            return [
+              html`<strong>${p.account_label}</strong><br><span class="muted">${p.from_on} – ${p.to_on}</span><br><small class="muted">${p.evidence_reference}</small>`,
+              inr(p.opening_paise), inr(snap.credits_paise), inr(snap.debits_paise),
+              inr(snap.calculatedClosingPaise), inr(p.closing_paise),
+              diff === 0 ? badge('₹0','good') : badge(inr(Math.abs(diff)) + (diff > 0 ? ' excess' : ' short'),'bad'),
+              html`${snap.line_count} total<br><small class="muted">${snap.matched_count || 0} matched · ${snap.unmatched_count || 0} unmatched</small>`,
+              review,
+            ];
+          }),
+          {empty:'No statement periods recorded yet.'},
+        )}
+      </section>
+      <section class="panel">
+        <h2>3 · Match and investigate</h2>
         <p class="muted">Credits can match cleared payment receipts. Debits can match approved voucher net amounts. A match is never inferred or posted automatically. Only the Chairman or Treasurer can import and match; Auditor access is read-only.</p>
         ${table(
           [{label:'Date'},{label:'Bank narrative / reference'},{label:'Debit',align:'right'},{label:'Credit',align:'right'},{label:'Account'},{label:'Match / action'}],
@@ -146,7 +247,7 @@ function reconciliationPage(r) {
         )}
       </section>
       <section class="panel">
-        <h2>Recent import batches</h2>
+        <h2>4 · Recent import batches</h2>
         ${table(
           [{label:'Imported'},{label:'Account'},{label:'File'},{label:'Rows'},{label:'Added'},{label:'Duplicates'},{label:'Operator'},{label:'Fingerprint'}],
           batches.map((b) => [b.imported_at, b.account_label, b.filename, String(b.row_count), String(b.inserted_count), String(b.duplicate_count), b.imported_name, b.sha256.slice(0,16)]),
@@ -207,6 +308,7 @@ async function importStatement(r) {
   if(duplicateBatch) throw new UserError('This exact statement file has already been imported. Check the existing batch before trying again.');
   let inserted=0, duplicates=0;
   transaction(r.c.db,()=>{
+    assertStatementPeriodMutable(r.c.db, account, rows);
     const batch=run(r.c.db,`INSERT INTO bank_statement_batches (account_label,filename,sha256,row_count,inserted_count,duplicate_count,imported_by,imported_at)
       VALUES (?,?,?,?,?,?,?,?)`,account,filename,fingerprint,rows.length,0,0,r.user.id,new Date().toISOString());
     for(const line of rows){
@@ -261,5 +363,7 @@ export function adminBankReconciliationRoutes(router) {
     .get('/admin/bank-reconciliation',reconciliationPage)
     .get('/admin/bank-reconciliation/template',template)
     .post('/admin/bank-reconciliation/import',importStatement,{back:'/admin/bank-reconciliation'})
+    .post('/admin/bank-reconciliation/periods',createStatementPeriod,{back:'/admin/bank-reconciliation'})
+    .post('/admin/bank-reconciliation/periods/:id/review',reviewStatementPeriod,{back:'/admin/bank-reconciliation'})
     .post('/admin/bank-reconciliation/:id/match',matchStatementLine,{back:'/admin/bank-reconciliation'});
 }

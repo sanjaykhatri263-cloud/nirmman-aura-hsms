@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 38;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -229,6 +229,25 @@ CREATE INDEX IF NOT EXISTS bank_statement_lines_unmatched_idx ON bank_statement_
 CREATE UNIQUE INDEX IF NOT EXISTS bank_statement_payment_match_idx ON bank_statement_lines (match_id) WHERE match_type = 'PAYMENT';
 CREATE UNIQUE INDEX IF NOT EXISTS bank_statement_voucher_match_idx ON bank_statement_lines (match_id) WHERE match_type = 'VOUCHER';
 
+CREATE TABLE IF NOT EXISTS bank_statement_periods (
+  id INTEGER PRIMARY KEY,
+  account_label TEXT NOT NULL,
+  from_on TEXT NOT NULL,
+  to_on TEXT NOT NULL,
+  opening_paise INTEGER NOT NULL CHECK (opening_paise >= 0),
+  closing_paise INTEGER NOT NULL CHECK (closing_paise >= 0),
+  evidence_reference TEXT NOT NULL CHECK (length(trim(evidence_reference)) >= 5),
+  note TEXT NOT NULL CHECK (length(trim(note)) >= 10),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  review_note TEXT,
+  UNIQUE(account_label,from_on,to_on),
+  CHECK(to_on >= from_on),
+  CHECK((reviewed_by IS NULL AND reviewed_at IS NULL) OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS bank_statement_periods_account_dates_idx ON bank_statement_periods(account_label,from_on,to_on);
 CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
 
 CREATE TABLE IF NOT EXISTS documents (
