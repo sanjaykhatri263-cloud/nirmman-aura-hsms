@@ -11,7 +11,7 @@ test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
 test('CSV parser rejects malformed quoting and duplicate headings', () => {
   assert.throws(() => parseImportCsv('wing,number\nA,"101'), ImportValidationError);
   assert.throws(() => parseImportCsv('wing,wing\nA,B'), /duplicate column/i);
-  assert.throws(() => parseImportCsv('wing,number\nA,10"x'), /Unexpected characters/);
+  assert.throws(() => parseImportCsv('wing,number\nA,10"x'), /quote appears in the middle/);
 });
 
 test('CSV parser rejects empty, NUL, oversized and over-limit files', () => {
