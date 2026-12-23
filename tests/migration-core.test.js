@@ -69,3 +69,12 @@ test('flat preview treats unknown columns as a blocking mapping issue', () => {
   assert.equal(result.ready, false);
   assert.ok(result.errors.some((e) => e.code === 'UNKNOWN_HEADER'));
 });
+
+
+test('flat apply gate requires a verified positive carpet area', async () => {
+  const { flatImportApplyBlockers } = await import('../src/migration-core.js');
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '101', carpet_sqft: 650 }]).length, 0);
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '102', carpet_sqft: null }])[0].code, 'AREA_REQUIRED');
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '103', carpet_sqft: '' }])[0].code, 'AREA_REQUIRED');
+  assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '104', carpet_sqft: 0 }])[0].code, 'AREA_REQUIRED');
+});
