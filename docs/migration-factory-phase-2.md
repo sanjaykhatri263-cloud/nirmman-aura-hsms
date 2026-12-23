@@ -47,3 +47,12 @@ A society should not need a consultant to understand why an import failed. Clear
 **One society. Every task. One clear evidence trail.**
 
 ClearBlock is guided enough for a first-time committee member, connected enough for experienced office-bearers, and designed so that evidence and accountability travel with the work. The optional AI Companion may explain and prepare; the application remains the authority for permissions, calculations, approvals and records.
+
+
+## Column mapping profiles — current increment
+
+- Flat imports offer a ClearBlock canonical-heading profile and a named common Indian society-register profile.
+- The Indian profile maps only explicit, documented aliases (for example building → wing, flat_no → number, carpet_area_sqft → carpet_sqft).
+- The chosen profile and resolved source-to-target mapping are retained in the staged preview metadata.
+- Unknown columns, missing required targets and two source columns mapping to the same target block the preview; no data is silently dropped or guessed.
+- This is a controlled alias profile, not a free-form mapping editor. Additional aliases require tests and a versioned profile change.

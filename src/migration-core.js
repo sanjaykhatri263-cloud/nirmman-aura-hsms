@@ -4,6 +4,47 @@ export const FLAT_IMPORT_HEADERS = Object.freeze(['wing', 'number', 'floor', 'ca
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 5000;
 const OCCUPANCIES = new Set(['OWNER_OCCUPIED', 'RENTED', 'VACANT']);
+export const FLAT_HEADER_PROFILES = Object.freeze({
+  canonical: Object.freeze({ label: 'ClearBlock template (canonical headings)', aliases: Object.freeze({}) }),
+  india_register: Object.freeze({ label: 'Common Indian society register headings', aliases: Object.freeze({
+    building: 'wing', block: 'wing', wing_name: 'wing', flat_no: 'number', flat_number: 'number',
+    unit_no: 'number', unit_number: 'number', floor_no: 'floor', floor_number: 'floor',
+    carpet_area: 'carpet_sqft', carpet_area_sqft: 'carpet_sqft', area_sqft: 'carpet_sqft',
+    occupancy_status: 'occupancy', occupancy_type: 'occupancy'
+  }) })
+});
+
+export function resolveFlatHeaderMapping(headers, profileId = 'canonical') {
+  const profile = FLAT_HEADER_PROFILES[profileId];
+  if (!profile) throw new ImportValidationError('Choose a supported flat column-mapping profile.', 'UNKNOWN_MAPPING_PROFILE');
+  const mapping = {};
+  const errors = [];
+  const targets = new Map();
+  for (const raw of headers) {
+    const source = String(raw).trim().toLowerCase();
+    const target = Object.hasOwn(profile.aliases, source) ? profile.aliases[source] : source;
+    if (!FLAT_IMPORT_HEADERS.includes(target)) {
+      errors.push({ row: 1, code: profileId === 'canonical' ? 'UNKNOWN_HEADER' : 'UNMAPPED_HEADER', message: 'Column "' + source + '" has no mapping in the selected profile.' });
+      continue;
+    }
+    if (targets.has(target)) {
+      errors.push({ row: 1, code: 'AMBIGUOUS_MAPPING', message: 'Both "' + targets.get(target) + '" and "' + source + '" map to "' + target + '". Keep only one source column.' });
+      continue;
+    }
+    targets.set(target, source);
+    mapping[source] = target;
+  }
+  const missing = ['wing', 'number'].filter((target) => !targets.has(target));
+  if (missing.length) errors.push({ row: 1, code: 'MISSING_REQUIRED_HEADER', message: 'Missing required mapped columns: ' + missing.join(', ') });
+  return Object.freeze({
+    profileId,
+    profileLabel: profile.label,
+    mapping: Object.freeze(mapping),
+    errors: Object.freeze(errors),
+    mappedHeaders: Object.freeze(Object.values(mapping))
+  });
+}
+
 
 export class ImportValidationError extends Error {
   constructor(message, code = 'INVALID_IMPORT') {
@@ -90,20 +131,20 @@ function validArea(value) {
  * Produces a non-mutating flat-register preview. Existing units and duplicate
  * rows are reported as conflicts; nothing is silently overwritten or skipped.
  */
-export function previewFlatImport(csvText, existingFlats = []) {
+export function previewFlatImport(csvText, existingFlats = [], options = {}) {
   const parsed = parseImportCsv(csvText);
-  const allowed = new Set(FLAT_IMPORT_HEADERS);
-  const missing = ['wing', 'number'].filter((h) => !parsed.headers.includes(h));
-  const unknown = parsed.headers.filter((h) => !allowed.has(h));
-  const headerErrors = [];
-  if (missing.length) headerErrors.push({ row: 1, code: 'MISSING_REQUIRED_HEADER', message: 'Missing required headings: ' + missing.join(', ') });
-  if (unknown.length) headerErrors.push({ row: 1, code: 'UNKNOWN_HEADER', message: 'Unknown headings: ' + unknown.join(', ') });
+  const headerMapping = resolveFlatHeaderMapping(parsed.headers, options.profileId || 'canonical');
+  const headerErrors = [...headerMapping.errors];
+  const mappedRecords = parsed.records.map((record) => ({
+    sourceRow: record.sourceRow,
+    values: Object.fromEntries(Object.entries(headerMapping.mapping).map(([source, target]) => [target, record.values[source]])),
+  }));
   const known = new Set(existingFlats.map((f) => String(f.wing).trim().toLocaleUpperCase('en') + '|' + String(f.number).trim().toLocaleUpperCase('en')));
   const seen = new Set();
   const accepted = [];
   const errors = [...parsed.rowErrors, ...headerErrors];
   const warnings = [];
-  for (const record of parsed.records) {
+  for (const record of mappedRecords) {
     const v = record.values;
     const wing = String(v.wing ?? '').trim().toLocaleUpperCase('en');
     const number = String(v.number ?? '').trim().toLocaleUpperCase('en');
@@ -140,6 +181,9 @@ export function previewFlatImport(csvText, existingFlats = []) {
   const fingerprint = createHash('sha256').update(String(csvText), 'utf8').digest('hex');
   return Object.freeze({
     entity: 'FLATS',
+    headerProfile: headerMapping.profileId,
+    headerProfileLabel: headerMapping.profileLabel,
+    columnMapping: headerMapping.mapping,
     fingerprint,
     totalRows: parsed.records.length + parsed.rowErrors.length,
     acceptedRows: accepted.length,

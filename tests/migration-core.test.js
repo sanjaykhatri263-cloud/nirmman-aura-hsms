@@ -122,3 +122,28 @@ test('warning report is downloadable CSV with formula-safe cells and explicit ne
   assert.match(report, /4,AREA_MISSING,'=Review this value/);
   assert.match(report, /run a fresh dry-run before applying/);
 });
+
+
+test('Indian society flat profile maps only explicit aliases and retains a reviewable mapping', () => {
+  const csv = `building,flat_no,floor_no,carpet_area_sqft,occupancy_status\nA,101,2,720,RENTED`;
+  const result = previewFlatImport(csv, [], { profileId: 'india_register' });
+  assert.equal(result.ready, true);
+  assert.equal(result.accepted[0].wing, 'A');
+  assert.equal(result.accepted[0].number, '101');
+  assert.equal(result.accepted[0].carpetSqft, 720);
+  assert.equal(result.headerProfile, 'india_register');
+  assert.equal(result.columnMapping.building, 'wing');
+});
+
+test('flat mapping profile blocks unknown columns and ambiguous aliases instead of dropping data', () => {
+  const unknown = previewFlatImport(`building,flat_no,owner_name\nA,101,Someone`, [], { profileId: 'india_register' });
+  assert.equal(unknown.ready, false);
+  assert.ok(unknown.errors.some((issue) => issue.code === 'UNMAPPED_HEADER'));
+  const ambiguous = previewFlatImport(`building,wing,flat_no\nA,A,101`, [], { profileId: 'india_register' });
+  assert.equal(ambiguous.ready, false);
+  assert.ok(ambiguous.errors.some((issue) => issue.code === 'AMBIGUOUS_MAPPING'));
+});
+
+test('flat mapping profile rejects unknown profile ids', () => {
+  assert.throws(() => previewFlatImport('wing,number\\nA,101', [], { profileId: 'guess' }), /supported flat column-mapping profile/);
+});
