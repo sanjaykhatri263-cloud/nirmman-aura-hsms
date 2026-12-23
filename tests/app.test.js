@@ -136,6 +136,7 @@ describe('society app', () => {
   const b101 = makeClient();
   const treasurer = makeClient();
   const auditor = makeClient();
+  const secretary = makeClient();
 
   let docId;
   let otherDocId;
@@ -702,10 +703,61 @@ describe('society app', () => {
     assert.equal(noEvidence.status, 303);
     assert.match((await chair.get('/admin/actions')).text, /completion outcome or evidence note/i);
     const evidencePage = await chair.get('/admin/actions');
-    const completed = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(evidencePage.text), status: 'DONE', closure_note: 'Three vendor quotations received and submitted to the committee for comparison.' });
+    const completed = await chair.post(`/admin/actions/${action.id}/status`, {
+      _csrf: csrfOf(evidencePage.text), status: 'DONE',
+      closure_note: 'Three vendor quotations received and submitted to the committee for comparison.',
+      closure_evidence_reference: 'DOC-VAULT-QUOTES-001',
+    });
     assert.equal(completed.status, 303);
-    assert.equal(one(app.c.db, 'SELECT status FROM committee_actions WHERE id = ?', action.id).status, 'DONE');
+    let saved = one(app.c.db, 'SELECT status, completed_by, closure_review_status, closure_evidence_reference FROM committee_actions WHERE id = ?', action.id);
+    assert.equal(saved.status, 'DONE');
+    assert.equal(saved.completed_by, one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id);
+    assert.equal(saved.closure_review_status, 'PENDING');
+    assert.equal(saved.closure_evidence_reference, 'DOC-VAULT-QUOTES-001');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_STATUS_CHANGED' AND entity_id = ?", String(action.id)));
+    assert.ok(one(app.c.db, "SELECT id FROM committee_action_events WHERE action_id = ? AND event_type = 'CLOSURE_SUBMITTED' AND evidence_reference = 'DOC-VAULT-QUOTES-001'", action.id));
+    const makerPage = await chair.get('/admin/actions');
+    assert.match(makerPage.text, /Awaiting independent review/);
+    const selfReview = await chair.post(`/admin/actions/${action.id}/review`, {
+      _csrf: csrfOf(makerPage.text), decision: 'VERIFIED', review_note: 'Self review should not be permitted.',
+    });
+    assert.equal(selfReview.status, 303);
+    assert.equal(one(app.c.db, 'SELECT closure_review_status FROM committee_actions WHERE id = ?', action.id).closure_review_status, 'PENDING');
+
+    const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Test Secretary','secretary@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
+    assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
+    const secretaryPage = await secretary.get('/admin/actions');
+    assert.match(secretaryPage.text, /Record independent review/);
+    const returned = await secretary.post(`/admin/actions/${action.id}/review`, {
+      _csrf: csrfOf(secretaryPage.text), decision: 'RETURNED', review_note: 'The comparison sheet is missing the validity dates; please attach the complete version.',
+    });
+    assert.equal(returned.status, 303);
+    saved = one(app.c.db, 'SELECT status, closure_review_status, closure_verified_by FROM committee_actions WHERE id = ?', action.id);
+    assert.equal(saved.status, 'IN_PROGRESS');
+    assert.equal(saved.closure_review_status, 'RETURNED');
+    assert.equal(saved.closure_verified_by, secretaryId);
+
+    const ownerUpdatePage = await chair.get('/admin/actions');
+    const resubmitted = await chair.post(`/admin/actions/${action.id}/status`, {
+      _csrf: csrfOf(ownerUpdatePage.text), status: 'DONE',
+      closure_note: 'Complete quotation comparison sheet with validity dates attached and presented.',
+      closure_evidence_reference: 'DOC-VAULT-QUOTES-002',
+    });
+    assert.equal(resubmitted.status, 303);
+    const secretaryReviewPage = await secretary.get('/admin/actions');
+    const verified = await secretary.post(`/admin/actions/${action.id}/review`, {
+      _csrf: csrfOf(secretaryReviewPage.text), decision: 'VERIFIED', review_note: 'Checked all three comparable quotations and their validity dates against the committee pack.',
+    });
+    assert.equal(verified.status, 303);
+    saved = one(app.c.db, 'SELECT status, closure_review_status, closure_verified_by, closure_verified_at FROM committee_actions WHERE id = ?', action.id);
+    assert.equal(saved.status, 'DONE');
+    assert.equal(saved.closure_review_status, 'VERIFIED');
+    assert.equal(saved.closure_verified_by, secretaryId);
+    assert.ok(saved.closure_verified_at);
+    const finalPage = await secretary.get('/admin/actions');
+    assert.match(finalPage.text, /Independently verified/);
+    assert.match(finalPage.text, /History · 5 event\(s\)/);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_CLOSURE_VERIFIED' AND entity_id = ?", String(action.id)));
   });
 
   test('members cannot access committee meeting minutes or action tracking', async () => {
