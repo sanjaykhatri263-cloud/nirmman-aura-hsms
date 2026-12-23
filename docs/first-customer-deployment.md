@@ -10,6 +10,7 @@
 - HTTPS public endpoint and `/healthz` readiness check.
 - GitHub CI checks gate automatic deployments.
 - Email OTP through Resend as the initial notification path. This supports email addresses, not mobile-number OTP. SMS/WhatsApp requires a separately configured gateway and DLT-compliant templates.
+- Encrypted backups are uploaded to a private S3-compatible object-storage bucket and checked remotely by size and SHA-256 metadata. The bucket is a separate service/account from the application disk.
 - No automatic seeding. No sample people, sample flat owners, or demo transactions are copied into the customer database.
 
 ## Important platform constraints
@@ -29,6 +30,7 @@ During initial Blueprint setup, set these values directly in the Render Dashboar
 - `HSMS_PUBLIC_URL`: the final HTTPS URL.
 - `RESEND_API_KEY`: customer-approved email provider credential.
 - `RESEND_FROM`: sender address on a domain verified by the email provider.
+- `HSMS_BACKUP_S3_ENDPOINT`, `HSMS_BACKUP_S3_BUCKET`, `HSMS_BACKUP_S3_ACCESS_KEY_ID`, `HSMS_BACKUP_S3_SECRET_ACCESS_KEY`: private S3-compatible bucket details and a dedicated credential. Set `HSMS_BACKUP_S3_REGION` to the provider's signing region (`auto` for Cloudflare R2).
 
 Render generates separate `HSMS_MASTER_KEY` and `BACKUP_PASSPHRASE` values. Export and escrow both securely under the society's approved key-custody procedure. Never put either value in Git, email, tickets or this chat.
 
@@ -44,7 +46,7 @@ The service copies `config/society.json` and `config/rules.json` to persistent s
 - [ ] Approved role-to-person matrix; no shared logins; account recovery and officer exit process tested.
 - [ ] Email OTP delivery tested with representative committee/member accounts. Mobile OTP is not enabled by this Blueprint.
 - [ ] Persistent storage test completed: create a non-sensitive test record, redeploy/restart, and verify it remains.
-- [ ] Encrypted backup created, copied to a separately controlled off-site destination, retrieved and successfully restored into an isolated test instance.
+- [ ] Encrypted backup uploaded to the private off-site bucket, retrieved and successfully restored into an isolated test instance; remote size and SHA-256 metadata match.
 - [ ] Restore time and maximum acceptable data-loss window agreed and recorded.
 - [ ] Security/privacy review covers authentication, authorisation, OTP abuse, file uploads, exports, audit log, retention, incident handling and access revocation.
 - [ ] Migration rehearsal completed from signed source records; flat/member counts and every opening balance reconciled; exceptions signed off.
