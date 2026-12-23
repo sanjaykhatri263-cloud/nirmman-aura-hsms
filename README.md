@@ -74,6 +74,10 @@ Settings come from environment variables. Copy `.env.example` to `.env`. Never c
 
 Sign-in by mobile number needs the `webhook` provider connected to an SMS gateway with DLT-registered templates. The `resend` provider sends email only.
 
+## ClearBlock Gate
+
+The Gate module provides individual OTP-based guard access, pre-filled visitor/delivery/courier/cab/staff categories, flat-linked member approval, controlled admission and exit, and an append-only event history. It is a first release, not yet an offline-capable access-control system. See [the Gate operating guide](docs/clearblock-gate.md) and [the first-customer launch playbook](docs/first-customer-launch-playbook.md). Do not use the static demo for live visitor records.
+
 ## Deployment
 
 - Run the app behind a reverse proxy that handles HTTPS (Caddy or nginx). The proxy must pass the `Host` header through unchanged, because the app refuses form posts whose `Origin` does not match `Host`.
