@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 42;
+export const SCHEMA_VERSION = 43;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -541,6 +541,10 @@ CREATE TABLE IF NOT EXISTS audit_observations (
   severity TEXT NOT NULL CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL')),
   area TEXT NOT NULL,
   source_reference TEXT,
+  financial_year TEXT,
+  audit_report_reference TEXT,
+  amount_paise INTEGER CHECK (amount_paise IS NULL OR amount_paise >= 0),
+  statutory_reference TEXT,
   owner_user_id INTEGER REFERENCES users(id),
   due_on TEXT,
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','MANAGEMENT_RESPONSE','REMEDIATION','CLOSED','REJECTED')),
@@ -557,6 +561,21 @@ CREATE TABLE IF NOT EXISTS audit_observations (
 );
 CREATE INDEX IF NOT EXISTS audit_observations_status_due_idx ON audit_observations (status, due_on);
 CREATE INDEX IF NOT EXISTS audit_observations_owner_idx ON audit_observations (owner_user_id, status);
+
+CREATE TABLE IF NOT EXISTS audit_observation_events (
+  id INTEGER PRIMARY KEY,
+  observation_id INTEGER NOT NULL REFERENCES audit_observations(id),
+  event_type TEXT NOT NULL CHECK (event_type IN ('CREATED','MANAGEMENT_RESPONSE_UPDATED','CLOSED_VERIFIED')),
+  from_status TEXT,
+  to_status TEXT,
+  note TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_observation_events_history_idx ON audit_observation_events(observation_id, created_at DESC, id DESC);
+CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_update BEFORE UPDATE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_delete BEFORE DELETE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END;
 
 CREATE TABLE IF NOT EXISTS procurement_requests (
   id INTEGER PRIMARY KEY,
@@ -975,6 +994,24 @@ export function openDatabase(path) {
 export function migrate(db) {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  // Schema v43: extend existing audit observations without rewriting their original wording.
+  const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
+  if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
+  if (!observationColumns.includes('audit_report_reference')) db.exec('ALTER TABLE audit_observations ADD COLUMN audit_report_reference TEXT');
+  if (!observationColumns.includes('amount_paise')) db.exec('ALTER TABLE audit_observations ADD COLUMN amount_paise INTEGER CHECK (amount_paise IS NULL OR amount_paise >= 0)');
+  if (!observationColumns.includes('statutory_reference')) db.exec('ALTER TABLE audit_observations ADD COLUMN statutory_reference TEXT');
+  db.exec(`CREATE TABLE IF NOT EXISTS audit_observation_events (
+    id INTEGER PRIMARY KEY,
+    observation_id INTEGER NOT NULL REFERENCES audit_observations(id),
+    event_type TEXT NOT NULL CHECK (event_type IN ('CREATED','MANAGEMENT_RESPONSE_UPDATED','CLOSED_VERIFIED')),
+    from_status TEXT, to_status TEXT, note TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    actor_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS audit_observation_events_history_idx ON audit_observation_events(observation_id, created_at DESC, id DESC)');
+  db.exec(`CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_update BEFORE UPDATE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_delete BEFORE DELETE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END`);
   // Upgrade databases created before expense categorisation was introduced.
   const voucherColumns = db.prepare('PRAGMA table_info(vouchers)').all().map((column) => column.name);
   if (!voucherColumns.includes('expense_category')) {
