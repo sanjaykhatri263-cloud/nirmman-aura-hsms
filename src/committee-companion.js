@@ -65,7 +65,7 @@ function page(r) {
       <p class="eyebrow">AURA · COMMITTEE COMPANION</p>
       <h1>समिती कृती साथी</h1>
       <p class="muted">फक्त वाचण्याचा मार्गदर्शक नाही — प्रत्येक कामाची जबाबदारी, मुदत, पुरावा आणि स्वतंत्र पडताळणी येथे नोंदवा.</p>
-      <div class="actions"><a class="button-link" href="/admin/committee-onboarding">संपूर्ण मराठी मार्गदर्शक ↗</a><a class="button-link" href="/admin/today">आजची प्राधान्याची कामे ↗</a></div>
+      <div class="actions"><a class="button-link" href="/admin/committee-onboarding">संपूर्ण मराठी मार्गदर्शक ↗</a><a class="button-link" href="/admin/bylaw-navigator">नोंदणीकृत उपविधी मार्गदर्शक ↗</a><a class="button-link" href="/admin/today">आजची प्राधान्याची कामे ↗</a></div>
     </header>
     <section class="grid-cards">
       <article class="card"><p class="muted">एकूण कृती</p><strong class="metric-value">${s.total}</strong><small>नवीन समितीची मानक सुरुवात</small></article>
