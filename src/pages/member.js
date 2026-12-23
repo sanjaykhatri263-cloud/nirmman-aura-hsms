@@ -652,6 +652,26 @@ function requestsPage(r) {
     body: html`
       <h1>Requests to the office</h1>
       <p class="muted">Ask for a correction, report a maintenance problem, raise a grievance, or ask for your personal data to be erased. Some records must be kept by law, such as accounts and receipts. The office will say what can be removed.</p>
+      <section class="panel request-coach" aria-labelledby="request-coach-title">
+        <p class="eyebrow" data-en="A LITTLE HELP BEFORE YOU SEND" data-mr="विनंती पाठवण्यापूर्वी थोडी मदत">A LITTLE HELP BEFORE YOU SEND</p>
+        <h2 id="request-coach-title" data-en="Not sure what to write? Choose the closest example." data-mr="काय लिहावे हे समजत नाही? जवळचा पर्याय निवडा.">Not sure what to write? Choose the closest example.</h2>
+        <p class="muted" data-en="You do not need official or technical language. Explain what happened in your own words. These prompts help the office understand and keep a traceable record." data-mr="अधिकृत किंवा तांत्रिक भाषा आवश्यक नाही. काय घडले ते तुमच्या शब्दांत सांगा. या सूचनांमुळे कार्यालयाला समजणे आणि नोंद ठेवणे सोपे होईल.">You do not need official or technical language. Explain what happened in your own words. These prompts help the office understand and keep a traceable record.</p>
+        <div class="request-coach-list">
+          <details><summary><span data-en="Maintenance problem" data-mr="देखभाल किंवा दुरुस्तीची समस्या">Maintenance problem</span></summary>
+            <p data-en="Mention the exact place (wing, floor or common area), what is not working, when you first noticed it, and whether it is getting worse. Example: “B wing, 3rd-floor passage light is not working since Monday.”" data-mr="अचूक ठिकाण (विंग, मजला किंवा सामायिक जागा), काय बिघडले आहे, प्रथम कधी लक्षात आले आणि समस्या वाढत आहे का ते लिहा. उदाहरण: “बी विंग, तिसऱ्या मजल्यावरील पॅसेजचा दिवा सोमवारपासून बंद आहे.”">Mention the exact place, what is not working, when you first noticed it, and whether it is getting worse.</p>
+          </details>
+          <details><summary><span data-en="Correction to my flat or account details" data-mr="माझ्या सदनिका किंवा खात्याच्या तपशिलात दुरुस्ती">Correction to my flat or account details</span></summary>
+            <p data-en="Name the field, what the record currently shows, what you believe is correct, and the supporting document or receipt reference. Do not include Aadhaar, PAN, full bank or card numbers." data-mr="कोणत्या नोंदीत दुरुस्ती हवी, सध्या काय दिसते, योग्य तपशील काय असावा आणि आधारभूत कागदपत्र किंवा पावतीचा संदर्भ द्या. आधार, पॅन, पूर्ण बँक किंवा कार्ड क्रमांक लिहू नका.">Name the field, what the record currently shows, what you believe is correct, and the supporting document or receipt reference. Do not include Aadhaar, PAN, full bank or card numbers.</p>
+          </details>
+          <details><summary><span data-en="Grievance or concern" data-mr="तक्रार किंवा गंभीर बाब">Grievance or concern</span></summary>
+            <p data-en="Describe what happened, the date or period, who or which office function was involved (if known), any earlier follow-up, and the outcome you are requesting. Keep the wording factual and respectful." data-mr="काय घडले, तारीख किंवा कालावधी, संबंधित व्यक्ती किंवा कार्यालयीन जबाबदारी (माहित असल्यास), आधी केलेला पाठपुरावा आणि अपेक्षित तोडगा लिहा. भाषा वस्तुनिष्ठ व आदरयुक्त ठेवा.">Describe what happened, the date or period, any earlier follow-up, and the outcome you are requesting. Keep the wording factual and respectful.</p>
+          </details>
+          <details><summary><span data-en="Request about personal data" data-mr="वैयक्तिक माहितीबाबत विनंती">Request about personal data</span></summary>
+            <p data-en="Identify the information and where you saw it. Some accounting, receipt, governance or other records may need to be retained. The office will review the request and explain what can lawfully be changed or removed." data-mr="कोणती माहिती आणि ती कुठे दिसली ते सांगा. लेखा, पावती, प्रशासन किंवा इतर काही नोंदी जतन करणे आवश्यक असू शकते. कायदेशीररीत्या काय बदलता किंवा हटवता येईल याची कार्यालय तपासणी करून माहिती देईल.">Identify the information and where you saw it. Some records may need to be retained; the office will review what can lawfully be changed or removed.</p>
+          </details>
+        </div>
+        <p class="muted" data-en="Before sending: never enter Aadhaar/PAN, passwords, OTPs or full bank/card details. If there is immediate danger (fire, a person trapped in a lift, exposed live wiring), contact emergency services/building security directly; do not wait for an app response." data-mr="पाठवण्यापूर्वी: आधार/पॅन, पासवर्ड, OTP किंवा पूर्ण बँक/कार्ड तपशील देऊ नका. तातडीचा धोका (आग, लिफ्टमध्ये अडकलेली व्यक्ती, उघडी विद्युत तार) असल्यास थेट आपत्कालीन सेवा/इमारत सुरक्षा यांच्याशी संपर्क करा; अॅपच्या उत्तराची वाट पाहू नका.">Never enter identity numbers, passwords, OTPs or full bank details. For immediate danger, contact emergency services/building security directly; do not wait for an app response.</p>
+      </section>
       ${form({
         action: '/me/requests',
         csrf: r.csrf,
