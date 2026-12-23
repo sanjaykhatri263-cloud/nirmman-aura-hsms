@@ -81,7 +81,7 @@ function validFloor(value) {
 
 function validArea(value) {
   if (value === '') return null;
-  if (!/^\d{1,6}(?:\\.\d{1,2})?$/.test(value)) return undefined;
+  if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(value)) return undefined;
   const n = Number(value);
   return Number.isFinite(n) && n > 0 && n <= 100000 ? n : undefined;
 }
