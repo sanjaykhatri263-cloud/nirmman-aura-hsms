@@ -45,7 +45,7 @@ export function parseImportCsv(input, options = {}) {
       row.push(cell); cell = ''; afterQuote = false;
       if (row.some((v) => v.trim() !== '')) {
         rows.push(row);
-        if (rows.length > maxRows + 1) throw new ImportValidationError(`The CSV contains more than ${maxRows.toLocaleString('en-US')} data rows.`, 'TOO_MANY_ROWS');
+        if (rows.length > maxRows + 1) throw new ImportValidationError(`The CSV contains more than ' + maxRows.toLocaleString('en-US') + ' data rows.`, 'TOO_MANY_ROWS');
       }
       row = [];
     } else if (!afterQuote) cell += ch;
@@ -74,14 +74,14 @@ export function parseImportCsv(input, options = {}) {
 
 function validFloor(value) {
   if (value === '') return null;
-  if (!/^-?\\d{1,3}$/.test(value)) return undefined;
+  if (!/^-?\d{1,3}$/.test(value)) return undefined;
   const n = Number(value);
   return Number.isSafeInteger(n) && n >= -2 && n <= 200 ? n : undefined;
 }
 
 function validArea(value) {
   if (value === '') return null;
-  if (!/^\\d{1,6}(?:\\.\\d{1,2})?$/.test(value)) return undefined;
+  if (!/^\d{1,6}(?:\\.\d{1,2})?$/.test(value)) return undefined;
   const n = Number(value);
   return Number.isFinite(n) && n > 0 && n <= 100000 ? n : undefined;
 }
