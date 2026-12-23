@@ -93,7 +93,7 @@ To build it locally, run `node scripts/build-demo.js`. It writes to `demo-site/`
 - Made every night at 02:00 IST, and on demand from the Backups page or with `npm run backup`. Each backup is checked right after it is written.
 - Encrypted with `BACKUP_PASSPHRASE` (scrypt, then AES-256-GCM). A backup holds the database, the document vault, the config files and the exports.
 - Kept locally: the last 30 daily and 12 monthly backups.
-- When S3-compatible storage is configured, the encrypted backup is uploaded to the private bucket and its remote size and SHA-256 metadata are checked.
+- When S3-compatible storage is configured, the encrypted backup is uploaded to the private bucket and its remote size and SHA-256 metadata are checked. Configure remote retention/lifecycle separately; the application does not delete remote objects.
 - Set `HSMS_BACKUP_OFFSITE_VERIFIED=1` only after a retrieved remote backup has been successfully restored in isolation.
 - Restore: stop the server, then run `npm run restore -- <backup-file> --yes`. The current data is saved first as a pre-restore backup.
 
