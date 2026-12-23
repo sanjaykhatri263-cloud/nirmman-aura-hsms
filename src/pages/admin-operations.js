@@ -541,6 +541,7 @@ function tasksCommandPage(r) {
 function myWorkPage(r) {
   requireUser(r, 'admin.view');
   const today = istDate();
+  const soon = addDays(today, 7);
   const actions = many(r.c.db, `SELECT a.id, a.title, a.assigned_to AS owner, a.due_on, a.status, 'Committee action' AS kind
     FROM committee_actions a WHERE a.assignee_user_id = ? AND a.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
   const jobs = many(r.c.db, `SELECT w.id, w.title, COALESCE(v.name, 'Internal team') AS vendor, w.due_on, w.status, 'Work order' AS kind
@@ -549,20 +550,48 @@ function myWorkPage(r) {
     FROM contract_obligations o JOIN service_contracts c ON c.id = o.contract_id
     LEFT JOIN vendors v ON v.id = c.vendor_id
     WHERE o.owner_user_id = ? AND o.status IN ('OPEN','IN_PROGRESS')`, r.user.id);
-  const requests = many(r.c.db, `SELECT id, body AS title, 'Member service desk' AS vendor, NULL AS due_on, status, 'Member request' AS kind
-    FROM member_requests WHERE assignee_user_id = ? AND status = 'OPEN'`, r.user.id);
-  const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => (a.due_on || '9999').localeCompare(b.due_on || '9999'));
+  const requests = many(r.c.db, `SELECT id, body AS title, 'Member service desk' AS vendor, NULL AS due_on, status, created_at, 'Member request' AS kind
+    FROM member_requests WHERE assignee_user_id = ? AND status = 'OPEN'`, r.user.id).map((x) => ({
+      ...x, age_days: Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${x.created_at.slice(0, 10)}T00:00:00Z`)) / 86400000)),
+    }));
+  const all = [...actions, ...jobs, ...obligations, ...requests].sort((a,b) => {
+    const rank = (x) => x.due_on && x.due_on < today ? 0 : x.kind === 'Member request' && x.age_days >= 14 ? 1 : x.due_on && x.due_on <= soon ? 2 : 3;
+    return rank(a) - rank(b) || (a.due_on || '9999').localeCompare(b.due_on || '9999') || (b.age_days || 0) - (a.age_days || 0);
+  });
   const overdue = all.filter((x) => x.due_on && x.due_on < today);
-  render(r, { title: 'My work queue', body: html`
-    <h1>My assigned work</h1>
-    <p class="muted">Your personal queue of member requests, committee actions, maintenance jobs and contract obligations. Update the relevant register when work starts or is completed.</p>
+  const dueSoon = all.filter((x) => x.due_on && x.due_on >= today && x.due_on <= soon);
+  const canReview = can(r.user, 'governance.manage');
+  const reviews = canReview ? many(r.c.db, `SELECT a.id, a.title, a.assigned_to, a.updated_at, a.closure_note,
+      a.closure_evidence_reference, maker.name AS submitted_by
+    FROM committee_actions a LEFT JOIN users maker ON maker.id = a.completed_by
+    WHERE a.status = 'DONE' AND a.closure_review_status = 'PENDING' AND (a.completed_by IS NULL OR a.completed_by <> ?)
+    ORDER BY a.updated_at, a.id LIMIT 200`, r.user.id) : [];
+  render(r, { title: 'My work & review inbox', body: html`
+    <h1>My work & review inbox</h1>
+    <p class="muted">One personal place for work assigned to you. If you are authorised to independently review committee action closures, those checks appear separately so approval work is not confused with delivery work.</p>
     <section class="grid-cards task-kpis">
       ${card('Assigned to me', String(all.length), 'Open and in progress')}
       ${card('Overdue', String(overdue.length), 'Needs immediate attention', overdue.length ? 'bad' : 'good')}
-      ${card('Due soon', String(all.filter(x => x.due_on && x.due_on >= today && x.due_on <= addDays(today, 7)).length), 'Next seven days')}
+      ${card('Due in 7 days', String(dueSoon.length), 'Target dates approaching', dueSoon.length ? 'warn' : 'good')}
+      ${canReview ? card('Reviews awaiting me', String(reviews.length), 'Independent closure checks', reviews.length ? 'warn' : 'good') : ''}
     </section>
-    ${table([{label:'Task'},{label:'Type'},{label:'Vendor / owner'},{label:'Due date'},{label:'Status'}], all.map(x => [x.title,x.kind,x.vendor || x.owner || 'Committee',x.due_on ? fmtDate(x.due_on) : 'No date',x.due_on && x.due_on < today ? badge('Overdue','bad') : badge(label(x.status),toneFor(x.status))]), {empty:'Nothing assigned to you right now. New assignments will appear here.'})}
-    <p><a href="/admin/tasks">Back to all tasks</a> · <a href="/admin/actions">Update committee actions</a> · <a href="/admin/work-orders">Update work orders</a> · <a href="/admin/contracts">Review contract obligations</a></p>
+    <section class="panel">
+      <h2>My delivery work</h2>
+      <p class="muted">Work is prioritised by overdue target dates, aged resident requests and upcoming deadlines. Requests have no invented due date; their age is shown instead.</p>
+      ${table([{label:'Task'},{label:'Type'},{label:'Vendor / owner'},{label:'Due / received'},{label:'Priority signal'}], all.map(x => [
+        x.title, x.kind, x.vendor || x.owner || 'Committee',
+        x.kind === 'Member request' ? `Received ${x.age_days} days ago` : x.due_on ? fmtDate(x.due_on) : 'No target date',
+        x.due_on && x.due_on < today ? badge('Overdue','bad') : x.kind === 'Member request' && x.age_days >= 14 ? badge('Open 14+ days','bad') : x.kind === 'Member request' && x.age_days >= 7 ? badge('Open 7+ days','warn') : x.due_on && x.due_on <= soon ? badge('Due soon','warn') : badge('On track','good')
+      ]), {empty:'Nothing is assigned to you right now. New assignments will appear here.'})}
+    </section>
+    ${canReview ? html`<section class="panel">
+      <h2>Independent closure reviews</h2>
+      <p class="muted">These actions were submitted as complete by another person. Check the outcome and source evidence before verifying or returning them. The submitter cannot review their own completion.</p>
+      ${reviews.length ? table([{label:'Action'},{label:'Submitted by'},{label:'Outcome recorded'},{label:'Evidence reference'},{label:'Submitted'},{label:'Next step'}],
+        reviews.map(a => [a.title,a.submitted_by || 'Office bearer',a.closure_note || 'No outcome note',a.closure_evidence_reference || 'Missing reference',fmtDate(a.updated_at.slice(0,10)),html`<a class="button small" href="/admin/actions">Open action tracker</a>`]),
+        {empty:'No independent closure reviews are waiting for you.'}) : '<p class="muted">No independent closure reviews are currently waiting for you. This is not a certification that all work has been completed.</p>'}
+    </section>` : ''}
+    <p><a href="/admin/tasks">All society tasks</a> · <a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/contracts">Contract obligations</a></p>
   `});
 }
 
