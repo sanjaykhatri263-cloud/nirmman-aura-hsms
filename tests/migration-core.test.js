@@ -118,7 +118,7 @@ test('migration reconciliation accounts for every source row exactly once', () =
 
 test('warning report is downloadable CSV with formula-safe cells and explicit next action', () => {
   const report = buildWarningReport([{ row: 4, code: 'AREA_MISSING', message: '=Review this value' }]);
-  assert.ok(report.startsWith('\\uFEFFsource_row,warning_code,warning,recommended_action'));
+  assert.ok(report.startsWith('\uFEFFsource_row,warning_code,warning,recommended_action'));
   assert.match(report, /4,AREA_MISSING,'=Review this value/);
   assert.match(report, /run a fresh dry-run before applying/);
 });
