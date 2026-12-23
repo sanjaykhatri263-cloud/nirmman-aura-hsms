@@ -107,7 +107,8 @@ function page(r) {
     { key: 'mentor', label: 'वैयक्तिक समिती Mentor', detail: 'पहिल्या ३० दिवसांचा मराठी मार्गदर्शित प्रवास आणि आजचा फोकस.', enabled: mentor.enabled },
     ...Object.entries(SETTINGS).map(([key, setting]) => ({ key, ...setting, enabled: preferences[key] })),
   ];
-  const independent = !mentor.enabled && Object.values(preferences).every(value => !value);\n  render(r, { title: 'मार्गदर्शन प्राधान्ये', body: html`
+  const independent = !mentor.enabled && Object.values(preferences).every(value => !value);
+  render(r, { title: 'मार्गदर्शन प्राधान्ये', body: html`
     <header class="page-heading"><p class="eyebrow">AURA · YOUR EXPERIENCE, YOUR CHOICE</p><h1>माझी मार्गदर्शन प्राधान्ये</h1>
       <p class="muted">ही सेटिंग फक्त तुमच्या खात्यास लागू आहे. नवीन सदस्यांसाठी सोपे मार्गदर्शन; अनुभवी सदस्यांसाठी स्वच्छ, कमी गोंधळाचा workspace. प्रत्येक स्तर स्वतंत्रपणे सुरू किंवा बंद करा.</p>
       <div class="actions"><a class="button-link" href="/admin/committee-mentor">Mentor उघडा ↗</a><a class="button-link" href="/admin/committee-companion">समिती कृती साथी ↗</a></div></header>
