@@ -50,6 +50,19 @@ export function bankPeriodSnapshot(db, periodId) {
   return { period, ...totals, calculatedClosingPaise, differencePaise: calculatedClosingPaise - period.closing_paise, balanced: calculatedClosingPaise === period.closing_paise && totals.line_count > 0 };
 }
 
+
+/** Refuse new rows that would alter a period already independently reviewed. */
+export function assertStatementPeriodMutable(db, accountLabel, rows) {
+  for (const row of rows) {
+    const frozen = one(db, `SELECT p.id FROM bank_statement_periods p
+      WHERE p.account_label = ? AND p.reviewed_by IS NOT NULL
+        AND p.from_on <= ? AND p.to_on >= ?
+        AND NOT EXISTS (SELECT 1 FROM bank_statement_lines existing WHERE existing.fingerprint = ?)
+      LIMIT 1`, accountLabel, row.date, row.date, row.fingerprint);
+    if (frozen) throw new UserError('A new transaction cannot be imported into an independently reviewed statement period. The reviewed evidence is locked.');
+  }
+}
+
 function createStatementPeriod(r) {
   requireUser(r, 'bank.reconcile');
   const account = text(r.fields.account_label, 60).replace(/\s+/g, ' ');
@@ -295,6 +308,7 @@ async function importStatement(r) {
   if(duplicateBatch) throw new UserError('This exact statement file has already been imported. Check the existing batch before trying again.');
   let inserted=0, duplicates=0;
   transaction(r.c.db,()=>{
+    assertStatementPeriodMutable(r.c.db, account, rows);
     const batch=run(r.c.db,`INSERT INTO bank_statement_batches (account_label,filename,sha256,row_count,inserted_count,duplicate_count,imported_by,imported_at)
       VALUES (?,?,?,?,?,?,?,?)`,account,filename,fingerprint,rows.length,0,0,r.user.id,new Date().toISOString());
     for(const line of rows){
