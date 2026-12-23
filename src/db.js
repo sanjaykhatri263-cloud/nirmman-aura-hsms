@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 45;
+export const SCHEMA_VERSION = 46;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -587,6 +587,7 @@ CREATE TABLE IF NOT EXISTS procurement_requests (
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','AWARDED','CANCELLED')),
   created_by INTEGER NOT NULL REFERENCES users(id),
   awarded_quote_id INTEGER,
+  resolution_id INTEGER REFERENCES meeting_resolutions(id),
   created_at TEXT NOT NULL,
   awarded_at TEXT
 );
@@ -1050,6 +1051,10 @@ export function migrate(db) {
   db.exec('CREATE INDEX IF NOT EXISTS audit_observation_events_history_idx ON audit_observation_events(observation_id, created_at DESC, id DESC)');
   db.exec(`CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_update BEFORE UPDATE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END`);
   db.exec(`CREATE TRIGGER IF NOT EXISTS audit_observation_events_no_delete BEFORE DELETE ON audit_observation_events BEGIN SELECT RAISE(ABORT, 'audit observation history is append-only'); END`);
+  // Schema v46: preserve the committee resolution that authorises a procurement requirement.
+  const procurementRequestColumns = db.prepare('PRAGMA table_info(procurement_requests)').all().map((column) => column.name);
+  if (!procurementRequestColumns.includes('resolution_id')) db.exec('ALTER TABLE procurement_requests ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');
+  db.exec('CREATE INDEX IF NOT EXISTS procurement_requests_resolution_idx ON procurement_requests(resolution_id)');
   // Schema v44: add a source-first registered bye-law clause register and immutable history.
   db.exec(`CREATE TABLE IF NOT EXISTS bylaw_clause_register (
     id INTEGER PRIMARY KEY,
