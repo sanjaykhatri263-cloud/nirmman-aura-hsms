@@ -451,13 +451,13 @@ describe('society app', () => {
 
   test('a dedicated Gate operator can use the Gate desk but cannot enter office, finance or Gate configuration', async () => {
     const created = run(app.c.db,
-      "INSERT INTO users (name,phone,email,role,active,created_at) VALUES ('Gate Test Operator','9000000099','gate.operator@example.invalid','MEMBER',1,?)",
+      "INSERT INTO users (name,email,role,active,created_at) VALUES ('Gate Test Operator','gate.operator@example.invalid','MEMBER',1,?)",
       new Date().toISOString(),
     );
-    const secretaryId = one(app.c.db, "SELECT id FROM users WHERE role='SECRETARY' AND active=1 ORDER BY id LIMIT 1").id;
+    const chairId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid' AND active=1").id;
     run(app.c.db,
       'INSERT INTO gate_operators (user_id,gate_label,created_by,created_at) VALUES (?,?,?,?)',
-      created.lastId, 'Main Gate · Test', secretaryId, new Date().toISOString(),
+      created.lastId, 'Main Gate · Test', chairId, new Date().toISOString(),
     );
 
     assert.equal(await signIn(gate, 'gate.operator@example.invalid'), '/gate');
