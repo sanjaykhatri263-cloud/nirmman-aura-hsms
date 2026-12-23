@@ -1553,3 +1553,51 @@ button:hover,.button:hover {transform:translateY(-1px);}
 }
 body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-ui,sans-serif;}
 @media(prefers-reduced-motion:reduce) {.brand img.brand-mark {animation:none!important;}}
+
+
+/* ClearBlock signature sparkle + delightful touch feedback */
+.brand-logo-link { overflow:visible; }
+.brand-logo-link::before {
+  content:"✦";position:absolute;z-index:3;right:-7px;top:-9px;
+  color:#f3b83f;font-size:17px;line-height:1;
+  text-shadow:0 1px 8px rgba(243,184,63,.7),0 0 15px rgba(25,185,138,.45);
+  transform-origin:center;pointer-events:none;
+  animation:cb-sparkle-twinkle 2.6s ease-in-out infinite;
+}
+.brand-logo-link::after {
+  content:"";position:absolute;inset:-2px;border-radius:16px;z-index:2;
+  background:linear-gradient(112deg,transparent 24%,rgba(255,255,255,0) 38%,rgba(255,255,255,.82) 49%,rgba(25,185,138,.22) 53%,transparent 66%);
+  background-size:240% 100%;background-position:130% 0;
+  opacity:0;pointer-events:none;
+  animation:cb-logo-shimmer 6.8s ease-in-out infinite;
+}
+.brand-logo-link:hover::after,.brand-logo-link:focus-visible::after {opacity:1;}
+@keyframes cb-sparkle-twinkle {
+  0%,100% {opacity:.48;transform:scale(.72) rotate(-18deg);}
+  48% {opacity:1;transform:scale(1.22) rotate(18deg);}
+  62% {opacity:.85;transform:scale(.94) rotate(32deg);}
+}
+@keyframes cb-logo-shimmer {
+  0%,68%,100% {background-position:130% 0;opacity:0;}
+  74% {opacity:.95;}
+  88% {background-position:-35% 0;opacity:.75;}
+}
+.cb-tap-feedback {position:relative;isolation:isolate;overflow:hidden;}
+.cb-tap-ripple {
+  position:absolute;z-index:5;pointer-events:none;width:12px;height:12px;
+  border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.72),rgba(25,185,138,.26) 42%,transparent 72%);
+  transform:translate(-50%,-50%) scale(0);animation:cb-tap-ripple .58s ease-out forwards;
+}
+@keyframes cb-tap-ripple {
+  0% {opacity:.9;transform:translate(-50%,-50%) scale(0);}
+  100% {opacity:0;transform:translate(-50%,-50%) scale(13);}
+}
+.nav a:active,.mobile-dock a:active,.tool-btn:active,button:active,.button:active {
+  transform:scale(.975);filter:brightness(1.035);
+}
+[data-sound-toggle] {min-width:82px;}
+@media(prefers-reduced-motion:reduce) {
+  .brand-logo-link::before,.brand-logo-link::after {animation:none!important;}
+  .cb-tap-ripple {display:none!important;}
+  .nav a:active,.mobile-dock a:active,.tool-btn:active,button:active,.button:active {transform:none;}
+}
