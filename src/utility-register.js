@@ -121,6 +121,7 @@ function createRecord(r){
  if(date>istDate()) throw new UserError('Record date cannot be in the future.');
  const quantity=qty(r.fields.quantity),vendorRaw=String(r.fields.vendor_id??'').trim(),voucherRaw=String(r.fields.voucher_id??'').trim();
  const vendorId=vendorRaw?idParam(vendorRaw):null,voucherId=voucherRaw?idParam(voucherRaw):null;
+ if(voucherId&&!one(r.c.db,\"SELECT id FROM vouchers WHERE id=? AND status='APPROVED'\",voucherId)) throw new UserError('Choose an approved voucher or leave it blank.');
  let meter=null,resource='WATER',unit='KL';
  if(type==='METER_READING'){
   meter=one(r.c.db,"SELECT * FROM utility_meters WHERE id=? AND status='ACTIVE'",idParam(r.fields.meter_id));
