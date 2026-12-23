@@ -129,3 +129,20 @@ Prefer one clear next action, plain language, sensible defaults, inline help and
 3. Run the non-technical task acceptance review and simplify the highest-friction journeys.
 4. Complete security, migration, backup/restore and operations evidence.
 5. Only then request a controlled pilot decision.
+
+
+## ClearBlock Gate — additional pilot acceptance
+
+Gate v1 is part of the controlled-pilot scope only after the following evidence is recorded:
+- [ ] Every guard has an individual account, unique OTP contact, named shift and supervisor; no shared login.
+- [ ] Member-to-flat mapping is reconciled to the approved source roster.
+- [ ] A member cannot view or decide another flat's visitor request.
+- [ ] A guard cannot access member finance, committee administration or unrestricted member data.
+- [ ] Only member-approved requests can be admitted; denied, pending and expired states cannot be admitted.
+- [ ] Notification tests prove that Resend sends only to a verified email address and webhook sends only to the configured SMS/WhatsApp gateway. DRY_RUN and FAILED are visibly distinct from SENT.
+- [ ] Operator deactivation is tested with an existing session and next request.
+- [ ] Duplicate submissions, race conditions, failed notifications and shift handover are tested.
+- [ ] Emergency, no-response, delivery-at-gate, parcel custody, retention and offline fallback policies are approved by the committee.
+- [ ] Day/night guard acceptance is completed with fabricated data and a signed issue log.
+
+Known Gate v1 exclusions: offline synchronisation, resident push/chime, QR pre-authorised passes, parcel custody/collection proof, recurring staff attendance, patrol checkpoints, visitor parking and emergency muster. These must not be represented as shipped or relied on operationally until implemented and separately accepted.
