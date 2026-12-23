@@ -10,7 +10,7 @@ function setup(){
   db=openDatabase(':memory:');
   migrate(db);
   const user=run(db,"INSERT INTO users(name,role,created_at) VALUES('Governance Officer','SECRETARY','2026-12-01')").lastId;
-  const meeting=run(db,"INSERT INTO committee_meetings(meeting_type,title,meeting_on,created_by,created_at) VALUES('COMMITTEE','Procurement approval meeting','2026-12-10',?,'2026-12-01')",user).lastId;
+  const meeting=run(db,"INSERT INTO committee_meetings(meeting_type,title,meeting_on,minutes,created_by,created_at) VALUES('COMMITTEE','Procurement approval meeting','2026-12-10','Minutes recorded',?,'2026-12-01')",user).lastId;
   const add=(no,outcome)=>run(db,`INSERT INTO meeting_resolutions(resolution_no,meeting_id,title,motion_text,outcome,evidence_reference,recorded_by,created_at)
     VALUES(?,?,?,'Approve procurement requirement',?,'MINUTES-REF',?,'2026-12-10')`,no,meeting,no,outcome,user).lastId;
   return {add};
