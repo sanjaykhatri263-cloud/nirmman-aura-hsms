@@ -40,3 +40,7 @@ A public model bye-law document is not a substitute for AURA's registered bye-la
 - Never auto-file, auto-appoint an auditor or certify compliance based only on a document being present.
 
 For each applicable obligation, record exact source/clause, applicability decision and reviewer, owner, internal target, evidence, filing acknowledgement and independent closure review. This index is a starting collection, not a complete legal opinion or guarantee that every item applies.
+
+## Audit timing source conflict
+
+The consolidated Act PDF identifies its text date as 6 June 2025 and contains four-month audit-completion wording in Sections 75(1) and 81, while Section 75(1) separately refers to the AGM within six months. The older standalone Section 81 extract linked by the Commissionerate describes six months for audit completion. The copies therefore conflict. Do not rely on the older extract alone or hardcode either date as AURA's due date. Verify later amendments, the society's applicable provisions, Registrar directions/extensions and registered bye-laws with the CA/Registrar before setting a statutory deadline. The app should surface this discrepancy and require a recorded professional/authority confirmation.
