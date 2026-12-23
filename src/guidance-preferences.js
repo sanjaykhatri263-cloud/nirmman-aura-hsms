@@ -9,19 +9,36 @@ const SETTINGS = {
   traps: { label: 'Tricks, traps & common mistakes', detail: 'सामान्य चुका, जोखीम आणि टाळावयाचे सापळे दाखवा.' },
 };
 
+export function indiaDateString(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 function userKey(userId, name) {
   const id = Number(userId);
   if (!Number.isSafeInteger(id) || id <= 0) throw new UserError('वापरकर्ता ओळख पडताळता आली नाही.');
   return `guidance_user_${id}_${name}`;
 }
 
-export function mentorGuidanceState(db, userId, todayString = new Date().toISOString().slice(0, 10)) {
+function validCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function mentorGuidanceState(db, userId, todayString = indiaDateString()) {
+  if (!validCalendarDate(todayString)) throw new UserError('मार्गदर्शक दिनांक वैध नाही.');
   const enabledKey = userKey(userId, 'mentor_enabled');
   const startKey = userKey(userId, 'mentor_start_date');
   let enabled = getMeta(db, enabledKey);
   let start = getMeta(db, startKey);
   if (enabled === null) { enabled = '1'; setMeta(db, enabledKey, enabled); }
   if (start === null) { start = todayString; setMeta(db, startKey, start); }
+  if (!validCalendarDate(start)) throw new UserError('Mentor चा प्रारंभ दिनांक तपासणे आवश्यक आहे.');
   const startDate = new Date(start + 'T00:00:00Z');
   const today = new Date(todayString + 'T00:00:00Z');
   const elapsed = Math.floor((today - startDate) / 86400000);
@@ -29,8 +46,9 @@ export function mentorGuidanceState(db, userId, todayString = new Date().toISOSt
   return { enabled: enabled === '1', start, day, remaining: Math.max(0, 30 - day + 1), expired: day > 30 };
 }
 
-export function setMentorGuidanceEnabled(db, userId, enabled, todayString = new Date().toISOString().slice(0, 10)) {
+export function setMentorGuidanceEnabled(db, userId, enabled, todayString = indiaDateString()) {
   if (typeof enabled !== 'boolean') throw new UserError('Mentor सुरू किंवा बंद निवडा.');
+  if (!validCalendarDate(todayString)) throw new UserError('मार्गदर्शक दिनांक वैध नाही.');
   const state = mentorGuidanceState(db, userId, todayString);
   setMeta(db, userKey(userId, 'mentor_enabled'), enabled ? '1' : '0');
   if (enabled && state.expired) setMeta(db, userKey(userId, 'mentor_start_date'), todayString);
