@@ -98,7 +98,7 @@ function migrationPage(r) {
       const p=JSON.parse(b.preview_json);
       const warnings=Array.isArray(p.warnings)?p.warnings:[];
       const applyBlocked=Boolean(p.applyBlocked||warnings.length);
-      return [b.batch_ref,b.entity,b.filename,`${p.newRows} new · ${p.duplicates} duplicates${p.errors?' · '+p.errors+' errors':''}${warnings.length?' · '+warnings.length+' warnings':''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?(applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`):b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
+      return [b.batch_ref,b.entity,b.filename,`${p.newRows} new · ${p.duplicates} duplicates${p.errors?' · '+p.errors+' errors':''}${warnings.length?' · '+warnings.slice(0,3).map(w=>'row '+w.row+': '+w.message).join('; '):''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?(applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`):b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
     }),{empty:'No migration batches yet.'})}
     <p class="notice">Member intake creates inactive MEMBER accounts only after matching an existing flat and validating contact uniqueness. No OTP, invitation or login access is enabled. An authorised officer must independently verify the person's identity and relationship before activation. A login or relation is not proof of legal title. This workflow does not import ownership, bills, receipts, deposits or money. Never upload Aadhaar, PAN, passwords or OTPs.</p>
     <p class="notice">Flat import creates only the physical flat master record. It does not verify legal ownership or set billing liability.</p>
@@ -119,7 +119,7 @@ function stage(r) {
   if(entity==='FLATS'){
     let flatPreview;
     try {
-      const existingFlats=many(r.c.db,'SELECT wing,number FROM flats WHERE active=1');
+      const existingFlats=many(r.c.db,'SELECT wing,number FROM flats');
       flatPreview=previewFlatImport(source,existingFlats);
     } catch(error) {
       if(error instanceof ImportValidationError) throw new UserError(error.message);
@@ -209,7 +209,7 @@ function stage(r) {
       batchRef,entity,filename,fingerprint,JSON.stringify(clean),JSON.stringify(preview),r.user.id,new Date().toISOString());
     appendAudit(r.c.db,{actorId:r.user.id,action:'MIGRATION_BATCH_STAGED',entity:'migration_batches',entityId:batchRef,payload:{register:entity,filename,sha256:fingerprint,...preview}});
   });
-  flashRedirect(r,'/admin/migration','ok','Dry run complete: '+clean.length+' new rows ready, '+duplicates+' duplicates excluded. Review the batch before applying.');
+  flashRedirect(r,'/admin/migration','ok','Dry run complete: '+clean.length+' new rows ready, '+duplicates+' duplicates excluded.'+(flatWarnings.length?' '+flatWarnings.length+' warning(s): '+flatWarnings.slice(0,3).map(w=>'row '+w.row+' '+w.message).join(' '):' Review the batch before applying.'));
 }
 
 function applyBatch(r) {
