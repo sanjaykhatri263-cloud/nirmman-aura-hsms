@@ -116,7 +116,7 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
 <header class="top">
   <div class="brand">
     <a class="brand-logo-link" href="${home}" aria-label="ClearBlock A-to-Z home"><img class="brand-mark" src="/static/clearblock-mark.svg" alt=""></a>
-    <span class="brand-copy"><a href="${home}" class="brand-wordmark" data-brand-wave="ClearBlock A-to-Z">ClearBlock <span>A-to-Z</span></a><small>${society.name} · सोसायटी व्यवस्थापन</small><span class="brand-usp" data-en="Clear records. Confident decisions." data-mr="स्पष्ट नोंदी. विश्वासपूर्ण निर्णय.">स्पष्ट नोंदी. विश्वासपूर्ण निर्णय.</span></span>
+    <span class="brand-copy"><a href="${home}" class="brand-wordmark" data-brand-wave="ClearBlock A-to-Z">ClearBlock <span>A-to-Z</span></a><small>${society.name} · सोसायटी व्यवस्थापन</small><span class="brand-usp" data-en="One society. Every task. One clear evidence trail." data-mr="एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.">एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.</span></span>
   </div>
   ${user ? html`<div class="header-tools" aria-label="Display settings">
     <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>

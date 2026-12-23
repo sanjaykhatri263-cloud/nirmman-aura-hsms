@@ -1,7 +1,9 @@
 # ClearBlock A-to-Z
 
-**Clear records. Confident decisions.**  
-Marathi-first, evidence-led A-to-Z society operations for residents, office-bearers, vendors and reviewers.
+**One society. Every task. One clear evidence trail.**  
+Marathi-first, guided society operations that connect people, work, money, decisions and supporting evidence—from everyday requests to year-end review.
+
+**Clear records. Confident decisions.** remains the brand tagline.
 
 ClearBlock is the product brand. Nirmman Aura HSMS is its first-society deployment configuration for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Tal. Haveli, Dist. Pune. See [the brand system](docs/brand-guidelines.md) and [the ClearBlock mark](public/clearblock-mark.svg).
 

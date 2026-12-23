@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ImportValidationError, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
+import { ImportValidationError, buildCorrectionReport, flatImportApplyBlockers, parseImportCsv, previewFlatImport } from '../src/migration-core.js';
 
 test('CSV parser handles BOM, CRLF, escaped quotes and quoted newlines', () => {
   const parsed = parseImportCsv('\uFEFFwing,number,note\r\nA,101,"Block ""A""\nNorth"\r\n');
@@ -83,4 +83,16 @@ test('flat preview refuses a header-only file as a ready batch', () => {
   const result = previewFlatImport('wing,number,floor,carpet_sqft,occupancy');
   assert.equal(result.ready, false);
   assert.equal(result.acceptedRows, 0);
+});
+
+
+test('correction report is downloadable CSV with row references and spreadsheet formula protection', () => {
+  const report = buildCorrectionReport([
+    { row: 7, code: 'INVALID_AREA', message: '=HYPERLINK("https://example.invalid")' },
+    { row: 9, code: 'DUPLICATE_IN_FILE', message: 'Flat A-101 appears more than once.' },
+  ]);
+  assert.ok(report.startsWith('\uFEFFsource_row,issue_code,issue,next_step'));
+  assert.match(report, /7,INVALID_AREA,"'=HYPERLINK\(""https:\/\/example\.invalid""\)"/);
+  assert.match(report, /9,DUPLICATE_IN_FILE/);
+  assert.match(report, /Correct the source CSV/);
 });

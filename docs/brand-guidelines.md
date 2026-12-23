@@ -8,9 +8,13 @@ The identity builds on the supplied concept: a building inside a protective shie
 ## Positioning
 **Category:** Society operations, governance and financial-control platform.
 
-**Primary promise:** Society work, made clear—from everyday requests to year-end evidence.
+**Primary promise:** One society. Every task. One clear evidence trail—from the first resident request to the final review.
 
-**Marathi promise:** सोसायटीचे प्रत्येक काम स्पष्ट, सोपे आणि पुराव्यासह.
+**Marathi promise:** एक सोसायटी. प्रत्येक काम. सुरुवातीपासून अंतिम तपासणीपर्यंत पुराव्याची स्पष्ट साखळी.
+
+**Customer outcome:** Less chasing, fewer blind spots, clearer ownership, and records that are easier to review.
+
+**Product distinction:** Guided simplicity for first-time committee members, connected workflows for experienced teams, and an optional AI Companion designed to explain and prepare work while deterministic controls and human approvals remain in charge.
 
 **Short descriptor:** A-to-Z Society Operations Platform.
 
@@ -18,7 +22,9 @@ The identity builds on the supplied concept: a building inside a protective shie
 **Marathi tagline:** स्पष्ट नोंदी. विश्वासपूर्ण निर्णय.
 
 ## Approved value propositions
-- **One connected workspace:** residents, office-bearers, vendors and reviewers work from linked records.
+- **One connected operating picture:** residents, office-bearers, vendors and reviewers work from linked records and shared status.
+- **From request to evidence:** tasks, owners, approvals, communications and supporting records stay connected through completion.
+- **AI-assisted, control-led:** an optional Companion can explain, find and prepare; the application enforces permissions, calculations and approvals.
 - **Newcomer-friendly by design:** Marathi-first guidance, one next step at a time, examples and common-mistake warnings.
 - **Evidence travels with the work:** approvals, source documents, dates, owners and review status remain traceable.
 - **Controls without jargon:** maker-checker, reconciliations, exceptions and close-out checks are explained in plain language.
