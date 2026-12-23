@@ -7,7 +7,7 @@ import { flashRedirect, render, requireUser, text, UserError } from './pages/com
 const KEY_ENABLED = 'committee_mentor_enabled';
 const KEY_START = 'committee_mentor_start_date';
 
-function readState(db) {
+export function committeeMentorState(db, todayString = new Date().toISOString().slice(0, 10)) {
   let enabled = getMeta(db, KEY_ENABLED);
   let start = getMeta(db, KEY_START);
   if (enabled === null) {
@@ -19,7 +19,7 @@ function readState(db) {
     setMeta(db, KEY_START, start);
   }
   const startDate = new Date(start + 'T00:00:00Z');
-  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+  const today = new Date(todayString + 'T00:00:00Z');
   const elapsed = Math.floor((today - startDate) / 86400000);
   const day = Number.isFinite(elapsed) ? elapsed + 1 : 1;
   return { enabled: enabled === '1', start, day, remaining: Math.max(0, 30 - day + 1), expired: day > 30 };
@@ -62,7 +62,7 @@ const JOURNEY = [
 function toggle(r) {
   requireUser(r, 'governance.manage');
   const db = r.c.db;
-  const state = readState(db);
+  const state = committeeMentorState(db);
   const action = text(r.fields.action, 16);
   const now = new Date().toISOString();
   if (action === 'DISABLE') {
@@ -87,7 +87,7 @@ function toggle(r) {
 
 function page(r) {
   requireUser(r, 'admin.view');
-  const state = readState(r.c.db);
+  const state = committeeMentorState(r.c.db);
   const editable = can(r.user, 'governance.manage');
   const activeStage = state.day <= 7 ? 0 : state.day <= 15 ? 1 : 2;
   render(r, { title: 'पहिले ३० दिवस — समिती Mentor', body: html`
