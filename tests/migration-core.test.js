@@ -77,3 +77,10 @@ test('flat apply gate requires a verified positive carpet area', () => {
   assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '103', carpet_sqft: '' }])[0].code, 'AREA_REQUIRED');
   assert.equal(flatImportApplyBlockers([{ wing: 'A', number: '104', carpet_sqft: 0 }])[0].code, 'AREA_REQUIRED');
 });
+
+
+test('flat preview refuses a header-only file as a ready batch', () => {
+  const result = previewFlatImport('wing,number,floor,carpet_sqft,occupancy');
+  assert.equal(result.ready, false);
+  assert.equal(result.acceptedRows, 0);
+});
