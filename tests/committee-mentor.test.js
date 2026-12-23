@@ -45,3 +45,14 @@ test('disabling mentor preserves its start date and re-enabling within 30 days r
   assert.equal(resumed.start, '2026-12-01');
   assert.equal(resumed.day, 10);
 });
+
+test('guidance preferences default to enabled and can be independently switched off', async () => {
+  const { guidancePreferences, setGuidancePreference } = await import('../src/guidance-preferences.js');
+  setup();
+  assert.deepEqual(guidancePreferences(db), { handholding: true, tips: true, traps: true });
+  setGuidancePreference(db, 'handholding', false);
+  setGuidancePreference(db, 'traps', false);
+  assert.deepEqual(guidancePreferences(db), { handholding: false, tips: true, traps: false });
+  setGuidancePreference(db, 'handholding', true);
+  assert.deepEqual(guidancePreferences(db), { handholding: true, tips: true, traps: false });
+});
