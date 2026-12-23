@@ -1,5 +1,4 @@
 import { appendAudit } from './audit.js';
-import { can } from './auth.js';
 import { getMeta, setMeta } from './db.js';
 import { html } from './html.js';
 import { guidancePreferences, mentorGuidanceState, setMentorGuidanceEnabled } from './guidance-preferences.js';
@@ -76,7 +75,7 @@ function toggle(r) {
   appendAudit(db, {
     actorId: r.user.id,
     action: action === 'DISABLE' ? 'COMMITTEE_MENTOR_DISABLED' : 'COMMITTEE_MENTOR_ENABLED',
-    entity: 'system_settings',
+    entity: 'user_preferences',
     entityId: `user:${r.user.id}:${KEY_ENABLED}`,
     payload: { scope: 'individual_user', user_id: r.user.id, previous_enabled: state.enabled, enabled: action === 'ENABLE', start_date: mentorGuidanceState(db, r.user.id).start },
   });
@@ -89,7 +88,7 @@ function page(r) {
   requireUser(r, 'admin.view');
   const state = mentorGuidanceState(r.c.db, r.user.id);
   const preferences = guidancePreferences(r.c.db, r.user.id);
-  const editable = can(r.user, 'governance.manage');
+  const editable = true;
   const activeStage = state.day <= 7 ? 0 : state.day <= 15 ? 1 : 2;
   render(r, { title: 'पहिले ३० दिवस — समिती Mentor', body: html`
     <header class="page-heading">
