@@ -104,7 +104,7 @@ function observationsPage(r) {
         rows.map(o => [
           o.reference_no,
           badge(o.severity, o.severity === 'CRITICAL' || o.severity === 'HIGH' ? 'bad' : o.severity === 'MEDIUM' ? 'warn' : 'muted'),
-          html`<strong>${o.title}</strong><br><span class="muted">${o.area.replaceAll('_',' ')} · ${o.source_reference || 'No source reference'}</span><br>${o.finding}`,
+          html`<strong>${o.title}</strong><br><span class="muted">${o.area.replaceAll('_',' ')} · ${o.financial_year || 'FY not tagged'} · ${o.audit_report_reference || o.source_reference || 'No source reference'}</span><br>${o.finding}`,
           o.owner_name || 'Unassigned',
           o.due_on || '—',
           badge(STATUSES[o.status]?.[0] || o.status, STATUSES[o.status]?.[1] || 'muted'),
@@ -129,6 +129,8 @@ function observationDetail(r) {
   `, id);
   if (!o) throw new HttpError(404, 'Observation not found.');
   const officers = many(r.c.db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name COLLATE NOCASE");
+  const events = many(r.c.db, `SELECT e.*,u.name AS actor_name FROM audit_observation_events e
+    JOIN users u ON u.id=e.actor_id WHERE e.observation_id=? ORDER BY e.created_at DESC,e.id DESC`, id);
   const canVerify = can(r.user, 'audit.verify');
   render(r, {
     title: o.reference_no,
@@ -139,7 +141,12 @@ function observationDetail(r) {
       <section class="card">
         <h2>Original finding</h2>
         <p>${o.finding}</p>
-        <dl class="kv"><dt>Area</dt><dd>${o.area.replaceAll('_',' ')}</dd><dt>Source reference</dt><dd>${o.source_reference || 'Not supplied'}</dd><dt>Raised by</dt><dd>${o.creator_name}</dd><dt>Accountable owner</dt><dd>${o.owner_name || 'Unassigned'}</dd><dt>Target date</dt><dd>${o.due_on || 'Not set'}</dd><dt>Created</dt><dd>${o.created_at}</dd></dl>
+        <dl class="kv"><dt>Area</dt><dd>${o.area.replaceAll('_',' ')}</dd><dt>Source reference</dt><dd>${o.source_reference || 'Not supplied'}</dd><dt>आर्थिक वर्ष</dt><dd>${o.financial_year || 'नोंद नाही'}</dd><dt>ऑडिट रिपोर्ट</dt><dd>${o.audit_report_reference || 'नोंद नाही'}</dd><dt>संबंधित रक्कम</dt><dd>${o.amount_paise == null ? 'नोंद नाही' : '₹' + (o.amount_paise / 100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</dd><dt>कायद्याचा / उपविधीचा संदर्भ</dt><dd>${o.statutory_reference || 'नोंद नाही — तज्ज्ञ पडताळणी आवश्यक'}</dd><dt>Raised by</dt><dd>${o.creator_name}</dd><dt>Accountable owner</dt><dd>${o.owner_name || 'Unassigned'}</dd><dt>Target date</dt><dd>${o.due_on || 'Not set'}</dd><dt>Created</dt><dd>${o.created_at}</dd></dl>
+      </section>
+      <section class="card">
+        <h2>अपरिवर्तनीय कृती इतिहास · Evidence trail</h2>
+        <p class="muted">मूळ निरीक्षण आणि त्यानंतरच्या प्रतिसाद/पडताळणीची नोंद स्वतंत्र इतिहासात जोडली जाते. जुनी नोंद बदलून टाकता येत नाही.</p>
+        ${events.length ? html`<ol class="timeline">${events.map(e => html`<li><strong>${e.event_type.replaceAll('_',' ')}</strong> · ${e.actor_name}<br><span class="muted">${e.created_at} · ${e.from_status || '—'} → ${e.to_status || '—'}</span>${e.note ? html`<p>${e.note}</p>` : ''}</li>`)}</ol>` : html`<p class="muted">इतिहास नोंद उपलब्ध नाही.</p>`}
       </section>
       <section class="card">
         <h2>Management response &amp; remediation</h2>
