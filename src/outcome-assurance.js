@@ -114,8 +114,6 @@ export function buildOutcomeAssurance({ resolutions, actions, requests, orders, 
           'Ask the named obligation owner to verify the service outcome and preserve vendor evidence.','/admin/contracts');
       }
     }
-    // Keep these values separate in the model for reviewers; never total them into a fictitious cost.
-    order.assuranceTotals = Object.freeze({ receivedPaise, acceptedPaise, capturedInvoicePaise:invoicePaise, verifiedInvoicePaise });
   }
 
   const severityOrder = { BLOCKER:0, HIGH:1, REVIEW:2 };
