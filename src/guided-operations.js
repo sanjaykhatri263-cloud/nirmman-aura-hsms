@@ -1,11 +1,13 @@
 import { addDays, istDate } from './dates.js';
-import { many } from './db.js';
+import { many, one, run, transaction } from './db.js';
+import { appendAudit } from './audit.js';
+import { can } from './auth.js';
 import { dataTrustFindings } from './data-trust.js';
 import { financeAssuranceSnapshot } from './finance-assurance.js';
 import { utilityInvoiceSnapshot } from './utility-invoice-assurance.js';
 import { utilityReconciliationSnapshot } from './utility-reconciliation.js';
 import { badge, card, fmtDate, html, table } from './html.js';
-import { render, requireUser } from './pages/common.js';
+import { flashRedirect, render, requireUser, text, UserError, validDate } from './pages/common.js';
 
 /**
  * A plain-language daily brief assembled from existing operational registers.
@@ -16,6 +18,10 @@ import { render, requireUser } from './pages/common.js';
  * Cross-register attention signals for the daily brief. These are grouped prompts,
  * not a second ledger: every item links back to the authoritative source register.
  */
+export function attentionSignalKey(signal) {
+  return `attention:${signal.area}|${signal.title}|${signal.href}`;
+}
+
 export function operatingAttentionSnapshot(db, today = istDate()) {
   const signals = [];
   const add = (priority, area, title, count, detail, href) => {
@@ -72,11 +78,20 @@ function dailyBriefPage(r) {
   const today = istDate();
   const weekEnd = addDays(today, 7);
   const attention = operatingAttentionSnapshot(db, today);
+  const canCreateFollowUp = can(r.user, 'governance.manage');
+  const officers = canCreateFollowUp ? many(db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name COLLATE NOCASE") : [];
   const attentionRows = attention.signals.slice(0, 12).map(x => [
     badge(x.priority === 'HIGH' ? 'High attention' : x.priority === 'REVIEW' ? 'Review' : 'Information', x.priority === 'HIGH' ? 'bad' : x.priority === 'REVIEW' ? 'warn' : 'muted'),
     html`<strong>${x.title}</strong><small class="muted">${x.area} · ${x.count} record(s)</small>`,
     x.detail,
-    html`<a href="${x.href}">Open source ↗</a>`,
+    html`<a href="${x.href}">Open source ↗</a>
+      ${canCreateFollowUp ? html`<form method="post" action="/admin/attention-follow-ups" class="form" style="min-width:220px;margin-top:.5rem">
+        <input type="hidden" name="_csrf" value="${r.csrf}">
+        <input type="hidden" name="signal_key" value="${attentionSignalKey(x)}">
+        <label>Owner<select name="owner_user_id" required><option value="">Choose officer</option>${officers.map(u=>html`<option value="${u.id}">${u.name} · ${u.role}</option>`)}</select></label>
+        <label>Target date<input type="date" name="due_on" min="${today}" value="${weekEnd}" required></label>
+        <button type="submit" class="small">Create follow-up</button>
+      </form>` : ''}`,
   ]);
 
   const actions = many(db, `SELECT a.id, a.title, COALESCE(u.name, a.assigned_to, 'Unassigned') AS owner,
@@ -197,6 +212,43 @@ function dailyBriefPage(r) {
   `});
 }
 
+function createAttentionFollowUp(r) {
+  requireUser(r, 'governance.manage');
+  const db = r.c.db;
+  const key = text(r.fields.signal_key, 1200);
+  const signal = operatingAttentionSnapshot(db).signals.find(item => attentionSignalKey(item) === key);
+  if (!signal) throw new UserError('This signal has changed or is no longer active. Refresh Today and review the source register.');
+  const ownerRaw = text(r.fields.owner_user_id, 12);
+  const ownerId = Number(ownerRaw);
+  const due = text(r.fields.due_on, 10);
+  if (!/^[0-9]+$/.test(ownerRaw) || !Number.isSafeInteger(ownerId) || ownerId <= 0 ||
+      !one(db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", ownerId)) {
+    throw new UserError('Choose an active committee officer as the accountable owner.');
+  }
+  if (!validDate(due) || due < istDate()) throw new UserError('Choose today or a future target date.');
+  const existing = one(db, "SELECT id FROM committee_actions WHERE attention_source_key = ? AND status IN ('OPEN','IN_PROGRESS')", key);
+  if (existing) {
+    flashRedirect(r, '/admin/actions', 'info', 'An active follow-up already exists for this signal. Open the action tracker to update it.');
+    return;
+  }
+  const owner = one(db, 'SELECT name FROM users WHERE id = ?', ownerId);
+  const title = `Review: ${signal.title}`.slice(0, 240);
+  const details = [`Control signal: ${signal.title} (${signal.count} record(s)).`, signal.detail,
+    `Source register: ${signal.href}`,
+    'Review the underlying evidence and record the outcome. This prompt is not a finding of fault or a legal/compliance conclusion.'
+  ].join(' ');
+  const now = new Date().toISOString();
+  transaction(db, () => {
+    const saved = run(db, `INSERT INTO committee_actions
+      (title, details, assigned_to, assignee_user_id, due_on, status, created_by, created_at, updated_at, attention_source_key)
+      VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?, ?, ?)`,
+      title, details, owner.name, ownerId, due, r.user.id, now, now, key);
+    appendAudit(db, { actorId: r.user.id, action: 'ATTENTION_SIGNAL_FOLLOW_UP_CREATED', entity: 'committee_actions', entityId: saved.lastId,
+      payload: { sourceKey: key, title, ownerId, dueOn: due, sourceHref: signal.href } });
+  });
+  flashRedirect(r, '/admin/actions', 'ok', 'Accountable follow-up created. Track its owner, target date and closure in the Action Tracker.');
+}
 export function guidedOperationsRoutes(router) {
-  router.get('/admin/today', dailyBriefPage);
+  router.get('/admin/today', dailyBriefPage)
+    .post('/admin/attention-follow-ups', createAttentionFollowUp, { back: '/admin/today' });
 }

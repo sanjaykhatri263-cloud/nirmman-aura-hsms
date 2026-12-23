@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { migrate, one, openDatabase, run } from '../src/db.js';
-import { operatingAttentionSnapshot } from '../src/guided-operations.js';
+import { attentionSignalKey, operatingAttentionSnapshot } from '../src/guided-operations.js';
 
 let db;
 function setup() {
@@ -41,4 +41,12 @@ test('signals are prioritised without turning them into source transactions', ()
   const priorities = snapshot.signals.map(x => x.priority);
   assert.deepEqual(priorities, [...priorities].sort((a,b) => ({HIGH:0,REVIEW:1,INFO:2}[a])-({HIGH:0,REVIEW:1,INFO:2}[b])));
   assert.equal(one(db, 'SELECT COUNT(*) AS n FROM audit_observations').n, 0);
+});
+
+test('attention follow-up keys are stable and distinguish source registers', () => {
+  const first = { area: 'Utility evidence', title: 'Missing voucher link', href: '/admin/utility-reconciliation' };
+  const same = { ...first };
+  const other = { ...first, href: '/admin/vouchers' };
+  assert.equal(attentionSignalKey(first), attentionSignalKey(same));
+  assert.notEqual(attentionSignalKey(first), attentionSignalKey(other));
 });
