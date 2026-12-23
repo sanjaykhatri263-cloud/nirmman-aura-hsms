@@ -21,7 +21,7 @@ The current application includes member billing and statements, receipt recordin
 
 These capabilities are separate registers and control workflows. They do **not** yet constitute a complete double-entry accounting system or a certified set of financial statements.
 
-## Material boundaries and known gaps
+## Material boundaries and known gaps\n\nThe Render production Blueprint is committed but not applied. Render planning currently stops at `need_payment_info`; no live application service, persistent disk or customer database has been created. The proposed base hosting configuration is approximately USD $26.25/month (1 CPU / 2 GB compute plus 5 GB disk), before object storage, email, bandwidth, taxes and currency conversion. A separate customer-approved payment setup is required.
 
 | Area | Current capability | Required before pilot / production |
 |---|---|---|
@@ -33,10 +33,10 @@ These capabilities are separate registers and control workflows. They do **not**
 | Taxes and statutory treatment | Voucher TDS support and compliance evidence registers exist. | CA/advocate must validate tax applicability, rates, return periods, filing evidence, statutory books, bye-laws and current Maharashtra requirements. |
 | Data migration | Controlled migration tooling and validation exist. | Source-to-target reconciliation, exception sign-off, sample member confirmation, rollback rehearsal and signed cutover approval. |
 | Security and privacy | Authenticated roles, permission checks, audit events and encrypted backup tooling exist. | Threat/security review, account lifecycle, MFA/OTP delivery review, secrets handling, access-log review, retention/privacy policy and incident-response ownership. |
-| Backup and recovery | Encrypted backup and restore tooling exists. | Production storage, off-site copy, key custody, automated backup monitoring and a successful restore drill with measured RPO/RTO. |
+| Backup and recovery | Encrypted local archives plus S3-compatible private object-store upload with signed PUT/HEAD size and SHA-256 metadata verification. | Configure provider and private bucket, least-privilege upload credentials, separate restore credentials and lifecycle policy; escrow keys; retrieve and restore in isolation; measure RPO/RTO. Remote restore has not yet been demonstrated for a customer. |
 | Notifications | Notification abstraction and dry-run modes exist. | Configure and test an approved delivery provider, consent/recipient controls, failure handling and message templates. |
 | Usability | Role workspaces, My Work, Simple Mode, quick navigation and bilingual labels exist. | Task-based acceptance with actual non-technical committee/member representatives in Marathi and English, on low-end Android and desktop. |
-| Operations | Health and management workspaces exist. | Named system owner, support process, update/release process, monitoring/alerts, documented maintenance windows and recovery contacts. |
+| Hosting and persistence | Render Blueprint prepared for a dedicated 1 CPU / 2 GB web service and 5 GB persistent disk; no production service has been provisioned. | Explicit recurring-cost approval, Render billing setup, persistent-volume/restart verification, one-instance operations and deployment interruption acceptance. |\n| Operations | Health and management workspaces exist. | Named system owner, support process, update/release process, monitoring/alerts, documented maintenance windows and recovery contacts. |
 
 ## Gate 1 — Public demonstration
 
