@@ -310,3 +310,11 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Added pending independent closure reviews to the Task Command Centre and Committee Briefing Pack so completed-but-unverified actions remain visible to the people responsible for governance.
 - Review queue items are distinct from open operational tasks; they are not counted as overdue tasks using the action delivery deadline.
 - Schema v37 adds the accountability-change history. No automatic reminders, reassignment, deadline extension or reviewer assignment is performed.
+
+## Role-aware personal work & independent review inbox
+
+- Expanded the officer's personal work page into a prioritised delivery inbox spanning assigned committee actions, work orders, contract obligations and resident requests.
+- Delivery items are ordered using transparent signals: overdue target date, resident request age (7+ / 14+ days), then upcoming target dates. Resident requests retain their received-age indicator and are not assigned an invented due date.
+- Added a separate independent closure-review section only for users with the existing `governance.manage` permission. It excludes the current user's own completion submissions and links to the authoritative action tracker for the decision.
+- Delivery work and independent checking remain separate responsibilities and separate counts. The inbox is read-only; it does not auto-assign, approve, re-date, send notifications or mutate source records.
+- This is an in-app work surface, not an email/SMS reminder service or a substitute for officers reviewing the underlying evidence.
