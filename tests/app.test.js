@@ -778,11 +778,11 @@ describe('society app', () => {
     assert.equal(saved.closure_review_status, 'VERIFIED');
     assert.equal(saved.closure_verified_by, secretaryId);
     assert.ok(saved.closure_verified_at);
-    run(app.c.db, 'UPDATE users SET active = 0 WHERE id = ?', secretaryId);
     const finalPage = await secretary.get('/admin/actions');
     assert.match(finalPage.text, /Independently verified/);
     assert.match(finalPage.text, /History · 6 event\(s\)/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_CLOSURE_VERIFIED' AND entity_id = ?", String(action.id)));
+    run(app.c.db, 'UPDATE users SET active = 0 WHERE id = ?', secretaryId);
 
   });
 
