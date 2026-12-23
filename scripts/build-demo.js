@@ -465,6 +465,48 @@ async function addGateDemoActivity(app, base, member) {
     person_name: 'Sample Courier Agent', phone: '9000000006', vehicle: '',
     package_ref: 'DEMO-AWB-002', purpose_note: 'Parcel awaiting resident response · sample only',
   });
+
+  // Historical Gate activity is tied to actual demo flats and their resident logins.
+  // Every visit follows the same request -> resident decision -> gate admission/exit workflow.
+  const periods = [previousMonth(previousMonth(istDate().slice(0, 7))), previousMonth(istDate().slice(0, 7)), istDate().slice(0, 7)];
+  const sampleFlats = many(db, "SELECT id,wing,number FROM flats WHERE active=1 AND NOT (wing='A' AND number='304') ORDER BY wing,length(number),number").slice(0, 12);
+  const categories = ['VISITOR', 'FOOD_DELIVERY', 'COURIER', 'CAB', 'SERVICE_TECHNICIAN', 'FOOD_DELIVERY'];
+  const providers = ['Visitor / Personal', 'Swiggy', 'Amazon', 'Uber', 'Urban Company', 'Zomato'];
+  for (let i = 0; i < sampleFlats.length; i += 1) {
+    const flat = sampleFlats[i];
+    const period = periods[Math.floor(i / 4)];
+    const day = ['06', '12', '18', '22'][i % 4];
+    const visitDate = `${period}-${day}`;
+    const reference = `DEMO-GATE-${period}-${flat.wing}-${flat.number}`;
+    await submit(gate, '/gate', '/gate/visits', {
+      category: categories[i % categories.length], provider: providers[i % providers.length],
+      flat_id: String(flat.id), person_name: `Sample ${categories[i % categories.length].replaceAll('_', ' ').toLowerCase()} ${String(i + 1).padStart(2, '0')}`,
+      phone: '', vehicle: '', package_ref: reference, purpose_note: 'Synthetic historical Gate journey linked to this flat and resident.',
+    });
+    const visit = one(db, 'SELECT id FROM gate_visits WHERE package_ref=?', reference);
+    const resident = one(db, "SELECT email FROM users WHERE active=1 AND role='MEMBER' AND flat_id=? ORDER BY id LIMIT 1", flat.id);
+    must(visit && resident?.email, `No resident or Gate record was linked to ${flat.wing}-${flat.number}`);
+    const residentClient = makeClient(base);
+    must((await signIn(app, residentClient, resident.email)) === '/me', `Resident sign-in failed for ${flat.wing}-${flat.number}`);
+    const outcome = i % 4;
+    if (outcome !== 1) {
+      const decision = outcome === 0 ? 'DENIED' : 'APPROVED';
+      await submit(residentClient, '/me/gate-alerts', `/me/gate-alerts/${visit.id}/respond`, { decision });
+      if (decision === 'APPROVED') {
+        await submit(gate, '/gate', `/gate/visits/${visit.id}/admit`, {});
+        if (outcome === 2) await submit(gate, '/gate', `/gate/visits/${visit.id}/exit`, {});
+      }
+    }
+    const stamp = `${visitDate}T${String(9 + (i % 7)).padStart(2, '0')}:15:00+05:30`;
+    run(db, `UPDATE gate_visits SET created_at=?,updated_at=?,
+      member_responded_at=CASE WHEN member_response IS NOT NULL THEN ? ELSE NULL END,
+      admitted_at=CASE WHEN status IN ('ADMITTED','EXITED') THEN ? ELSE NULL END,
+      exited_at=CASE WHEN status='EXITED' THEN ? ELSE NULL END WHERE id=?`,
+      stamp, stamp, stamp, stamp, stamp, visit.id);
+    run(db, 'UPDATE gate_visit_events SET created_at=? WHERE visit_id=?', stamp, visit.id);
+  }
+  must(one(db, 'SELECT COUNT(*) AS n FROM gate_visits WHERE substr(created_at,1,7) IN (?,?,?)', ...periods).n >= 14,
+    'Three-month Gate sample activity was not generated.');
   return gate;
 }
 
