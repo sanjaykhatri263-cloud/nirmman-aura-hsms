@@ -180,3 +180,34 @@ export function buildCorrectionReport(issues) {
   ]);
   return '\uFEFF' + [headers, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
+
+
+/**
+ * Creates an auditable row-accounting summary for a staged migration preview.
+ * Warning rows may overlap accepted rows; the other four counts partition source rows.
+ */
+export function buildMigrationReconciliation({ sourceRows, acceptedRows, duplicateRows, rejectedRows, warningRows = 0 }) {
+  const counts = { sourceRows, acceptedRows, duplicateRows, rejectedRows, warningRows };
+  for (const [key, value] of Object.entries(counts)) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new ImportValidationError('Reconciliation counts must be non-negative whole numbers.', 'INVALID_RECONCILIATION');
+    }
+  }
+  const accountedRows = acceptedRows + duplicateRows + rejectedRows;
+  if (accountedRows !== sourceRows) {
+    throw new ImportValidationError('Every source row must be accounted for exactly once before reconciliation can be marked complete.', 'INCOMPLETE_RECONCILIATION');
+  }
+  if (warningRows > sourceRows) {
+    throw new ImportValidationError('Warning row count cannot exceed source row count.', 'INVALID_RECONCILIATION');
+  }
+  return Object.freeze({
+    status: 'RECONCILED',
+    sourceRows,
+    acceptedRows,
+    duplicateRows,
+    warningRows,
+    rejectedRows,
+    accountedRows,
+    policy: 'ROW_COUNTS_ONLY_NO_SOURCE_RECORDS_CHANGED',
+  });
+}
