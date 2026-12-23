@@ -164,3 +164,19 @@ export function flatImportApplyBlockers(items) {
     return [];
   });
 }
+
+
+/** Build a spreadsheet-safe, downloadable correction report without mutating source data. */
+export function buildCorrectionReport(issues) {
+  const cell = (value) => {
+    let text = String(value ?? '');
+    if (/^[=+\\-@\\t\\r]/.test(text)) text = "'" + text;
+    return /[",\\r\\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const headers = ['source_row', 'issue_code', 'issue', 'next_step'];
+  const rows = (Array.isArray(issues) ? issues : []).map((issue) => [
+    issue.row ?? '', issue.code ?? 'VALIDATION', issue.message ?? 'Review this row',
+    'Correct the source CSV using the supplied template, then upload a fresh dry run.',
+  ]);
+  return '\\uFEFF' + [headers, ...rows].map((row) => row.map(cell).join(',')).join('\\r\\n') + '\\r\\n';
+}
