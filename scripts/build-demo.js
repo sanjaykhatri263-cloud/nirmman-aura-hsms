@@ -444,7 +444,7 @@ function rewriteTags(html, pageDir, session, ctx) {
 function decoratePage(html, pageDir, session, ctx) {
   const banner =
     '<div class="demo-banner" role="note" style="background:#fff4c2;color:#2b2100;border-bottom:1px solid #e5c76b;padding:8px 16px;font:14px/1.4 system-ui,sans-serif">' +
-    `<strong>Demo.</strong> Sample data made up for this copy. Nothing here is saved. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
+    `<strong>Demo.</strong> Illustrative sample data; the committee roster is transcribed from a supplied image and remains unverified. Nothing here is saved. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
   const script = `<script src="${relFile(pageDir, 'static/demo.js')}" defer></script>`;
   let out = rewriteTags(html, pageDir, session, ctx);
   // Receipts print their verification address as text. Link it to the copied check page when there is one.
@@ -474,7 +474,7 @@ function landingPage({ office, member, receipt }) {
 <body>
 <main class="wrap">
 <h1>Housing society app: demo</h1>
-<p>A copy of the app's screens, filled with made-up sample data. Nothing you do here is saved, and no real society's records are shown.</p>
+<p>A copy of the app's screens with illustrative sample data. The committee roster is transcribed from a supplied image and remains unverified. Nothing you do here is saved.</p>
 <ul>
 <li><a href="${relDir('', office)}">Office view</a>: overview, flats, billing, payments, deposits, approvals, documents, compliance, notices, backups and the audit log.</li>
 <li><a href="${relDir('', member)}">Member view</a>: sample flat A-304, with dues, deposits, payments, receipts, documents, notices and requests.</li>

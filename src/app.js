@@ -35,6 +35,7 @@ import { resolutionExecutionRoutes } from './resolution-execution.js';
 import { projectLifecycleRoutes } from './project-lifecycle.js';
 import { committeeBriefingRoutes } from './committee-briefing.js';
 import { committeeAccountabilityRoutes } from './committee-accountability.js';
+import { committeeDirectoryRoutes } from './committee-directory.js';
 import { facilitiesReliabilityRoutes } from './facilities-reliability.js';
 import { utilityCostIntelligenceRoutes } from './utility-cost-intelligence.js';
 import { utilityRegisterRoutes } from './utility-register.js';
@@ -144,6 +145,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   projectLifecycleRoutes(router);
   committeeBriefingRoutes(router);
   committeeAccountabilityRoutes(router);
+  committeeDirectoryRoutes(router);
   facilitiesReliabilityRoutes(router);
   utilityCostIntelligenceRoutes(router);
   utilityRegisterRoutes(router);
