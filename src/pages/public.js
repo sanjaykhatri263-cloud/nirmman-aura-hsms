@@ -71,6 +71,24 @@ function loginPage(r) {
   });
 }
 
+
+async function postLogin(r) {
+  if (limited(ipOf(r), 'login', 20)) {
+    throw new UserError('Too many attempts from this connection. Wait 15 minutes and try again.');
+  }
+  const identifier = text(r.fields.identifier, 254);
+  if (!isValidIdentifier(normalizeIdentifier(identifier))) {
+    throw new UserError('Enter the email address or the 10-digit mobile number the office has on record.');
+  }
+  const { challengeId } = await startLogin(
+    { db: r.c.db, otpKey: r.c.keys.otp, notifier: r.c.notifier, societyName: r.c.society.name, now: Date.now() },
+    identifier,
+  );
+  // The same message whether or not a code was sent, so the form cannot reveal who is registered.
+  if (challengeId) setCookie(r.res, OTP_COOKIE, challengeId, { maxAge: 600, secure: r.c.config.cookieSecure });
+  flashRedirect(r, '/login/code', 'info', 'If that contact is registered, a 6-digit code has been sent. It expires in 10 minutes.');
+}
+
 function codePage(r) {
   if (r.user) return redirect(r.res, homeFor(r.user));
   const pending = Boolean(r.cookies[OTP_COOKIE]);
