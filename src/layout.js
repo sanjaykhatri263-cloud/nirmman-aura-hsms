@@ -114,7 +114,7 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
   ${user ? html`<nav class="mobile-dock" aria-label="Quick navigation">
     ${(user.role === 'MEMBER'
       ? [['/me','⌂','Home'],['/me/statement','▤','Statement'],['/me/requests','＋','Requests'],['/me/notices','◉','Notices']]
-      : [['/admin/today','☀','Today'],['/admin/my-work','✓','My work'],['/admin/requests','◌','Helpdesk'],['/admin/finance','₹','Finance'],['/admin/work-orders','⚙','Works']].filter(([href]) => href === '/admin' || can(user, 'admin.view')))
+      : [['/admin/today','☀','Today'],['/admin/my-work','✓','My work'],['/admin/society-brain','✧','Brain'],['/admin/requests','◌','Helpdesk'],['/admin/finance','₹','Finance'],['/admin/work-orders','⚙','Works']].filter(([href]) => href === '/admin' || can(user, 'admin.view')))
       .map(([href, icon, label]) => html`<a href="${href}" ${raw(isActive(path, href) ? 'aria-current="page"' : '')}><span aria-hidden="true">${icon}</span><small>${label}</small></a>`)}
   </nav>` : ''}
 </header>
