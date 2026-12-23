@@ -1225,13 +1225,34 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/data-import')).status, 403);
   });
 
-  test('monthly MIS export is available to authorised committee users', async () => {
-    const res = await chair.get('/admin/exports/monthly_mis');
-    assert.equal(res.status, 200);
-    assert.match(res.headers.get('content-type'), /text\/csv/);
-    assert.match(res.raw.toString('utf8'), /Bills raised/);
-  });
+  test('monthly MIS includes approved vendor spend only, excluding pending and rejected vouchers', async () => {
+    const before = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(before.status, 200);
+    const beforeCsv = before.raw.toString('utf8');
+    const beforeRow = beforeCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
+    assert.ok(beforeRow, 'December sample-data row should exist');
+    const beforeSpend = Number(beforeRow.split(',')[3]);
 
+    const createdAt = new Date().toISOString();
+    const entries = [
+      ['VCH/MIS-APPROVED', 123456789, 'APPROVED'],
+      ['VCH/MIS-PENDING', 234567891, 'PENDING_APPROVAL'],
+      ['VCH/MIS-REJECTED', 345678912, 'REJECTED'],
+    ];
+    for (const [voucherNo, grossPaise, status] of entries) {
+      run(app.c.db, `INSERT INTO vouchers
+        (voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,expense_category,status,created_by,created_at)
+        VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', '2026-12-22', 'NEFT', 'OTHER', ?, 1, ?)`,
+      voucherNo, grossPaise, grossPaise, status, createdAt);
+    }
+    const after = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(after.status, 200);
+    const afterCsv = after.raw.toString('utf8');
+    const afterRow = afterCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
+    assert.ok(afterRow, 'December sample-data row should remain present');
+    const afterSpend = Number(afterRow.split(',')[3]);
+    assert.equal(Math.round((afterSpend - beforeSpend) * 100), 123456789);
+  });
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
     const res = await chair.get('/admin/exports/payments');
     assert.equal(res.status, 200);

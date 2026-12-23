@@ -912,7 +912,7 @@ const EXPORTS = {
             FROM payments WHERE status = 'CLEARED'
           UNION ALL
           SELECT substr(paid_on, 1, 7), 0, 0, gross_paise, 0, 0, 1
-            FROM vouchers
+            FROM vouchers WHERE status = 'APPROVED'
         ) activity
        GROUP BY month ORDER BY month
     `).map((x) => [
