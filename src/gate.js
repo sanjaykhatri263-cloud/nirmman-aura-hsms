@@ -12,6 +12,7 @@ const TYPE=Object.fromEntries(TYPES);
 const STATUS={AWAITING_MEMBER:'Waiting for flat approval',APPROVED:'Approved · waiting at gate',DENIED:'Declined',ADMITTED:'Inside society',EXITED:'Exited',CANCELLED:'Cancelled',EXPIRED:'Expired'};
 const stateBadge=s=>badge(STATUS[s]||s,['APPROVED','ADMITTED','EXITED'].includes(s)?'good':s==='AWAITING_MEMBER'?'warn':s==='DENIED'?'bad':'muted');
 const gateUser=u=>u?.role==='GATE'||can(u,'gate.configure');
+export function canRespondToGateAlert(user){return Boolean(user&&user.role!=='GATE'&&user.flat_id!=null&&Number(user.flat_id)>0);}
 export function gateNotificationTarget(provider,member){
  if(provider==='webhook'&&member?.phone)return {channel:'whatsapp',to:member.phone};
  if(provider==='resend'&&member?.email)return {channel:'email',to:member.email};
@@ -23,7 +24,7 @@ function desk(r){
  requireUser(r,'gate.view'); if(!gateUser(r.user))throw new HttpError(403,'Assigned gate operator access required.');
  const db=r.c.db,today=new Date().toISOString().slice(0,10);
  const flats=many(db,'SELECT id,wing,number FROM flats WHERE active=1 ORDER BY wing,number');
- const rows=many(db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE substr(g.created_at,1,10)=? ORDER BY g.created_at DESC LIMIT 100',today);
+ const rows=many(db,\"SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE substr(g.created_at,1,10)=? OR g.status IN ('AWAITING_MEMBER','APPROVED','ADMITTED') ORDER BY CASE WHEN g.status IN ('AWAITING_MEMBER','APPROVED','ADMITTED') THEN 0 ELSE 1 END,g.created_at DESC LIMIT 150\",today);
  const waiting=rows.filter(x=>x.status==='AWAITING_MEMBER').length,approved=rows.filter(x=>x.status==='APPROVED').length,inside=rows.filter(x=>x.status==='ADMITTED').length;
  const entryBody=html`
   <label class="field"><span>Arrival type · आगमन प्रकार</span><select name="category" required><option value="">Select type</option>`+TYPES.map(([v,l])=>html`<option value="${v}">${l}</option>`)+html`</select></label>
@@ -35,7 +36,7 @@ function desk(r){
  <header class="page-heading gate-heading"><p class="eyebrow">CLEARBLOCK A-TO-Z · SMART GATE</p><h1>Gate desk · गेट नियंत्रण</h1><p class="muted">प्रकार निवडा → फ्लॅट निवडा → सदस्याची मंजुरी मिळवा.</p></header>
  <section class="cards gate-pulse">${card('Approval pending',String(waiting),'Member response',waiting?'warn':'')}${card('Approved · at gate',String(approved),'Ready for entry',approved?'info':'')}${card('Currently inside',String(inside),'Recorded entries',inside?'good':'')}</section>
  <section class="panel gate-quick-panel"><p class="eyebrow">QUICK ENTRY · FAST FOR SECURITY</p><h2>New arrival / नवीन आगमन</h2><p class="muted">Zomato, Swiggy, Blinkit, Zepto, Amazon, courier, cab आणि इतर पर्याय आधीच दिले आहेत.</p>${entryForm}</section>
- <section class="panel"><p class="eyebrow">TODAY · LIVE REGISTER</p><h2>Today's arrivals</h2>${table([{label:'Time'},{label:'Type / provider'},{label:'Person'},{label:'Flat'},{label:'Status'},{label:'Action'}],rows.map(v=>[fmtDateTime(v.created_at),TYPE[v.category]||v.category,v.person_name,v.wing+'-'+v.number,stateBadge(v.status),v.status==='APPROVED'?html`<form method="post" action="/gate/visits/${v.id}/admit"><input type="hidden" name="_csrf" value="${r.csrf}"><button>Admit</button></form>`:v.status==='ADMITTED'?html`<form method="post" action="/gate/visits/${v.id}/exit"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="button-secondary">Mark exit</button></form>`:'—']),{empty:'No arrivals recorded today.'})}</section>
+ <section class="panel"><p class="eyebrow">TODAY · LIVE REGISTER</p><h2>Today + open visits · आजच्या व प्रलंबित नोंदी</h2><p class=\"muted\">Visitors who are still awaiting approval, inside the society or not yet marked exited remain visible across shift changes.</p>${table([{label:'Time'},{label:'Type / provider'},{label:'Person'},{label:'Flat'},{label:'Status'},{label:'Action'}],rows.map(v=>[fmtDateTime(v.created_at),TYPE[v.category]||v.category,v.person_name,v.wing+'-'+v.number,stateBadge(v.status),v.status==='APPROVED'?html`<form method="post" action="/gate/visits/${v.id}/admit"><input type="hidden" name="_csrf" value="${r.csrf}"><button>Admit</button></form>`:v.status==='ADMITTED'?html`<form method="post" action="/gate/visits/${v.id}/exit"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="button-secondary">Mark exit</button></form>`:'—']),{empty:'No arrivals recorded today.'})}</section>
  <section class="panel gate-help"><h2>Guard quick guide · सुरक्षा रक्षकासाठी</h2><ol><li>योग्य प्रकार, फ्लॅट व नाव निवडा.</li><li>Alert पाठवा आणि सदस्याचा प्रतिसाद येईपर्यंत थांबा.</li><li>फक्त Approved नोंदीस Admit करा.</li><li>व्यक्ती बाहेर गेल्यावर Mark exit करा.</li><li>नेटवर्क बंद असल्यास अधिकृत manual emergency register वापरा.</li></ol></section>`});
 }
 async function createVisit(r){
@@ -59,7 +60,7 @@ async function createVisit(r){
  flashRedirect(r,'/gate','ok','Alert '+visitRef+' created. Member approval pending. Notification: '+delivery+'.');
 }
 function alerts(r){
- requireUser(r);if(r.user.role!=='MEMBER'||!r.user.flat_id)throw new HttpError(403,'Flat member access required.');
+ requireUser(r);if(!canRespondToGateAlert(r.user))throw new HttpError(403,'A verified flat-linked resident account is required.');
  const rows=many(r.c.db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE g.flat_id=? ORDER BY g.created_at DESC LIMIT 50',r.user.flat_id);
  const pending=rows.filter(v=>v.status==='AWAITING_MEMBER');
  render(r,{title:'Gate alerts',body:html`<header class="page-heading"><p class="eyebrow">CLEARBLOCK GATE · YOUR FLAT</p><h1>Gate alerts · गेट सूचना</h1><p class="muted">तुमच्या फ्लॅटसाठी आलेले visitor, food, courier, cab आणि service alerts येथे दिसतात.</p></header>
