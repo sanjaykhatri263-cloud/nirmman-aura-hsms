@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 35;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -985,6 +985,8 @@ export function migrate(db) {
   if (!requestColumns.includes('resolved_at')) db.exec('ALTER TABLE member_requests ADD COLUMN resolved_at TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS member_request_feedback_user_idx ON member_request_feedback(user_id, created_at)');
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
+  if (!actionColumns.includes('attention_source_key')) db.exec('ALTER TABLE committee_actions ADD COLUMN attention_source_key TEXT');
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS committee_action_attention_active_idx ON committee_actions(attention_source_key) WHERE attention_source_key IS NOT NULL AND status IN ('OPEN','IN_PROGRESS')");
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
   if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');
   if (!workOrderColumns.includes('assignee_user_id')) db.exec('ALTER TABLE work_orders ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
