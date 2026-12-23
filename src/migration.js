@@ -129,6 +129,7 @@ function stage(r) {
       const detail=flatPreview.errors.slice(0,6).map(issue=>'Row '+issue.row+': '+issue.message).join(' ');
       throw new UserError('Flat dry run blocked by '+flatPreview.errorCount+' issue(s). No batch was staged. '+detail);
     }
+    if(!flatPreview.ready) throw new UserError('The CSV has no valid flat rows to stage. Add at least one flat record and run the preview again.');
     candidates=flatPreview.accepted.map(item=>({wing:item.wing,number:item.number,floor:item.floor,carpet_sqft:item.carpetSqft,occupancy:item.occupancy,_row:item.sourceRow}));
     flatWarnings=flatPreview.warnings;
   } else {
