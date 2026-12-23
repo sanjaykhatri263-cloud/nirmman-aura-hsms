@@ -171,17 +171,24 @@
       if (!Audio) return;
       audioContext ||= new Audio();
       if (audioContext.state === 'suspended') audioContext.resume();
-      const oscillator = audioContext.createOscillator();
-      const gain = audioContext.createGain();
       const now = audioContext.currentTime;
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(740, now);
-      oscillator.frequency.exponentialRampToValueAtTime(520, now + .045);
-      gain.gain.setValueAtTime(.0001, now);
-      gain.gain.exponentialRampToValueAtTime(.035, now + .008);
-      gain.gain.exponentialRampToValueAtTime(.0001, now + .075);
-      oscillator.connect(gain); gain.connect(audioContext.destination);
-      oscillator.start(now); oscillator.stop(now + .08);
+      // A clearer two-part chime with a stronger, still short and comfortable envelope.
+      const voice = (type, startHz, endHz, peak, delay = 0) => {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(startHz, now + delay);
+        oscillator.frequency.exponentialRampToValueAtTime(endHz, now + delay + .085);
+        gain.gain.setValueAtTime(.0001, now + delay);
+        gain.gain.exponentialRampToValueAtTime(peak, now + delay + .009);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + delay + .14);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(now + delay);
+        oscillator.stop(now + delay + .15);
+      };
+      voice('triangle', 880, 660, .12);
+      voice('sine', 1320, 990, .045, .012);
     } catch { /* Audio is an enhancement; navigation never depends on it. */ }
   };
   if (soundToggle) {
