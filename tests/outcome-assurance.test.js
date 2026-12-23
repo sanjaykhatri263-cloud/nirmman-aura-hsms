@@ -33,8 +33,8 @@ test('keeps receipt, acceptance, invoice verification and contract aftercare dis
     obligations:[{purchase_order_id:10,title:'Quarterly maintenance',status:'OPEN',due_on:'2026-12-01'}],
   });
   assert.deepEqual(snapshot.signals.map(x=>x.code),[
-    'RECEIPT_AWAITING_INSPECTION','INVOICE_VALUE_EXCEEDS_ACCEPTANCE',
-    'ORDER_COMPLETED_WITH_ACCEPTANCE_GAP','CONTRACT_OBLIGATION_OVERDUE',
+    'INVOICE_VALUE_EXCEEDS_ACCEPTANCE','RECEIPT_AWAITING_INSPECTION',
+    'CONTRACT_OBLIGATION_OVERDUE','ORDER_COMPLETED_WITH_ACCEPTANCE_GAP',
   ]);
   assert.equal(snapshot.counts.blockers,1);
   assert.equal(snapshot.counts.high,2);
