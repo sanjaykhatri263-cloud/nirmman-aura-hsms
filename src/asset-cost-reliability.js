@@ -47,7 +47,7 @@ function assetCostReliabilityPage(r) {
       <p class="eyebrow">NIRMMAN INTELLIGENCE · FACILITIES ECONOMICS</p>
       <h1>Asset cost & reliability intelligence</h1>
       <p class="muted">Connect maintenance jobs, approved vouchers, service history, AMC visits and stores consumption. This is evidence-led review intelligence, not a prediction or accounting certification.</p>
-      <p><a href="/admin/assets">Asset register</a> · <a href="/admin/work-orders">Work orders</a> · <a href="/admin/contracts">AMC & contracts</a> · <a href="/admin/inventory">Stores & inventory</a></p>
+      <p><a href="/admin/lifecycle-assurance">Lifecycle Assurance Radar ↗</a> · <a href="/admin/assets">Asset register</a> · <a href="/admin/work-orders">Work orders</a> · <a href="/admin/contracts">AMC & contracts</a> · <a href="/admin/inventory">Stores & inventory</a></p>
     </header>
     <section class="grid-cards">
       ${card('Assets in view',String(summary.assets),'Retired assets excluded')}
