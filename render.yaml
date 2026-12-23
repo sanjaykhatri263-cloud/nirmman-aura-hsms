@@ -31,6 +31,20 @@ services:
         generateValue: true
       - key: BACKUP_PASSPHRASE
         generateValue: true
+      - key: HSMS_BACKUP_S3_ENDPOINT
+        sync: false
+      - key: HSMS_BACKUP_S3_BUCKET
+        sync: false
+      - key: HSMS_BACKUP_S3_REGION
+        value: auto
+      - key: HSMS_BACKUP_S3_ACCESS_KEY_ID
+        sync: false
+      - key: HSMS_BACKUP_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: HSMS_BACKUP_S3_PREFIX
+        value: hsms
+      - key: HSMS_BACKUP_OFFSITE_VERIFIED
+        value: "0"
       - key: NOTIFY_PROVIDER
         value: resend
       - key: NOTIFY_DRY_RUN
