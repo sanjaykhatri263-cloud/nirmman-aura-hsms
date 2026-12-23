@@ -92,7 +92,7 @@ function migrationPage(r) {
     </section>
     <h2>1 · Prepare a register</h2>
     <p>Download the matching template. Save Excel files as CSV UTF-8. Do not upload bank credentials, Aadhaar, PAN or personal identity documents.</p>
-    <p><a href="/admin/migration/template?entity=FLATS">Flat template</a> · <a href="/admin/migration/template?entity=MEMBERS">Member intake template</a> · <a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a></p>
+    <p><a href="/admin/migration/template?entity=FLATS">Flat template (ClearBlock)</a> · <a href="/admin/migration/template?entity=FLATS&amp;profile=india_register">Flat template (Indian register)</a> · <a href="/admin/migration/template?entity=MEMBERS">Member intake template</a> · <a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a></p>
     <h2>2 · Stage and validate</h2>
     <form method="post" action="/admin/migration/stage" enctype="multipart/form-data" class="form">
       <input type="hidden" name="_csrf" value="${r.csrf}">
