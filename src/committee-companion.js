@@ -123,7 +123,7 @@ function updateTask(r) {
   const id=idParam(r.params.id),db=r.c.db,task=one(db,'SELECT * FROM committee_onboarding_tasks WHERE id=?',id);
   if(!task)throw new UserError('ही कृती सापडली नाही.');
   if(task.status==='VERIFIED')throw new UserError('पडताळलेली कृती बदलता येत नाही. आवश्यक असल्यास स्वतंत्र पुनरावलोकन प्रक्रिया वापरा.');
-  const status=text(r.fields.status,'स्थिती',32),evidence=String(r.fields.evidence_reference||'').trim(),note=text(r.fields.note,'नोंद',1200);
+  const status=text(r.fields.status,32),evidence=String(r.fields.evidence_reference||'').trim(),note=text(r.fields.note,1200);
   const ownerRaw=String(r.fields.owner_user_id||'').trim(),owner=ownerRaw?Number(ownerRaw):null;
   const due=String(r.fields.due_on||'').trim()||null;
   if(!['OPEN','IN_PROGRESS','READY_FOR_REVIEW','NEEDS_HELP'].includes(status))throw new UserError('अवैध स्थिती.');
@@ -147,7 +147,7 @@ function reviewTask(r) {
   if(task.status!=='READY_FOR_REVIEW')throw new UserError('फक्त तपासणीसाठी सादर केलेली कृती तपासता येते.');
   if(task.updated_by===r.user.id)throw new UserError('स्वतः सादर केलेली कृती स्वतः पडताळता येत नाही.');
   if(!task.evidence_reference)throw new UserError('पुरावा संदर्भ नसताना पडताळणी शक्य नाही.');
-  const decision=text(r.fields.decision,'निर्णय',20),note=text(r.fields.review_note,'तपासणी नोंद',500);
+  const decision=text(r.fields.decision,20),note=text(r.fields.review_note,500);
   if(!['VERIFIED','RETURNED'].includes(decision)||note.length<8)throw new UserError('निर्णय आणि तपासणी नोंद तपासा.');
   const now=new Date().toISOString(),status=decision==='VERIFIED'?'VERIFIED':'IN_PROGRESS',event=decision==='VERIFIED'?'VERIFIED':'RETURNED';
   transaction(db,()=>{
