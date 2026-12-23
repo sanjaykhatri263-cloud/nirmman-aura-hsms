@@ -90,7 +90,7 @@ function isActive(path, href) {
   return href !== '/me' && href !== '/admin' && path.startsWith(`${href}/`);
 }
 function navFor(user, path, csrf) {
-  const gateNav = [['/gate', 'Gate desk', 'गेट डेस्क', 'gate.view'], ['/me/gate-alerts', 'Flat alerts', 'फ्लॅट सूचना', 'gate.view']];
+  const gateNav = [['/gate', 'Gate desk', 'गेट डेस्क', 'gate.view']];
   const items = user.role === 'GATE' ? gateNav.filter(([, , , action]) => can(user, action)) : user.role === 'MEMBER' ? MEMBER_NAV : ADMIN_NAV.filter(([, , , action]) => can(user, action));
   return html`<nav class="nav" id="main-navigation" aria-label="Main navigation">
     ${items.map(([href, en, mr]) => html`<a href="${href}" data-nav-tier="${ADVANCED_NAV.has(href) ? 'advanced' : 'essential'}" data-en="${en}" data-mr="${mr}"${raw(isActive(path, href) ? ' aria-current="page"' : '')}>${en}</a>`)}
