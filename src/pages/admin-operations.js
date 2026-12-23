@@ -377,6 +377,8 @@ function createCommitteeAction(r) {
   transaction(r.c.db, () => {
     const saved = run(r.c.db, `INSERT INTO committee_actions (meeting_id, title, details, assigned_to, assignee_user_id, due_on, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, meetingId, title, details, assignedTo, assigneeUserId, dueOn, r.user.id, now, now);
+    run(r.c.db, `INSERT INTO committee_action_events(action_id,event_type,to_status,note,actor_id,created_at)
+      VALUES(?,'CREATED','OPEN',?, ?, ?)`, saved.lastId, details, r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_CREATED', entity: 'committee_actions', entityId: saved.lastId, payload: { meetingId, dueOn, assigneeUserId } });
   });
   flashRedirect(r, '/admin/actions', 'ok', 'Action added to the committee follow-up tracker.');
@@ -393,7 +395,6 @@ function updateCommitteeAction(r) {
   const allowed = action.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : action.status === 'IN_PROGRESS' ? ['DONE', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh and choose the next available step.');
   const now = new Date().toISOString();
-  const fullAction = one(r.c.db, 'SELECT * FROM committee_actions WHERE id = ?', id);
   transaction(r.c.db, () => {
     run(r.c.db, `UPDATE committee_actions SET status = ?, completed_on = ?, completed_by = CASE WHEN ? = 'DONE' THEN ? ELSE completed_by END,
       closure_review_status = CASE WHEN ? = 'DONE' THEN 'PENDING' ELSE closure_review_status END,
