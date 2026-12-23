@@ -35,6 +35,15 @@ export function loadConfig(env = process.env) {
     backupMirrorDir: env.HSMS_BACKUP_MIRROR_DIR ? resolve(env.HSMS_BACKUP_MIRROR_DIR) : '',
     // Set only after an independently operated off-site copy and isolated restore have been evidenced.
     backupOffsiteVerified: env.HSMS_BACKUP_OFFSITE_VERIFIED === '1',
+    backupObjectStore: {
+      endpoint: env.HSMS_BACKUP_S3_ENDPOINT || '',
+      bucket: env.HSMS_BACKUP_S3_BUCKET || '',
+      region: env.HSMS_BACKUP_S3_REGION || '',
+      accessKeyId: env.HSMS_BACKUP_S3_ACCESS_KEY_ID || '',
+      secretAccessKey: env.HSMS_BACKUP_S3_SECRET_ACCESS_KEY || '',
+      prefix: env.HSMS_BACKUP_S3_PREFIX || 'hsms',
+      enabled: Boolean(env.HSMS_BACKUP_S3_ENDPOINT && env.HSMS_BACKUP_S3_BUCKET && env.HSMS_BACKUP_S3_REGION && env.HSMS_BACKUP_S3_ACCESS_KEY_ID && env.HSMS_BACKUP_S3_SECRET_ACCESS_KEY),
+    },
     notify: {
       provider: env.NOTIFY_PROVIDER || 'console',
       dryRun: env.NOTIFY_DRY_RUN !== '0',
