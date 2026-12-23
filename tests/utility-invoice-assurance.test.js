@@ -57,7 +57,7 @@ test('verified tanker invoice compares with linked valid deliveries in the invoi
 test('meter invoice without exact boundary readings is not interpolated or estimated',async()=>{
  const dir=await makeTempDir('hsms-utility-invoice-boundary-'),db=openTestDb(dir);
  try{
-  const {secretaryId,chairmanId}=seedSociety(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-NO-BOUNDARY',vendorId:supplier}),m=meter(db,secretaryId);
+  const {secretaryId}=seedSociety(db),chairmanId=verifier(db),supplier=vendor(db,'Water Supplier'),v=voucher(db,{no:'UV-NO-BOUNDARY',vendorId:supplier}),m=meter(db,secretaryId);
   reading(db,secretaryId,m,'2026-12-02',100000,'M-NEAR-START');
   reading(db,secretaryId,m,'2026-12-09',110000,'M-NEAR-END');
   invoiceLine(db,secretaryId,chairmanId,{voucherId:v,meterId:m,from:'2026-12-01',to:'2026-12-10',qty:10000});
