@@ -13,6 +13,7 @@ function committeeBriefingPage(r) {
   const today = istDate();
   const horizon = addDays(today, 60);
   const overdueActions = many(db, "SELECT id,title,due_on FROM committee_actions WHERE status IN ('OPEN','IN_PROGRESS') AND due_on IS NOT NULL AND due_on < ? ORDER BY due_on LIMIT 100", today);
+  const closureReviews = many(db, "SELECT id,title,updated_at,closure_evidence_reference FROM committee_actions WHERE status='DONE' AND closure_review_status='PENDING' ORDER BY updated_at LIMIT 100");
   const overdueWork = many(db, "SELECT id,title,due_on FROM work_orders WHERE status IN ('OPEN','IN_PROGRESS') AND due_on IS NOT NULL AND due_on < ? ORDER BY due_on LIMIT 100", today);
   const agedRequests = many(db, "SELECT id,body AS title,created_at FROM member_requests WHERE status='OPEN' AND date(created_at) <= date(?,'-7 day') ORDER BY created_at LIMIT 100", today);
   const pendingApprovals = many(db, "SELECT id,created_at FROM approvals WHERE status='PENDING' ORDER BY created_at LIMIT 100");
@@ -27,6 +28,7 @@ function committeeBriefingPage(r) {
     ...expiredContracts.map(x => ({ level:'Priority', tone:'bad', domain:'Contracts', item:x.title, detail:`Recorded end date ${fmtDate(x.end_on)} has passed.`, next:'Verify extension, replacement or closure against signed evidence.', href:'/admin/contracts', label:'Open contracts' })),
     ...disputedInvoices.map(x => ({ level:'Priority', tone:'bad', domain:'Finance', item:x.invoice_ref, detail:'Supplier invoice is marked disputed.', next:'Review dispute reason and supporting evidence before any settlement.', href:'/admin/po-fulfilment', label:'Open invoice assurance' })),
     ...overdueActions.map(x => ({ level:'Overdue', tone:'bad', domain:'Committee action', item:x.title, detail:`Due ${fmtDate(x.due_on)}.`, next:'Confirm accountable owner, revised target and evidence.', href:'/admin/actions', label:'Open actions' })),
+    ...closureReviews.map(x => ({ level:'Review', tone:'warn', domain:'Action closure', item:x.title, detail:`Completion submitted ${fmtDate(String(x.updated_at).slice(0,10))}; evidence ${x.closure_evidence_reference||'reference missing'}.`, next:'A different authorised officer must check the outcome and evidence.', href:'/admin/actions', label:'Review closure' })),
     ...overdueWork.map(x => ({ level:'Overdue', tone:'bad', domain:'Facilities', item:x.title, detail:`Due ${fmtDate(x.due_on)}.`, next:'Review service status, vendor dependency and closure evidence.', href:'/admin/work-orders', label:'Open work orders' })),
     ...agedRequests.map(x => ({ level:'Ageing', tone:'warn', domain:'Member service', item:x.title, detail:`Open since ${fmtDate(String(x.created_at).slice(0,10))}.`, next:'Provide a clear member update and confirm the next action.', href:'/admin/requests', label:'Open service desk' })),
     ...pendingApprovals.map(x => ({ level:'Waiting', tone:'warn', domain:'Approval', item:`Approval #${x.id}`, detail:'Awaiting an authorised independent decision.', next:'Review evidence and maker-checker separation.', href:'/admin/approvals', label:'Open approvals' })),
@@ -41,7 +43,7 @@ function committeeBriefingPage(r) {
     html`<a href="${x.href}">${x.label} →</a>`
   ]);
   const counts = {
-    actions: overdueActions.length, work: overdueWork.length, requests: agedRequests.length,
+    actions: overdueActions.length, closureReviews: closureReviews.length, work: overdueWork.length, requests: agedRequests.length,
     approvals: pendingApprovals.length, agenda: openAgenda.length, contracts: expiringContracts.length+expiredContracts.length,
     close: unreviewedClose.length, disputes: disputedInvoices.length
   };
@@ -60,6 +62,7 @@ function committeeBriefingPage(r) {
     <section class="grid-cards" aria-label="Committee attention summary">
       ${card('Priority signals',String(total),'Items surfaced across connected registers',total?'warn':'good')}
       ${card('Overdue actions',String(counts.actions),'Committee-owned commitments',counts.actions?'warn':'good')}
+      ${card('Closure reviews',String(counts.closureReviews),'Completed work awaiting independent check',counts.closureReviews?'warn':'good')}
       ${card('Overdue work',String(counts.work),'Facilities and vendor delivery',counts.work?'warn':'good')}
       ${card('Resident requests',String(counts.requests),'Open for more than seven days',counts.requests?'warn':'good')}
       ${card('Approvals waiting',String(counts.approvals),'Independent decision required',counts.approvals?'warn':'good')}
