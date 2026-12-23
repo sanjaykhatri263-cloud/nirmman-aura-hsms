@@ -16,7 +16,8 @@
     "backup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/backup.js create",
     "backup:list": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/backup.js list",
     "backup:verify": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/backup.js verify",
-    "restore": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/restore.js"
+    "restore": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/restore.js",
+    "preflight": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/preflight.js"
   },
   "license": "UNLICENSED"
 }
