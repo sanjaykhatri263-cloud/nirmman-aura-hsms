@@ -90,6 +90,9 @@ function migrationPage(r) {
       <input type="hidden" name="_csrf" value="${r.csrf}">
       <label for="migration-entity">Register type</label>
       <select id="migration-entity" name="entity" required><option value="FLATS">Flats / सदनिका</option><option value="MEMBERS">Member accounts (inactive)</option><option value="VENDORS">Vendors</option><option value="ASSETS">Assets</option></select>
+      <label for="flat-mapping-profile">Flat column profile (used for Flats)</label>
+      <select id="flat-mapping-profile" name="flat_mapping_profile"><option value="canonical">ClearBlock template — exact headings</option><option value="india_register">Common Indian society register — explicit aliases</option></select>
+      <p class="muted">The selected profile is shown in the preview. Unknown or duplicate mappings block staging; no source column is silently discarded.</p>
       <label for="migration-file">CSV UTF-8 file</label><input id="migration-file" name="csv" type="file" accept=".csv,text/csv" required>
       <button type="submit">Run dry-run preview</button>
     </form>
@@ -122,7 +125,7 @@ function stage(r) {
     let flatPreview;
     try {
       const existingFlats=many(r.c.db,'SELECT wing,number FROM flats');
-      flatPreview=previewFlatImport(source,existingFlats);
+      flatPreview=previewFlatImport(source,existingFlats,{profileId:String(r.fields.flat_mapping_profile||'canonical')});
     } catch(error) {
       if(error instanceof ImportValidationError) throw new UserError(error.message);
       throw error;
@@ -210,7 +213,7 @@ function stage(r) {
   }
   if(entity==='ASSETS')for(const item of clean){if(item.vendor_name&&!one(r.c.db,'SELECT id FROM vendors WHERE name=? COLLATE NOCASE AND active=1',item.vendor_name))throw new UserError('Dry run blocked: vendor "'+item.vendor_name+'" is not in the active vendor register. Import vendors first.');}
   const reconciliation=buildMigrationReconciliation({sourceRows:candidates.length,acceptedRows:clean.length,duplicateRows:duplicates,rejectedRows:0,warningRows:new Set(flatWarnings.map(w=>w.row)).size});
-  const preview={total:candidates.length,newRows:clean.length,duplicates,errors:0,warnings:flatWarnings,warningCount:flatWarnings.length,applyBlocked:flatWarnings.length>0,reconciliation};
+  const preview={total:candidates.length,newRows:clean.length,duplicates,errors:0,warnings:flatWarnings,warningCount:flatWarnings.length,applyBlocked:flatWarnings.length>0,reconciliation,...(entity==='FLATS'?{headerProfile:flatPreview.headerProfile,headerProfileLabel:flatPreview.headerProfileLabel,columnMapping:flatPreview.columnMapping}: {})};
   const fingerprint=sha(file.data),batchRef='MIG-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+randomBytes(3).toString('hex').toUpperCase();
   transaction(r.c.db,()=>{
     run(r.c.db,'INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)',
