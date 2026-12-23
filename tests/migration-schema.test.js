@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v42 adds committee companion and preserves period controls while preserving legacy migration history',()=>{
+test('schema v43 adds committee companion and preserves period controls while preserving legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -16,7 +16,7 @@ test('schema v42 adds committee companion and preserves period controls while pr
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,42);
+  assert.equal(one(db,'PRAGMA user_version').user_version,43);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='contract_service_visits'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='purchase_delivery_inventory_links'"));
@@ -31,6 +31,10 @@ test('schema v42 adds committee companion and preserves period controls while pr
   for (const column of ['completed_by','closure_review_status','closure_review_note','closure_evidence_reference','closure_verified_by','closure_verified_at']) assert.ok(actionColumns.includes(column), column);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='committee_action_events'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='committee_action_changes'"));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='audit_observation_events'"));
+  const auditColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map(column=>column.name);
+  for (const column of ['financial_year','audit_report_reference','amount_paise','statutory_reference']) assert.ok(auditColumns.includes(column), column);
+  assert.ok(db.prepare('PRAGMA index_list(audit_observation_events)').all().some(index=>index.name==='audit_observation_events_history_idx'));
 
   assert.ok(db.prepare('PRAGMA index_list(committee_actions)').all().some(index=>index.name==='committee_action_attention_active_idx' && index.unique===1));
   const action = run(db, "INSERT INTO committee_actions(title,details,assigned_to,assignee_user_id,due_on,created_by,created_at,updated_at,attention_source_key) VALUES('Review utility evidence','Check source records','Migration Operator',?,'2026-02-01',?,'2026-01-01','2026-01-01','attention:utility|missing voucher|/admin/utility')", userId, userId).lastId;
@@ -48,7 +52,7 @@ test('schema v42 adds committee companion and preserves period controls while pr
   migrate(db);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,42);
+  assert.equal(one(db,'PRAGMA user_version').user_version,43);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
