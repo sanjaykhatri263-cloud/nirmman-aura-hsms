@@ -136,7 +136,7 @@ export function verifyLoginCode(ctx, challengeId, codeRaw) {
     const expected = codeHash(otpKey, challengeId, ch.identifier, code);
     if (!safeEqual(expected, ch.code_hash)) return { ok: false, reason: 'wrong' };
 
-    const user = one(db, 'SELECT id, name, CASE WHEN EXISTS (SELECT 1 FROM gate_operators go WHERE go.user_id = users.id AND go.active = 1) THEN 'GATE' ELSE role END AS role, flat_id FROM users WHERE active = 1 AND (phone = ? OR email = ?)', ch.identifier, ch.identifier);
+    const user = one(db, "SELECT id, name, CASE WHEN EXISTS (SELECT 1 FROM gate_operators go WHERE go.user_id = users.id AND go.active = 1) THEN 'GATE' ELSE users.role END AS role, flat_id FROM users WHERE active = 1 AND (phone = ? OR email = ?)", ch.identifier, ch.identifier);
     if (!user) return { ok: false, reason: 'expired' };
     run(db, 'UPDATE otp_challenges SET consumed = 1 WHERE id = ?', challengeId);
     run(db, 'UPDATE users SET last_login_at = ? WHERE id = ?', new Date(now).toISOString(), user.id);
