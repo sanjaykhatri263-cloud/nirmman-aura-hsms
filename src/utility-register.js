@@ -19,16 +19,20 @@ export function utilityRegisterSnapshot(db,today=istDate()){
  const meters=many(db,`SELECT m.*,(SELECT COUNT(*) FROM utility_records r WHERE r.meter_id=m.id AND r.status='VALID') AS reading_count,
  (SELECT MAX(r.record_on) FROM utility_records r WHERE r.meter_id=m.id AND r.status='VALID') AS latest_on
  FROM utility_meters m ORDER BY m.status DESC,m.utility_type,m.meter_code`);
+ // The visible register is intentionally capped for speed; all-time calculations use uncapped source queries.
  const records=many(db,`SELECT r.*,m.meter_code,m.location,v.name AS vendor_name,u.name AS recorder,vo.voucher_no
  FROM utility_records r LEFT JOIN utility_meters m ON m.id=r.meter_id LEFT JOIN vendors v ON v.id=r.vendor_id
  LEFT JOIN users u ON u.id=r.recorded_by LEFT JOIN vouchers vo ON vo.id=r.voucher_id
  ORDER BY r.record_on DESC,r.id DESC LIMIT 250`);
- const valid=records.filter(x=>x.status==='VALID');
- const readings=valid.filter(x=>x.record_type==='METER_READING');
- const deliveries=valid.filter(x=>x.record_type==='TANKER_DELIVERY');
+ const counts=one(db,`SELECT COUNT(*) AS valid_count,
+  SUM(CASE WHEN record_type='METER_READING' THEN 1 ELSE 0 END) AS reading_count,
+  SUM(CASE WHEN record_type='TANKER_DELIVERY' THEN 1 ELSE 0 END) AS delivery_count
+  FROM utility_records WHERE status='VALID'`);
+ const readings=many(db,`SELECT meter_id,record_on,quantity_milli,unit FROM utility_records
+  WHERE record_type='METER_READING' AND status='VALID' ORDER BY meter_id,record_on,id`);
  const meterDeltas=[];
  for(const meter of meters){
-  const series=readings.filter(x=>x.meter_id===meter.id).sort((a,b)=>a.record_on.localeCompare(b.record_on)||a.id-b.id);
+  const series=readings.filter(x=>x.meter_id===meter.id);
   for(let i=1;i<series.length;i++){
    const p=series[i-1],c=series[i];
    meterDeltas.push({meterCode:meter.meter_code,location:meter.location,from:p.record_on,to:c.record_on,
@@ -39,9 +43,11 @@ export function utilityRegisterSnapshot(db,today=istDate()){
  }
  const latestDelta=meterDeltas.sort((a,b)=>b.to.localeCompare(a.to));
  const from=new Date(Date.parse(today+'T00:00:00Z')-30*86400000).toISOString().slice(0,10);
- return {meters,records,validCount:valid.length,readingCount:readings.length,deliveryCount:deliveries.length,
-  tanker30:deliveries.filter(x=>x.record_on>=from).reduce((n,x)=>n+x.quantity_milli,0),
-  meterDeltas,latestDelta,voidCount:records.filter(x=>x.status==='VOID').length};
+ const tanker30=one(db,`SELECT COALESCE(SUM(quantity_milli),0) AS total FROM utility_records
+  WHERE record_type='TANKER_DELIVERY' AND status='VALID' AND record_on>=? AND record_on<=?`,from,today)?.total||0;
+ const voidCount=one(db,"SELECT COUNT(*) AS n FROM utility_records WHERE status='VOID'")?.n||0;
+ return {meters,records,validCount:counts?.valid_count||0,readingCount:counts?.reading_count||0,
+  deliveryCount:counts?.delivery_count||0,tanker30,meterDeltas,latestDelta,voidCount};
 }
 
 function page(r){
