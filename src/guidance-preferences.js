@@ -86,13 +86,15 @@ function update(r) {
   const db = r.c.db;
   const key = text(r.fields.key, 24);
   const value = text(r.fields.value, 16);
-  if (!['ON', 'OFF'].includes(value)) throw new UserError('सुरू किंवा बंद यापैकी एक पर्याय निवडा.');
   const enabled = value === 'ON';
   if (key === 'mode') {
     if (!['INDEPENDENT', 'GUIDED'].includes(value)) throw new UserError('काम करण्याची पद्धत निवडा.');
     setGuidanceMode(db, value, r.user.id);
-  } else if (key === 'mentor') setMentorGuidanceEnabled(db, r.user.id, enabled);
-  else setGuidancePreference(db, key, enabled, r.user.id);
+  } else {
+    if (!['ON', 'OFF'].includes(value)) throw new UserError('सुरू किंवा बंद यापैकी एक पर्याय निवडा.');
+    if (key === 'mentor') setMentorGuidanceEnabled(db, r.user.id, enabled);
+    else setGuidancePreference(db, key, enabled, r.user.id);
+  }
   appendAudit(db, { actorId: r.user.id, action: 'GUIDANCE_PREFERENCE_CHANGED', entity: 'user_preferences', entityId: `user:${r.user.id}:${key}`, payload: { setting: key, enabled: key === 'mode' ? value === 'GUIDED' : enabled, mode: key === 'mode' ? value : null, scope: 'individual_user' } });
   flashRedirect(r, '/admin/guidance-settings', 'ok', 'तुमचे वैयक्तिक मार्गदर्शन प्राधान्य जतन केले. इतर सदस्यांच्या सेटिंग्ज बदललेल्या नाहीत.');
 }
