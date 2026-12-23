@@ -59,6 +59,28 @@ const JOURNEY = [
   },
 ];
 
+
+export function mentorStepState(db, userId, stageIndex, stepIndex) {
+  if (!Number.isSafeInteger(stageIndex) || stageIndex < 0 || stageIndex >= JOURNEY.length || !Number.isSafeInteger(stepIndex) || stepIndex < 0 || stepIndex >= JOURNEY[stageIndex].steps.length) throw new UserError('मार्गदर्शक कृती ओळखता आली नाही.');
+  const id = Number(userId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new UserError('वापरकर्ता ओळख पडताळता आली नाही.');
+  return getMeta(db, 'guidance_user_' + id + '_mentor_step_' + stageIndex + '_' + stepIndex) === '1';
+}
+export function setMentorStepComplete(db, userId, stageIndex, stepIndex, complete) {
+  if (typeof complete !== 'boolean') throw new UserError('कृतीची स्थिती वैध नाही.');
+  const previous = mentorStepState(db, userId, stageIndex, stepIndex);
+  setMeta(db, 'guidance_user_' + Number(userId) + '_mentor_step_' + stageIndex + '_' + stepIndex, complete ? '1' : '0');
+  return { previous, complete };
+}
+function updateStep(r) {
+  requireUser(r, 'admin.view');
+  const stage = Number(text(r.fields.stage, 4)), step = Number(text(r.fields.step, 4)), value = text(r.fields.value, 8);
+  if (!['DONE', 'REOPEN'].includes(value)) throw new UserError('कृतीची स्थिती निवडा.');
+  const result = setMentorStepComplete(r.c.db, r.user.id, stage, step, value === 'DONE');
+  if (result.previous !== result.complete) appendAudit(r.c.db, { actorId: r.user.id, action: result.complete ? 'MENTOR_STEP_COMPLETED' : 'MENTOR_STEP_REOPENED', entity: 'user_preferences', entityId: 'user:' + r.user.id + ':mentor_step:' + stage + ':' + step, payload: { scope: 'individual_user', stage_index: stage, step_index: step, complete: result.complete } });
+  flashRedirect(r, '/admin/committee-mentor', 'ok', result.complete ? 'कृती तुमच्या वैयक्तिक प्रवासात पूर्ण म्हणून नोंदवली. मूळ नोंदी व पुरावे संबंधित मॉड्यूलमध्ये जतन करा.' : 'कृती पुन्हा प्रलंबित केली. मूळ नोंदी किंवा पुरावे बदललेले नाहीत.');
+}
+
 function toggle(r) {
   requireUser(r, 'admin.view');
   const db = r.c.db;
@@ -107,7 +129,7 @@ function page(r) {
     </section>
     ${!state.enabled ? html`<section class="panel"><h2>Mentor बंद असताना</h2><p>मार्गदर्शन स्क्रीनवर दाखवले जाणार नाही; मात्र सोसायटीची नियमित कामे, नोंदी, पुरावे, reminders आणि इतर मॉड्यूल्स सुरू राहतात. Mentor बंद केल्याने कोणताही डेटा delete किंवा reset होत नाही.</p></section>` : html`
       <section class="panel"><h2>आजचा फोकस</h2>${preferences.tips ? html`<p>${JOURNEY[activeStage].goal}</p>` : ""}<p class="muted">ही वेळापत्रकातील अंतर्गत शिकण्याची रूपरेषा आहे; कायद्यातील वैधानिक मुदत नाही. एखादे काम आधी/नंतर करणे आवश्यक असल्यास प्रत्यक्ष परिस्थितीनुसार प्राधान्य बदला.</p></section>
-      ${JOURNEY.map((stage, index) => html`<section class="panel"><div class="actions"><h2>${stage.title}</h2>${index === activeStage ? html`<span class="badge tone-good">सध्याचा टप्पा</span>` : ''}</div>${preferences.tips ? html`<p>${stage.goal}</p>` : ""}${preferences.handholding ? stage.steps.map(([title, href, tip]) => html`<article class="panel panel-nested"><h3>${title}</h3>${preferences.tips ? html`<p>${tip}</p>` : ""}<a href="${href}">हे काम सुरू करा ↗</a></article>`) : html`<p class="muted">पाऊलोपाऊल handholding बंद आहे. टप्प्याचे तपशील पुन्हा पाहण्यासाठी मार्गदर्शन प्राधान्ये बदला.</p>`}</section>`)}
+      ${JOURNEY.map((stage, index) => html`<section class="panel"><div class="actions"><h2>${stage.title}</h2>${index === activeStage ? html`<span class="badge tone-good">सध्याचा टप्पा</span>` : ''}</div>${preferences.tips ? html`<p>${stage.goal}</p>` : ""}${preferences.handholding ? stage.steps.map(([title, href, tip], stepIndex) => { const complete = mentorStepState(r.c.db, r.user.id, index, stepIndex); return html`<article class="panel panel-nested"><div class="actions"><h3>${title}</h3><span class="badge ${complete ? "tone-good" : "tone-muted"}">${complete ? "नोंदवले" : "प्रलंबित"}</span></div>${preferences.tips ? html`<p>${tip}</p>` : ""}<div class="actions"><a href="${href}">मूळ काम उघडा ↗</a><form method="post" action="/admin/committee-mentor/step"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="stage" value="${index}"><input type="hidden" name="step" value="${stepIndex}"><input type="hidden" name="value" value="${complete ? "REOPEN" : "DONE"}"><button type="submit" class="${complete ? "button-secondary" : ""}">${complete ? "पुन्हा प्रलंबित" : "माझ्यासाठी पूर्ण नोंदवा"}</button></form></div></article>`; }) : html`<p class="muted">पाऊलोपाऊल handholding बंद आहे. टप्प्याचे तपशील पुन्हा पाहण्यासाठी मार्गदर्शन प्राधान्ये बदला.</p>`}</section>`)}
       ${preferences.traps ? html`      <section class="panel"><h2>नवीन समितीचे ७ महत्त्वाचे ट्रॅप</h2><ul>
         <li>मॉडेल उपविधी म्हणजे नोंदणीकृत उपविधी नाहीत.</li>
         <li>WhatsApp चर्चा म्हणजे आवश्यकतेनुसार नोंदवलेला औपचारिक ठराव नाही.</li>
@@ -125,4 +147,5 @@ function page(r) {
 export function committeeMentorRoutes(router) {
   router.get('/admin/committee-mentor', page);
   router.post('/admin/committee-mentor/toggle', toggle, { back: '/admin/committee-mentor' });
+  router.post('/admin/committee-mentor/step', updateStep, { back: '/admin/committee-mentor' });
 }
