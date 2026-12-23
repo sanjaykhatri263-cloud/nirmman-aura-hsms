@@ -49,7 +49,7 @@ export function calculateDecisionScenarios({ options, horizonYears=3, uncertaint
       lowPaise:option.upfrontPaise+variablePaise-uncertaintyPaise,
       highPaise:option.upfrontPaise+variablePaise+uncertaintyPaise,
       annualPaise,
-      breakdown:Object.freeze({upfrontPaise:option.upfrontPaise,recurringPaise:option.annualRecurringPaise*horizonYears,downtimePaise})
+      breakdown:Object.freeze({upfrontPaise:option.upfrontPaise,recurringPaise:option.annualRecurringPaise*horizonYears,downtimePaise:downtimePaise*horizonYears})
     });
   });
   const complete=results.filter(x=>x.complete);
