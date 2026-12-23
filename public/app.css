@@ -1111,3 +1111,36 @@ button:not(.link), .button, input[type="submit"] { accent-color:#1769e8; }
  .brand-copy .brand-wordmark { font-size:1rem; }
  .brand-usp { font-size:.67rem; }
 }
+
+
+/* ClearBlock wordmark emphasis: brand leads, USP stays intentionally quiet. */
+.brand-copy .brand-wordmark {
+  color:#1680ff;
+  font-size:clamp(1.48rem,2.25vw,1.9rem);
+  font-weight:950;
+  letter-spacing:-.055em;
+  line-height:1.08;
+  text-shadow:0 0 7px rgba(23,105,232,.34),0 0 18px rgba(23,105,232,.22);
+}
+.brand-copy .brand-wordmark span {
+  color:#fff;
+  background:linear-gradient(135deg,#1680ff,#42a5ff);
+  font-size:.62em;
+  font-weight:900;
+  padding:2px 9px 3px;
+  box-shadow:0 0 12px rgba(23,105,232,.38);
+}
+.brand-usp {
+  color:var(--muted);
+  font-size:.62rem;
+  font-weight:550;
+  letter-spacing:.01em;
+  line-height:1.2;
+  text-shadow:none;
+}
+.brand-copy small { font-size:.64rem; }
+@media (max-width:760px) {
+  .brand-copy .brand-wordmark { font-size:1.38rem; }
+  .brand-usp { font-size:.58rem; }
+  .brand-copy small { font-size:.59rem; }
+}
