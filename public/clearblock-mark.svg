@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 360" role="img" aria-labelledby="title desc">
+<title id="title">ClearBlock A-to-Z</title><desc id="desc">A navy shield containing a blue apartment building and a teal verification check.</desc>
+<path d="M160 10 282 66v120c0 83-49 131-122 164C87 317 38 269 38 186V66Z" fill="#0b1b3a"/>
+<path d="M160 26 266 75v109c0 69-39 111-106 143-67-32-106-74-106-143V75Z" fill="#fff"/>
+<path d="M65 88 151 49v212l-86-45Z" fill="#fff"/>
+<path d="M169 49 255 88v128l-86 45Z" fill="#1769e8"/>
+<path d="M151 49 160 44l9 5v212l-18 10Z" fill="#0b1b3a"/>
+<g fill="#1769e8"><path d="M82 105h18v25H82zM112 91h18v25h-18zM82 145h18v25H82zM112 131h18v25h-18zM82 185h18v25H82zM112 171h18v25h-18z"/></g>
+<g fill="#19b98a"><path d="M190 102h18v25h-18zM220 116h18v25h-18zM190 142h18v25h-18zM220 156h18v25h-18z"/></g>
+<path d="m88 204 35-35 38 35 85-92 27 26-112 122-73-56Z" fill="#19b98a" stroke="#fff" stroke-width="10" stroke-linejoin="round"/>
+<path d="M160 343v-63" stroke="#0b1b3a" stroke-width="18"/>
+</svg>

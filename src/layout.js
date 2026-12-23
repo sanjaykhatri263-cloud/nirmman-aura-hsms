@@ -112,8 +112,8 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="brand">
-    <span class="brand-mark" aria-hidden="true">NA</span>
-    <span class="brand-copy"><a href="${home}">${society.name}</a><small>Society command centre · Pune</small></span>
+    <a class="brand-logo-link" href="${home}" aria-label="ClearBlock A-to-Z home"><img class="brand-mark" src="/static/clearblock-mark.svg" alt=""></a>
+    <span class="brand-copy"><a href="${home}" class="brand-wordmark">ClearBlock <span>A-to-Z</span></a><small>${society.name} · सोसायटी व्यवस्थापन</small></span>
   </div>
   ${user ? html`<div class="header-tools" aria-label="Display settings">
     <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>
