@@ -188,6 +188,12 @@ describe('society app', () => {
     assert.match(scenarioPage.text, /data-scenario-lab/);
     assert.match(scenarioPage.text, /data-scenario-input="charge"/);
     assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
+    assert.match(admin.text, /newcomer-launchpad/);
+    assert.match(admin.text, /data-en="New to society work\? Start here\."/);
+    assert.match(admin.text, /href="\/admin\/committee-onboarding"/);
+    assert.match(admin.text, /href="\/admin\/committee-companion"/);
+    assert.match(admin.text, /href="\/admin\/guidance-settings"/);
+    assert.match(admin.text, /task is not complete just because a form was submitted/);
   });
 
   test('committee companion offers per-task Marathi mentor steps, evidence and traps', async () => {
