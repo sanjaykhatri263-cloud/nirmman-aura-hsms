@@ -48,6 +48,7 @@ const ADMIN_NAV = [
   ['/admin/resolution-execution', 'Resolution execution assurance', 'ठराव अंमलबजावणी व आश्वासन', 'admin.view'],
   ['/admin/project-lifecycle', 'Project lifecycle intelligence', 'प्रकल्प जीवनचक्र बुद्धिमत्ता', 'admin.view'],
   ['/admin/committee-briefing', 'Committee briefing pack', 'समिती बैठक माहिती संच', 'admin.view'],
+  ['/admin/committee-accountability', 'Committee accountability', 'समिती उत्तरदायित्व', 'admin.view'],
   ['/admin/facilities-reliability', 'Facilities reliability intelligence', 'सुविधा विश्वासार्हता बुद्धिमत्ता', 'admin.view'],
   ['/admin/utility-cost-intelligence', 'Water & common-area cost intelligence', 'पाणी व सामायिक खर्च बुद्धिमत्ता', 'admin.view'],
   ['/admin/utility-register', 'Utility readings & deliveries', 'मीटर रीडिंग व टँकर नोंदी', 'admin.view'],
@@ -70,7 +71,7 @@ const ADMIN_NAV = [
   ['/admin/assurance', 'Audit assurance', 'ऑडिट निरीक्षणे', 'audit.view'],
   ['/admin/audit', 'Audit log', 'ऑडिट नोंद', 'audit.view'],
 ];
-const ADVANCED_NAV = new Set(["/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/resolution-execution", "/admin/project-lifecycle", "/admin/committee-briefing", "/admin/facilities-reliability", "/admin/utility-cost-intelligence", "/admin/utility-register", "/admin/utility-reconciliation", "/admin/utility-invoice-assurance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/assurance", "/admin/audit"]);
+const ADVANCED_NAV = new Set(["/admin/scenario-lab", "/admin/digital-twin", "/admin/intelligence", "/admin/data-trust", "/admin/ownership", "/admin/control-room", "/admin/member-ledger", "/admin/collections-ageing", "/admin/collection-performance", "/admin/receipt-control", "/admin/cash-receipt-intelligence", "/admin/deposits", "/admin/approvals", "/admin/assets", "/admin/inventory", "/admin/asset-intelligence", "/admin/vendor-intelligence", "/admin/asset-lifecycle", "/admin/vendors", "/admin/procurement", "/admin/contracts", "/admin/po-fulfilment", "/admin/governance", "/admin/resolution-execution", "/admin/project-lifecycle", "/admin/committee-briefing", "/admin/committee-accountability", "/admin/facilities-reliability", "/admin/utility-cost-intelligence", "/admin/utility-register", "/admin/utility-reconciliation", "/admin/utility-invoice-assurance", "/admin/financial-close", "/admin/finance-assurance", "/admin/vouchers", "/admin/bank-reconciliation", "/admin/exports", "/admin/data-import", "/admin/migration", "/admin/backup", "/admin/assurance", "/admin/audit"]);
 export function homeFor(user) { return user && user.role !== 'MEMBER' ? '/admin' : '/me'; }
 function isActive(path, href) {
   if (path === href) return true;
