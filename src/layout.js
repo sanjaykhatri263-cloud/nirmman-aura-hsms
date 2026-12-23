@@ -121,6 +121,7 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
   ${user ? html`<div class="header-tools" aria-label="Display settings">
     <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>
     <button type="button" class="tool-btn" data-theme-toggle aria-label="Switch colour theme">☼ Theme</button>
+    <button type="button" class="tool-btn" data-sound-toggle aria-label="Turn interface sounds off" aria-pressed="true">♪ Sound on</button>
     ${user.role !== 'MEMBER' ? html`<button type="button" class="tool-btn" data-simple-toggle data-simple-en="All tools" data-expanded-en="Simple view" data-simple-mr="सर्व साधने" data-expanded-mr="सुलभ दृश्य" aria-controls="main-navigation" aria-pressed="true">All tools</button>` : ''}
   </div>` : ''}
   ${user ? navFor(user, path, csrf) : ''}
