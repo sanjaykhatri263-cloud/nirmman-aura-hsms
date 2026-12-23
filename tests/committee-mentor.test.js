@@ -49,10 +49,23 @@ test('disabling mentor preserves its start date and re-enabling within 30 days r
 test('guidance preferences default to enabled and can be independently switched off', async () => {
   const { guidancePreferences, setGuidancePreference } = await import('../src/guidance-preferences.js');
   setup();
-  assert.deepEqual(guidancePreferences(db), { handholding: true, tips: true, traps: true });
-  setGuidancePreference(db, 'handholding', false);
-  setGuidancePreference(db, 'traps', false);
-  assert.deepEqual(guidancePreferences(db), { handholding: false, tips: true, traps: false });
-  setGuidancePreference(db, 'handholding', true);
-  assert.deepEqual(guidancePreferences(db), { handholding: true, tips: true, traps: false });
+  assert.deepEqual(guidancePreferences(db, 11), { handholding: true, tips: true, traps: true });
+  setGuidancePreference(db, 'handholding', false, 11);
+  setGuidancePreference(db, 'traps', false, 11);
+  assert.deepEqual(guidancePreferences(db, 11), { handholding: false, tips: true, traps: false });
+  setGuidancePreference(db, 'handholding', true, 11);
+  assert.deepEqual(guidancePreferences(db, 11), { handholding: true, tips: true, traps: false });
+});
+
+test('guidance preferences and Mentor are isolated per signed-in member', async () => {
+  const { guidancePreferences, setGuidancePreference, mentorGuidanceState, setMentorGuidanceEnabled } = await import('../src/guidance-preferences.js');
+  setup();
+  assert.equal(mentorGuidanceState(db, 11, '2026-12-23').enabled, true);
+  assert.equal(mentorGuidanceState(db, 12, '2026-12-23').enabled, true);
+  setGuidancePreference(db, 'handholding', false, 11);
+  setMentorGuidanceEnabled(db, 11, false, '2026-12-23');
+  assert.equal(guidancePreferences(db, 11).handholding, false);
+  assert.equal(guidancePreferences(db, 12).handholding, true);
+  assert.equal(mentorGuidanceState(db, 11, '2026-12-24').enabled, false);
+  assert.equal(mentorGuidanceState(db, 12, '2026-12-24').enabled, true);
 });
