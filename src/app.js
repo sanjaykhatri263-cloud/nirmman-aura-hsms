@@ -18,6 +18,7 @@ import { guidedOperationsRoutes } from './guided-operations.js';
 import { adminBankReconciliationRoutes } from './bank-reconciliation.js';
 import { procurementRoutes } from './procurement.js';
 import { procurementAssuranceRoutes } from './procurement-assurance.js';
+import { decisionDossierRoutes } from './decision-dossiers.js';
 import { adminControlRoomRoutes } from './control-room.js';
 import { migrationRoutes } from './migration.js';
 import { contractRoutes } from './contracts.js';
@@ -138,6 +139,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   adminBankReconciliationRoutes(router);
   procurementRoutes(router);
   procurementAssuranceRoutes(router);
+  decisionDossierRoutes(router);
   adminControlRoomRoutes(router);
   migrationRoutes(router);
   contractRoutes(router);
