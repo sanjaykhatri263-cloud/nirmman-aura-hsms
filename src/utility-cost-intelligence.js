@@ -98,7 +98,8 @@ export function utilityCostSnapshot(db, asOf = new Date().toISOString().slice(0,
       action:'Review whether a more specific expense category is appropriate. Do not recode historical vouchers without the approved correction process.',
       href:'/admin/vouchers'});
   }
-  signals.sort((a,b)=>({Budget:0,Review:1,'Data quality':2}[a.level]-({Budget:0,Review:1,'Data quality':2}[b.level]));
+  const signalRank={Budget:0,Review:1,'Data quality':2};
+  signals.sort((a,b)=>(signalRank[a.level]??9)-(signalRank[b.level]??9));
   return {asOf,since,monthKeys,monthly,categories,budgetRows,financialYear,fyStart,totalGross,totalVouchers,activeFlats,
     costPerActiveFlat:activeFlats?Math.round(totalGross/activeFlats):null,vendorRows,signals,previousCompletedMonth};
 }
