@@ -1771,6 +1771,14 @@ describe('society app', () => {
     const page = await chair.get('/admin/financial-close');
     assert.equal(page.status, 200);
     assert.match(page.text, /Annual Financial Close & Audit Pack/);
+    assert.match(page.text, /YOUR YEAR-END CLOSE MENTOR/);
+    assert.match(page.text, /वर्षअखेर हिशेब मार्गदर्शक/);
+    assert.match(page.text, /You do not need to be an accountant/);
+    assert.match(page.text, /मूळ कागदपत्रे गोळा करा/);
+    assert.match(page.text, /Not Applicable only with a specific, defensible reason/);
+    assert.match(page.text, /NOT STARTED.*it is not a pass/i);
+    assert.match(page.text, /independent review/i);
+    assert.match(page.text, /not a statutory audit, accounting certification or legal opinion/i);
     const created = await chair.post('/admin/financial-close', {
       _csrf: csrfOf(page.text), financial_year: '2026-27',
     });
