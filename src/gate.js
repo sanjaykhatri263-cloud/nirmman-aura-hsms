@@ -22,17 +22,26 @@ export function gateNotificationTarget(provider,member){
 export function gateDayWindow(now=new Date()){const date=istDate(now);return {date,start:new Date(date+'T00:00:00+05:30').toISOString(),end:new Date(addDays(date,1)+'T00:00:00+05:30').toISOString()};}
 const event=(db,id,type,actor,note='')=>run(db,'INSERT INTO gate_visit_events (visit_id,event_type,actor_id,note,created_at) VALUES (?,?,?,?,?)',id,type,actor,note,new Date().toISOString());
 
+export function gateEntryBody(flats) {
+ return html`
+  ${field({label:'Arrival type · आगमन प्रकार',name:'category',type:'select',required:true,options:[{value:'',label:'Select type'},...TYPES.map(([value,label])=>({value,label}))]})}
+  ${field({label:'Company / App · कंपनी / ॲप',name:'provider',type:'select',options:[{value:'',label:'Select provider'},...PROVIDERS.map(value=>({value,label:value}))]})}
+  ${field({label:'Flat · सदनिका',name:'flat_id',type:'select',required:true,options:[{value:'',label:'Select wing & flat'},...flats.map(flat=>({value:flat.id,label:`${flat.wing} · ${flat.number}`}))]})}
+  ${field({label:'Person / delivery agent name · नाव',name:'person_name',required:true})}
+  ${field({label:'Mobile (optional)',name:'phone',type:'tel',placeholder:'10 digit number'})}
+  ${field({label:'Vehicle / number plate (optional)',name:'vehicle'})}
+  ${field({label:'Order / AWB reference (optional)',name:'package_ref',placeholder:'Never enter OTP'})}
+  ${field({label:'Short note (optional)',name:'purpose_note'})}
+  <p class="gate-safety-note">Never ask for or record delivery OTP, Aadhaar/PAN, card/bank details or ID-document photos.</p>`;
+}
+
 function desk(r){
  requireUser(r,'gate.view'); if(!gateUser(r.user))throw new HttpError(403,'Assigned gate operator access required.');
  const db=r.c.db,day=gateDayWindow();
  const flats=many(db,'SELECT id,wing,number FROM flats WHERE active=1 ORDER BY wing,number');
  const rows=many(db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE (g.created_at>=? AND g.created_at<?) OR g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') ORDER BY CASE WHEN g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') THEN 0 ELSE 1 END,g.created_at DESC LIMIT 150',day.start,day.end);
  const waiting=rows.filter(x=>x.status==='AWAITING_MEMBER').length,approved=rows.filter(x=>x.status==='APPROVED').length,inside=rows.filter(x=>x.status==='ADMITTED').length;
- const entryBody=html`
-  <label class="field"><span>Arrival type · आगमन प्रकार</span><select name="category" required><option value="">Select type</option>`+TYPES.map(([v,l])=>html`<option value="${v}">${l}</option>`)+html`</select></label>
-  <label class="field"><span>Company / App · कंपनी / ॲप</span><select name="provider"><option value="">Select provider</option>`+PROVIDERS.map(v=>html`<option value="${v}">${v}</option>`)+html`</select></label>
-  <label class="field"><span>Flat · सदनिका</span><select name="flat_id" required><option value="">Select wing & flat</option>`+flats.map(f=>html`<option value="${f.id}">${f.wing} · ${f.number}</option>`)+html`</select></label>
-  `+field({label:'Person / delivery agent name · नाव',name:'person_name',required:true})+field({label:'Mobile (optional)',name:'phone',type:'tel',placeholder:'10 digit number'})+field({label:'Vehicle / number plate (optional)',name:'vehicle'})+field({label:'Order / AWB reference (optional)',name:'package_ref',placeholder:'Never enter OTP'})+field({label:'Short note (optional)',name:'purpose_note'})+html`<p class="gate-safety-note">Never ask for or record delivery OTP, Aadhaar/PAN, card/bank details or ID-document photos.</p>`;
+ const entryBody=gateEntryBody(flats);
  const entryForm=form({action:'/gate/visits',csrf:r.csrf,submit:'Send flat alert · फ्लॅटला सूचना पाठवा',body:entryBody});
  render(r,{title:'ClearBlock Gate',body:html`
  <header class="page-heading gate-heading"><p class="eyebrow">CLEARBLOCK A-TO-Z · SMART GATE</p><h1>Gate desk · गेट नियंत्रण</h1><p class="muted">प्रकार निवडा → फ्लॅट निवडा → सदस्याची मंजुरी मिळवा.</p></header>
