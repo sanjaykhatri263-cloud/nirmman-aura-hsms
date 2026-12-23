@@ -1714,6 +1714,16 @@ describe('society app', () => {
     assert.match(page.text, /Committee action queue/);
     assert.equal((await member.get('/admin/finance-assurance')).status, 403);
   });
+  test('resolution execution assurance connects resolutions to accountable follow-up and protects office access', async () => {
+    const page = await chair.get('/admin/resolution-execution');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Resolution Execution &amp; Assurance|Resolution Execution & Assurance/);
+    assert.match(page.text, /Decision-to-action register/);
+    assert.match(page.text, /Resolution coverage/);
+    assert.match(page.text, /Review the delay and record the next step/);
+    assert.equal((await member.get('/admin/resolution-execution')).status, 403);
+  });
+
   test('signing out ends the session', async () => {
     const page = await chair.get('/admin');
     const res = await chair.post('/logout', { _csrf: csrfOf(page.text) });
