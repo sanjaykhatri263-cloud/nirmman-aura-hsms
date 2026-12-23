@@ -128,7 +128,8 @@ function updateTask(r) {
   const due=String(r.fields.due_on||'').trim()||null;
   if(!['OPEN','IN_PROGRESS','READY_FOR_REVIEW','NEEDS_HELP'].includes(status))throw new UserError('अवैध स्थिती.');
   if(owner!==null&&(!Number.isSafeInteger(owner)||!one(db,'SELECT id FROM users WHERE id=? AND active=1 AND role<>\'MEMBER\'',owner)))throw new UserError('सक्रिय समिती अधिकारी निवडा.');
-  if(due&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)||Number.isNaN(Date.parse(due+'T00:00:00Z'))))throw new UserError('वैध अंतिम तारीख निवडा.');
+  if(due&&(!/^\d{4}-\d{2}-\d{2}$/.test(due)||Number.isNaN(Date.parse(due+'T00:00:00Z'))||new Date(due+'T00:00:00Z').toISOString().slice(0,10)!==due))throw new UserError('वैध अंतिम तारीख निवडा.');
+  if(note.length<4)throw new UserError('किमान ४ अक्षरांची नोंद लिहा.');
   if(status==='READY_FOR_REVIEW'&&evidence.length<4)throw new UserError('तपासणीसाठी सादर करताना पुरावा संदर्भ आवश्यक आहे.');
   if(status==='NEEDS_HELP'&&note.length<8)throw new UserError('मदत का आवश्यक आहे ते किमान ८ अक्षरांत लिहा.');
   const now=new Date().toISOString(),event=status==='READY_FOR_REVIEW'?'SUBMITTED_FOR_REVIEW':status==='NEEDS_HELP'?'HELP_REQUESTED':'TASK_UPDATED';
