@@ -2,6 +2,7 @@ import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, html } from './html.js';
+import { guidancePreferences } from './guidance-preferences.js';
 import { flashRedirect, idParam, render, requireUser, text, UserError } from './pages/common.js';
 
 const CATALOG = [
@@ -58,6 +59,7 @@ export function committeeCompanionSnapshot(db, today = new Date().toISOString().
 function page(r) {
   requireUser(r,'admin.view');
   const s=committeeCompanionSnapshot(r.c.db);
+  const guidance=guidancePreferences(r.c.db);
   const editable=can(r.user,'governance.manage');
   const groups=[...new Set(s.tasks.map(t=>t.stage))];
   render(r,{title:'समिती कृती साथी',body:html`
@@ -65,7 +67,7 @@ function page(r) {
       <p class="eyebrow">AURA · COMMITTEE COMPANION</p>
       <h1>समिती कृती साथी</h1>
       <p class="muted">फक्त वाचण्याचा मार्गदर्शक नाही — प्रत्येक कामाची जबाबदारी, मुदत, पुरावा आणि स्वतंत्र पडताळणी येथे नोंदवा.</p>
-      <div class="actions"><a class="button-link" href="/admin/committee-onboarding">संपूर्ण मराठी मार्गदर्शक ↗</a><a class="button-link" href="/admin/bylaw-navigator">नोंदणीकृत उपविधी मार्गदर्शक ↗</a><a class="button-link" href="/admin/today">आजची प्राधान्याची कामे ↗</a></div>
+      <div class="actions"><a class="button-link" href="/admin/committee-onboarding">संपूर्ण मराठी मार्गदर्शक ↗</a><a class="button-link" href="/admin/bylaw-navigator">नोंदणीकृत उपविधी मार्गदर्शक ↗</a><a class="button-link" href="/admin/today">आजची प्राधान्याची कामे ↗</a><a class="button-link" href="/admin/guidance-settings">मार्गदर्शन सेटिंग्ज ↗</a></div>
     </header>
     <section class="grid-cards">
       <article class="card"><p class="muted">एकूण कृती</p><strong class="metric-value">${s.total}</strong><small>नवीन समितीची मानक सुरुवात</small></article>
@@ -79,7 +81,7 @@ function page(r) {
         ${s.tasks.filter(t=>t.stage===stage).map(t=>html`
           <article class="panel panel-nested">
             <div class="actions"><h3>${t.title}</h3>${badge(STATUS[t.status][0],STATUS[t.status][1])}</div>
-            <p>${t.guidance}</p>
+            ${guidance.handholding ? html`<p>${t.guidance}</p>` : ""}
             <p><a href="${t.module_path}">संबंधित मॉड्यूल उघडा ↗</a></p>
             <p class="muted">जबाबदार: ${t.owner_name||'नियुक्त नाही'} · अंतिम तारीख: ${t.due_on||'निश्चित नाही'} · नोंद: ${t.updated_by_name||'अद्याप नाही'}</p>
             ${t.evidence_reference?html`<p class="muted">पुरावा संदर्भ: ${t.evidence_reference}</p>`:html`<p class="notice">पुरावा अद्याप नोंदलेला नाही. पडताळणीपूर्वी पुरावा संदर्भ आवश्यक आहे.</p>`}
