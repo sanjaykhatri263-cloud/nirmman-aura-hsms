@@ -32,7 +32,7 @@ export function productionPreflight(config) {
   if (Buffer.isBuffer(config.masterKey) && config.backupPassphrase && config.masterKey.toString('utf8') === config.backupPassphrase) add('Use a backup passphrase different from HSMS_MASTER_KEY.');
 
   if (within(config.rootDir, config.dataDir)) add('Move HSMS_DATA_DIR outside the application/source directory onto a persistent, access-controlled volume.');
-  if (!config.backupMirrorDir) add('Configure HSMS_BACKUP_MIRROR_DIR or document an independently operated off-site encrypted backup process before go-live.');
+  if (!config.backupOffsiteVerified) add('Complete an independently operated off-site encrypted backup and isolated restore, then set HSMS_BACKUP_OFFSITE_VERIFIED=1. A same-disk mirror or platform snapshot alone is not sufficient.');
 
   const provider = config.notify?.provider;
   if (!['resend', 'webhook'].includes(provider)) add('Choose a production notification provider (resend or webhook); console/memory are not customer delivery providers.');
