@@ -106,6 +106,60 @@ export function dataTrustFindings(db, today) {
   if (duplicateRefs.length) add('REVIEW','DUPLICATE_PAYMENT_REFERENCE','Bank or cheque reference appears on multiple receipts',
     duplicateRefs.map(x => x.reference+' · '+x.receipts).join('; '), '/admin/payments', duplicateRefs.length);
 
+  const latestOpeningSnapshots = many(db, `
+    SELECT f.id,f.wing,f.number,latest.as_of_date,
+           GROUP_CONCAT(o.balance_type, ',') AS recorded_types,
+           COUNT(*) AS record_count
+      FROM flats f
+      JOIN (
+        SELECT flat_id,MAX(as_of_date) AS as_of_date
+          FROM opening_balance_records WHERE status='APPROVED'
+         GROUP BY flat_id
+      ) latest ON latest.flat_id=f.id
+      JOIN opening_balance_records o ON o.flat_id=f.id
+       AND o.as_of_date=latest.as_of_date AND o.status='APPROVED'
+     WHERE f.active=1
+     GROUP BY f.id,f.wing,f.number,latest.as_of_date
+     ORDER BY f.wing,f.number
+  `);
+  const expectedOpeningTypes = ['RECEIVABLE','ADVANCE','DEPOSIT_LIABILITY','CREDIT'];
+  const incompleteOpeningSnapshots = latestOpeningSnapshots.map(x => ({
+    ...x,
+    missing: expectedOpeningTypes.filter(type => !x.recorded_types.split(',').includes(type)),
+  })).filter(x => x.missing.length);
+  if (incompleteOpeningSnapshots.length) add('REVIEW','OPENING_BALANCE_SNAPSHOT_INCOMPLETE',
+    'Latest approved opening snapshot has unknown categories',
+    incompleteOpeningSnapshots.map(x => x.wing+'-'+x.number+' · as at '+fmtDate(x.as_of_date)+' · not recorded: '+x.missing.join(', ')).join('; '),
+    '/admin/member-ledger', incompleteOpeningSnapshots.length);
+
+  const duplicateOpeningTypes = many(db, `
+    SELECT f.wing,f.number,o.balance_type,o.as_of_date,COUNT(*) AS entries
+      FROM opening_balance_records o JOIN flats f ON f.id=o.flat_id
+     WHERE f.active=1 AND o.status='APPROVED'
+       AND o.as_of_date=(
+         SELECT MAX(x.as_of_date) FROM opening_balance_records x
+          WHERE x.flat_id=o.flat_id AND x.status='APPROVED'
+       )
+     GROUP BY f.id,o.balance_type,o.as_of_date
+    HAVING COUNT(*)>1
+     ORDER BY f.wing,f.number,o.balance_type LIMIT 200
+  `);
+  if (duplicateOpeningTypes.length) add('REVIEW','OPENING_BALANCE_DUPLICATE_CATEGORY',
+    'Latest approved opening snapshot has repeated categories',
+    duplicateOpeningTypes.map(x => x.wing+'-'+x.number+' · '+x.balance_type+' · '+x.entries+' entries · '+fmtDate(x.as_of_date)).join('; '),
+    '/admin/member-ledger', duplicateOpeningTypes.length);
+
+  const pendingOpeningBalances = many(db, `
+    SELECT f.wing,f.number,o.balance_type,o.amount_paise,o.as_of_date
+      FROM opening_balance_records o JOIN flats f ON f.id=o.flat_id
+     WHERE f.active=1 AND o.status='PENDING'
+     ORDER BY o.as_of_date,f.wing,f.number LIMIT 200
+  `);
+  if (pendingOpeningBalances.length) add('REVIEW','OPENING_BALANCE_PENDING_REVIEW',
+    'Historical opening entries await independent review',
+    pendingOpeningBalances.map(x => x.wing+'-'+x.number+' · '+x.balance_type+' · '+inr(x.amount_paise)+' · '+fmtDate(x.as_of_date)).join('; '),
+    '/admin/member-ledger', pendingOpeningBalances.length);
+
   // Ownership is a separate evidence register. These checks never infer legal title or
   // change billing/member access; they only surface records that need human source review.
   const ownershipShareOverages = many(db, `
@@ -233,7 +287,7 @@ function dataTrustPage(r) {
     <h2>Exceptions and next actions</h2>
     ${table([{label:'Priority'},{label:'What needs attention'},{label:'Next step'}],rows,{empty:'No exceptions were found by the current checks. This is not a certification that all source records are complete.'})}
     <h2>Coverage</h2>
-    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Current ownership share totals, overlapping periods, missing evidence references and flats without a current ownership record are included. A missing record means only that information is not captured in this system; it is not a title defect. Opening balances and broader source-document completeness remain separate review tasks.</p>
+    <p class="muted">Current checks cover member-to-flat links, bill totals and allocations, receipt allocation arithmetic, cross-flat/reversed receipt allocations, older unmatched bank lines, deposit-to-receipt links and repeated payment references. Current ownership share totals, overlapping periods, missing evidence references and flats without a current ownership record are included. A missing record means only that information is not captured in this system; it is not a title defect. Latest approved opening snapshots are checked for missing categories, repeated categories and pending independent review; these checks do not prove that the source schedule or historical total is complete.</p>
     <p><a href="/admin/flats">Flats</a> · <a href="/admin/users">Members</a> · <a href="/admin/billing">Bills</a> · <a href="/admin/payments">Receipts</a> · <a href="/admin/bank-reconciliation">Bank reconciliation</a></p>
   `});
 }

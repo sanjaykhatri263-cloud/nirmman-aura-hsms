@@ -290,8 +290,15 @@ function flatPage(r) {
     LEFT JOIN users reviewer ON reviewer.id=o.reviewed_by
     WHERE o.flat_id=? AND o.status='APPROVED'
     ORDER BY o.as_of_date DESC,o.id DESC`, id);
+  // Opening balances are dated snapshots, not cumulative transactions. Only the latest
+  // approved snapshot is used for the summary; older snapshots remain visible as history.
+  const openingSnapshotDate = openingBalances[0]?.as_of_date ?? null;
+  const latestOpeningBalances = openingSnapshotDate
+    ? openingBalances.filter(x => x.as_of_date === openingSnapshotDate)
+    : [];
+  const openingSnapshotTypes = new Set(latestOpeningBalances.map(x => x.balance_type));
   const openingTotals = Object.fromEntries(['RECEIVABLE','ADVANCE','DEPOSIT_LIABILITY','CREDIT'].map(type => [
-    type, openingBalances.filter(x=>x.balance_type===type).reduce((sum,x)=>sum+x.amount_paise,0)
+    type, latestOpeningBalances.filter(x=>x.balance_type===type).reduce((sum,x)=>sum+x.amount_paise,0)
   ]));
   const members = many(db, 'SELECT id, name, role, relation, phone, email, active, last_login_at FROM users WHERE flat_id = ? ORDER BY name', id);
   const ownership = many(db, `SELECT o.*, creator.name AS creator_name, verifier.name AS verifier_name
@@ -312,11 +319,12 @@ function flatPage(r) {
   const payments = st.payments.slice(0, 24);
   const activeMemberCount = members.filter((x) => x.active && x.role === 'MEMBER').length;
   const currentOwnershipCount = ownership.filter((x) => !x.effective_to).length;
-  const approvedOpeningTypes = new Set(openingBalances.map((x) => x.balance_type));
+  const approvedOpeningTypes = openingSnapshotTypes;
+  const missingOpeningTypes = ['RECEIVABLE','ADVANCE','DEPOSIT_LIABILITY','CREDIT'].filter(type => !approvedOpeningTypes.has(type));
   const flatReadiness = [
     [ 'Ownership information', currentOwnershipCount ? (unverifiedOwners ? 'Review needed' : 'Recorded') : 'Not recorded', currentOwnershipCount ? (unverifiedOwners ? 'Current entries still need source checking.' : 'Current entries have an internal source check.') : 'No current ownership entry is captured for this flat.', '/admin/ownership', currentOwnershipCount && !unverifiedOwners ? 'good' : currentOwnershipCount ? 'warn' : 'muted' ],
     [ 'Member login', activeMemberCount ? 'Linked' : 'Not linked', activeMemberCount ? activeMemberCount+' active member login(s) are linked.' : 'No active MEMBER login is linked to this flat.', '/admin/users', activeMemberCount ? 'good' : 'warn' ],
-    [ 'Opening balance', openingBalances.length ? 'Approved records' : 'Not recorded', openingBalances.length ? 'Approved historical entries: '+[...approvedOpeningTypes].join(', ')+'.' : 'No approved historical opening balance is recorded; this does not mean the balance is zero.', '/admin/member-ledger', openingBalances.length ? 'good' : 'muted' ],
+    [ 'Opening balance', !openingSnapshotDate ? 'Not recorded' : missingOpeningTypes.length ? 'Latest snapshot incomplete' : 'Latest snapshot recorded', !openingSnapshotDate ? 'No approved historical opening balance is recorded; this does not mean the balance is zero.' : 'Latest approved snapshot: '+fmtDate(openingSnapshotDate)+'. '+(missingOpeningTypes.length ? 'Unknown categories: '+missingOpeningTypes.join(', ')+'.' : 'All four categories have an approved entry.'), '/admin/member-ledger', !openingSnapshotDate ? 'muted' : missingOpeningTypes.length ? 'warn' : 'good' ],
     [ 'Required documents', docs.percent+'% verified', docs.missing.length ? docs.missing.length+' required document type(s) still need attention.' : 'All configured required document types are verified.', '/admin/documents', docs.percent === 100 ? 'good' : 'warn' ],
     [ 'Maintenance dues', st.totals.overduePaise > 0 ? 'Overdue' : 'No recorded overdue amount', st.totals.overduePaise > 0 ? 'Recorded overdue bills total '+inr(st.totals.overduePaise)+'.' : 'No overdue amount appears in the current bill records.', '/admin/member-ledger/flat/'+flat.id, st.totals.overduePaise > 0 ? 'warn' : 'good' ],
     [ 'Recent service requests', openRequests ? 'Open in recent history' : 'No open recent requests', openRequests ? openRequests+' open request(s) appear in the latest 20 flat-linked records.' : 'No open request appears in the latest 20 flat-linked records.', '/admin/requests', openRequests ? 'warn' : 'good' ],
@@ -332,9 +340,9 @@ function flatPage(r) {
         ${card('Outstanding', inr(st.totals.outstandingPaise), '', st.totals.outstandingPaise > 0 ? 'warn' : 'good')}
         ${card('Overdue', inr(st.totals.overduePaise), '', st.totals.overduePaise > 0 ? 'bad' : 'good')}
         ${card('Advance', inr(st.totals.advancePaise))}
-        ${card('Historical receivable', inr(openingTotals.RECEIVABLE), 'Approved opening balance only')}
-        ${card('Historical advance', inr(openingTotals.ADVANCE), 'Kept separate from current receipts')}
-        ${card('Historical deposits', inr(openingTotals.DEPOSIT_LIABILITY), 'Separate liability; not netted')}
+        ${card('Historical receivable', openingSnapshotTypes.has('RECEIVABLE') ? inr(openingTotals.RECEIVABLE) : 'Not recorded', openingSnapshotDate ? 'Latest snapshot · '+fmtDate(openingSnapshotDate) : 'No approved snapshot')}
+        ${card('Historical advance', openingSnapshotTypes.has('ADVANCE') ? inr(openingTotals.ADVANCE) : 'Not recorded', openingSnapshotDate ? 'Latest snapshot · '+fmtDate(openingSnapshotDate) : 'No approved snapshot')}
+        ${card('Historical deposits', openingSnapshotTypes.has('DEPOSIT_LIABILITY') ? inr(openingTotals.DEPOSIT_LIABILITY) : 'Not recorded', 'Separate liability · '+(openingSnapshotDate ? fmtDate(openingSnapshotDate) : 'no approved snapshot'))}
         ${card('Deposits held', inr(st.totals.depositsHeldPaise))}
         ${card('Documents', `${docs.percent}% verified`, docs.missing.length ? `Missing: ${docs.missing.map((t) => DOC_LABELS[t]).join(', ')}` : 'All required documents uploaded', docs.percent === 100 ? 'good' : 'warn')}
       </section>
@@ -396,7 +404,7 @@ function flatPage(r) {
       )}
 
       <h2>Verified historical opening balances</h2>
-      <p class="muted">Only independently approved historical records appear here. These figures are shown separately from current bills, receipts, advances and deposits; they are not cash receipts and are not automatically netted into the current balance.</p>
+      <p class="muted">Only independently approved historical records appear here. Summary cards above use the latest approved snapshot only; older snapshots remain below as history and are never added together. A missing category is unknown, not zero. These figures are separate from current bills, receipts, advances and deposits.</p>
       ${table(
         [{label:'As at'},{label:'Category'},{label:'Amount',align:'right'},{label:'Source / explanation'},{label:'Entered by'},{label:'Reviewed by'}],
         openingBalances.map(x=>[
