@@ -137,6 +137,7 @@ describe('society app', () => {
   const treasurer = makeClient();
   const auditor = makeClient();
   const secretary = makeClient();
+  const gate = makeClient();
 
   let docId;
   let otherDocId;
@@ -446,6 +447,24 @@ describe('society app', () => {
     assert.equal((await member.get('/admin')).status, 403);
     assert.equal((await member.get('/admin/payments')).status, 403);
     assert.equal((await member.get('/admin/backup')).status, 403);
+  });
+
+  test('a dedicated Gate operator can use the Gate desk but cannot enter office, finance or Gate configuration', async () => {
+    const created = run(app.c.db,
+      "INSERT INTO users (name,email,role,active,created_at) VALUES ('Gate Test Operator','gate.operator@example.invalid','MEMBER',1,?)",
+      new Date().toISOString(),
+    );
+    const chairId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid' AND active=1").id;
+    run(app.c.db,
+      'INSERT INTO gate_operators (user_id,gate_label,created_by,created_at) VALUES (?,?,?,?)',
+      created.lastId, 'Main Gate · Test', chairId, new Date().toISOString(),
+    );
+
+    assert.equal(await signIn(gate, 'gate.operator@example.invalid'), '/gate');
+    assert.equal((await gate.get('/gate')).status, 200);
+    for (const path of ['/admin', '/admin/payments', '/admin/backup', '/admin/gate', '/admin/users', '/admin/bank-reconciliation']) {
+      assert.equal((await gate.get(path)).status, 403, `Gate operator must not access ${path}`);
+    }
   });
 
   test('a member form without the session token is refused; with it, the request is sent', async () => {
