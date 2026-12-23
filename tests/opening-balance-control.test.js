@@ -13,7 +13,7 @@ function setup(){
  return {maker,reviewer,flat};
 }
 function entry(flat,maker,reviewer,type,date,amount,status='APPROVED'){
- run(db,"INSERT INTO opening_balance_records(flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,'Source schedule verified for test record.',?,?,?,?)",flat,type,amount,date,'DOC-OPEN-101',status,maker,'2026-12-01T00:00:00.000Z',status==='PENDING'?null:reviewer,status==='PENDING'?null:'2026-12-02T00:00:00.000Z');
+ run(db,"INSERT INTO opening_balance_records(flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,'Source schedule verified for test record.',?,?,?,?,?)",flat,type,amount,date,'DOC-OPEN-101',status,maker,'2026-12-01T00:00:00.000Z',status==='PENDING'?null:reviewer,status==='PENDING'?null:'2026-12-02T00:00:00.000Z');
 }
 test('consolidates only the exact selected snapshot date and never adds older snapshots',()=>{
  const {maker,reviewer,flat}=setup();
