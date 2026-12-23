@@ -289,3 +289,15 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Signals are read-only and do not create observations, alter source records, post accounting entries or make compliance conclusions.
 - Counts can overlap across modules and must not be summed as unique incidents. The daily task queue remains separate from control signals so review prompts are not mistaken for assigned work.
 - Empty signals are not a completeness certificate; the view only reflects information captured in the connected registers.
+
+
+## Delivered accountable action execution & independent closure assurance — phase 1
+
+- Extended committee actions with a timestamped event history for creation, status changes, completion submissions, independent verification and returns for further work.
+- Completion now requires two distinct inputs: a plain-language outcome and a separate evidence reference. A completion submission enters an explicit pending-review state rather than being treated as independently verified.
+- A different authorised Chairman or Secretary must review the submitted outcome and evidence, record a reasoned decision, and either verify closure or return the action to IN_PROGRESS with a review note.
+- The original completion submitter cannot verify their own submission. Returned work must be resubmitted with an updated outcome and evidence reference before a second independent review.
+- Legacy actions already marked DONE before this feature are labelled as legacy closures without a recorded independent review; historical verification is not inferred.
+- The Action Tracker displays owner, due date, overdue state, evidence, reviewer, review outcome and the event timeline. The Task Command Centre continues to surface open work and overdue items.
+- Schema v36 adds closure maker/checker fields and the action event ledger. Mutations are transactional and recorded in the hash-chained audit log.
+- This is an internal accountability control, not proof that work is physically satisfactory, a legal certification, or a substitute for committee inspection. Evidence must be checked against original records and, where appropriate, an on-site inspection.
