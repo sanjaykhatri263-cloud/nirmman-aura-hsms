@@ -13,13 +13,20 @@ A society should not need a consultant to understand why an import failed. Clear
 - Templates are branded ClearBlock rather than the first-customer configuration.
 - Public positioning now describes the end-to-end evidence trail, guided first-use experience and optional AI Companion with deterministic controls.
 
+## Delivered in the next increment
+
+- A row-accounting reconciliation summary is stored with each staged batch and shown in the batch control ledger.
+- Source rows are partitioned exactly once into accepted, duplicate and rejected rows; warning rows are reported separately because they can overlap accepted rows.
+- The reconciliation helper rejects negative, fractional or incomplete counts rather than displaying a misleading balanced result.
+- The same summary is included in the append-only migration staging audit event.
+- This is a count reconciliation only; it does not claim financial, ownership or source-to-ledger reconciliation.
+
 ## Next controlled increments
 
 1. Add downloadable warning reports for non-blocking issues and missing-but-required-before-activation values.
-2. Add a reconciliation panel showing source rows, accepted rows, duplicate/conflict rows, warnings and rejected rows.
-3. Add explicit mapping profiles and a column-mapping review before validation.
-4. Introduce financial opening-balance imports only after source-to-target amount reconciliation, maker/checker separation, pre-apply backup verification, idempotency and controlled reversal are implemented.
-5. Add an exportable migration evidence pack with source fingerprint, operator, reviewer, timestamp, validation summary and final sign-off.
+2. Add explicit mapping profiles and a column-mapping review before validation.
+3. Introduce financial opening-balance imports only after source-to-target amount reconciliation, maker/checker separation, pre-apply backup verification, idempotency and controlled reversal are implemented.
+4. Add an exportable migration evidence pack with source fingerprint, operator, reviewer, timestamp, validation summary and final sign-off.
 
 ## Non-negotiable controls
 
