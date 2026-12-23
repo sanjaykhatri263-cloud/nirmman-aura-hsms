@@ -6,7 +6,8 @@ function readyConfig() {
   return {
     rootDir: '/app',
     dataDir: '/var/lib/hsms',
-    backupMirrorDir: '/mnt/offsite/hsms',
+    backupMirrorDir: '',
+    backupOffsiteVerified: true,
     production: true,
     publicUrl: 'https://society.example.org',
     cookieSecure: true,
@@ -31,7 +32,7 @@ test('production preflight blocks insecure URL, in-repository data, missing off-
   config.publicUrl = 'http://society.example.org';
   config.cookieSecure = false;
   config.dataDir = '/app/data';
-  config.backupMirrorDir = '';
+  config.backupOffsiteVerified = false;
   config.backupPassphrase = 'short';
   config.masterKey = null;
   const result = productionPreflight(config);
@@ -61,4 +62,13 @@ test('production preflight validates provider settings and society identity', ()
   assert.ok(result.blockers.some((item) => item.includes('HTTPS endpoint')));
   assert.ok(result.blockers.some((item) => item.includes('NOTIFY_WEBHOOK_TOKEN')));
   assert.ok(result.blockers.some((item) => item.includes('registration_no')));
+});
+
+test('a local backup mirror is not accepted as proof of off-site recovery', () => {
+  const config = readyConfig();
+  config.backupMirrorDir = '/var/data/backup-mirror';
+  config.backupOffsiteVerified = false;
+  const result = productionPreflight(config);
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.some((item) => item.includes('same-disk mirror or platform snapshot alone is not sufficient')));
 });

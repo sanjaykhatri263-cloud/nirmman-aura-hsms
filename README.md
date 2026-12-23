@@ -73,7 +73,7 @@ Sign-in by mobile number needs the `webhook` provider connected to an SMS gatewa
 - Run the app behind a reverse proxy that handles HTTPS (Caddy or nginx). The proxy must pass the `Host` header through unchanged, because the app refuses form posts whose `Origin` does not match `Host`.
 - Docker: `docker compose up -d --build`. The compose file publishes port 3000 on the host's loopback address only. Put the proxy in front of it.
 - Keep the data volume on a disk that is backed up off-site, and follow the backup routine below.
-- Full steps are in [docs/operations.md](docs/operations.md).
+- Full steps are in [docs/operations.md](docs/operations.md). The separate [first-customer deployment runbook](docs/first-customer-deployment.md) describes the proposed Render production service, persistent storage, first-start configuration bootstrap and customer acceptance gates.
 
 ## Demo site
 

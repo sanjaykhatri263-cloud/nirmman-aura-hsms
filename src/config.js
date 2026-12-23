@@ -33,6 +33,8 @@ export function loadConfig(env = process.env) {
     masterKey: env.HSMS_MASTER_KEY ? parseMasterKey(env.HSMS_MASTER_KEY) : null,
     backupPassphrase: env.BACKUP_PASSPHRASE || '',
     backupMirrorDir: env.HSMS_BACKUP_MIRROR_DIR ? resolve(env.HSMS_BACKUP_MIRROR_DIR) : '',
+    // Set only after an independently operated off-site copy and isolated restore have been evidenced.
+    backupOffsiteVerified: env.HSMS_BACKUP_OFFSITE_VERIFIED === '1',
     notify: {
       provider: env.NOTIFY_PROVIDER || 'console',
       dryRun: env.NOTIFY_DRY_RUN !== '0',
