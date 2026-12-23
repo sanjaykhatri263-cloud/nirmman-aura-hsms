@@ -991,6 +991,7 @@ export function migrate(db) {
   if (!actionColumns.includes('completed_by')) db.exec('ALTER TABLE committee_actions ADD COLUMN completed_by INTEGER REFERENCES users(id)');
   if (!actionColumns.includes('closure_review_status')) db.exec("ALTER TABLE committee_actions ADD COLUMN closure_review_status TEXT NOT NULL DEFAULT 'NOT_SUBMITTED' CHECK (closure_review_status IN ('NOT_SUBMITTED','PENDING','VERIFIED','RETURNED','LEGACY'))");
   if (!actionColumns.includes('closure_review_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_review_note TEXT');
+  if (!actionColumns.includes('closure_evidence_reference')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_evidence_reference TEXT');
   if (!actionColumns.includes('closure_verified_by')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_verified_by INTEGER REFERENCES users(id)');
   if (!actionColumns.includes('closure_verified_at')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_verified_at TEXT');
   db.exec("UPDATE committee_actions SET closure_review_status = 'LEGACY' WHERE status = 'DONE' AND closure_review_status = 'NOT_SUBMITTED'");
