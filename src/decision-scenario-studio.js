@@ -141,7 +141,7 @@ function decisionScenarioStudioPage(r) {
       <p class="eyebrow">CLEARBLOCK · DECISION INTELLIGENCE · WHAT-IF STUDIO</p>
       <h1>Decision Scenario Studio</h1>
       <p class="muted">Compare repair, replacement and deferral using explicit assumptions. मराठी: दुरुस्ती, बदलणे आणि निर्णय पुढे ढकलणे — प्रत्येक पर्यायाचा खर्च आणि परिणाम पारदर्शकपणे तपासा.</p>
-      <p><a href="/admin/decision-dossiers">Evidence-led decision dossiers ↗</a> · <a href="/admin/asset-intelligence">Asset cost & reliability ↗</a> · <a href="/admin/procurement">Procurement source register ↗</a></p>
+      <p><a href="/admin/lifecycle-assurance">Lifecycle Assurance Radar ↗</a> · <a href="/admin/decision-dossiers">Evidence-led decision dossiers ↗</a> · <a href="/admin/asset-intelligence">Asset cost & reliability ↗</a> · <a href="/admin/procurement">Procurement source register ↗</a></p>
     </header>
     <section class="notice">
       <h2>Before you compare</h2>

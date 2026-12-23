@@ -20,6 +20,7 @@ import { procurementRoutes } from './procurement.js';
 import { procurementAssuranceRoutes } from './procurement-assurance.js';
 import { decisionDossierRoutes } from './decision-dossiers.js';
 import { decisionScenarioStudioRoutes } from './decision-scenario-studio.js';
+import { lifecycleAssuranceRoutes } from './lifecycle-assurance.js';
 import { adminControlRoomRoutes } from './control-room.js';
 import { migrationRoutes } from './migration.js';
 import { contractRoutes } from './contracts.js';
@@ -142,6 +143,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   procurementAssuranceRoutes(router);
   decisionDossierRoutes(router);
   decisionScenarioStudioRoutes(router);
+  lifecycleAssuranceRoutes(router);
   adminControlRoomRoutes(router);
   migrationRoutes(router);
   contractRoutes(router);
