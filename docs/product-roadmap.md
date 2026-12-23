@@ -301,3 +301,12 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - The Action Tracker displays owner, due date, overdue state, evidence, reviewer, review outcome and the event timeline. The Task Command Centre continues to surface open work and overdue items.
 - Schema v36 adds closure maker/checker fields and the action event ledger. Mutations are transactional and recorded in the hash-chained audit log.
 - This is an internal accountability control, not proof that work is physically satisfactory, a legal certification, or a substitute for committee inspection. Evidence must be checked against original records and, where appropriate, an on-site inspection.
+
+
+## Delivered action accountability changes & central closure-review queue — phase 1
+
+- Added a controlled owner / target-date update workflow for open committee actions. Every change requires a reason and retains previous and new owner/date values, actor and timestamp.
+- Changes are recorded in a dedicated accountability history table and the hash-chained audit log; the Action Tracker timeline combines these with creation, progress and closure-review events.
+- Added pending independent closure reviews to the Task Command Centre and Committee Briefing Pack so completed-but-unverified actions remain visible to the people responsible for governance.
+- Review queue items are distinct from open operational tasks; they are not counted as overdue tasks using the action delivery deadline.
+- Schema v37 adds the accountability-change history. No automatic reminders, reassignment, deadline extension or reviewer assignment is performed.

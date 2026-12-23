@@ -698,6 +698,18 @@ describe('society app', () => {
     assert.equal(action.assignee_user_id, one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id);
     assert.equal(action.assigned_to, 'Test Chairman');
 
+    const ownerDatePage = await chair.get('/admin/actions');
+    const changed = await chair.post(`/admin/actions/${action.id}/accountability`, {
+      _csrf: csrfOf(ownerDatePage.text), assignee_user_id: String(action.assignee_user_id),
+      assigned_to: '', due_on: '2027-01-05', reason: 'Committee agreed to allow time for comparable quotations and vendor site visits.',
+    });
+    assert.equal(changed.status, 303);
+    const updatedAction = one(app.c.db, 'SELECT due_on,assignee_user_id FROM committee_actions WHERE id=?', action.id);
+    assert.equal(updatedAction.due_on, '2027-01-05');
+    assert.equal(updatedAction.assignee_user_id, action.assignee_user_id);
+    assert.ok(one(app.c.db, 'SELECT id FROM committee_action_changes WHERE action_id=? AND reason LIKE ?', action.id, 'Committee agreed%'));
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='COMMITTEE_ACTION_ACCOUNTABILITY_CHANGED' AND entity_id=?", String(action.id)));
+
     const actionPage = await chair.get('/admin/actions');
     const noEvidence = await chair.post(`/admin/actions/${action.id}/status`, { _csrf: csrfOf(actionPage.text), status: 'DONE' });
     assert.equal(noEvidence.status, 303);
@@ -721,6 +733,12 @@ describe('society app', () => {
     assert.equal(saved.closure_review_status, 'PENDING');
     assert.equal(saved.closure_evidence_reference, 'DOC-VAULT-QUOTES-001');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_STATUS_CHANGED' AND entity_id = ?", String(action.id)));
+    const centralTasks = await chair.get('/admin/tasks');
+    assert.match(centralTasks.text, /Independent closure review queue/);
+    assert.match(centralTasks.text, /Collect lift AMC quotations/);
+    const committeePack = await chair.get('/admin/committee-briefing');
+    assert.match(committeePack.text, /Closure reviews/);
+    assert.match(committeePack.text, /Collect lift AMC quotations/);
     assert.ok(one(app.c.db, "SELECT id FROM committee_action_events WHERE action_id = ? AND event_type = 'CLOSURE_SUBMITTED' AND evidence_reference = 'DOC-VAULT-QUOTES-001'", action.id));
     const makerPage = await chair.get('/admin/actions');
     assert.match(makerPage.text, /Awaiting independent review/);
@@ -762,9 +780,10 @@ describe('society app', () => {
     assert.ok(saved.closure_verified_at);
     const finalPage = await secretary.get('/admin/actions');
     assert.match(finalPage.text, /Independently verified/);
-    assert.match(finalPage.text, /History · 5 event\(s\)/);
+    assert.match(finalPage.text, /History · 6 event\(s\)/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'COMMITTEE_ACTION_CLOSURE_VERIFIED' AND entity_id = ?", String(action.id)));
     run(app.c.db, 'UPDATE users SET active = 0 WHERE id = ?', secretaryId);
+
   });
 
   test('members cannot access committee meeting minutes or action tracking', async () => {
