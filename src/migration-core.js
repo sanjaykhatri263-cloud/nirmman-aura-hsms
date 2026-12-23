@@ -24,7 +24,7 @@ export function resolveFlatHeaderMapping(headers, profileId = 'canonical') {
     const source = String(raw).trim().toLowerCase();
     const target = Object.hasOwn(profile.aliases, source) ? profile.aliases[source] : source;
     if (!FLAT_IMPORT_HEADERS.includes(target)) {
-      errors.push({ row: 1, code: 'UNMAPPED_HEADER', message: 'Column "' + source + '" has no mapping in the selected profile.' });
+      errors.push({ row: 1, code: profileId === 'canonical' ? 'UNKNOWN_HEADER' : 'UNMAPPED_HEADER', message: 'Column "' + source + '" has no mapping in the selected profile.' });
       continue;
     }
     if (targets.has(target)) {
