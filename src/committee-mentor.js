@@ -2,6 +2,7 @@ import { appendAudit } from './audit.js';
 import { can } from './auth.js';
 import { getMeta, setMeta } from './db.js';
 import { html } from './html.js';
+import { guidancePreferences } from './guidance-preferences.js';
 import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
 
 const KEY_ENABLED = 'committee_mentor_enabled';
@@ -88,6 +89,7 @@ function toggle(r) {
 function page(r) {
   requireUser(r, 'admin.view');
   const state = committeeMentorState(r.c.db);
+  const preferences = guidancePreferences(r.c.db);
   const editable = can(r.user, 'governance.manage');
   const activeStage = state.day <= 7 ? 0 : state.day <= 15 ? 1 : 2;
   render(r, { title: 'पहिले ३० दिवस — समिती Mentor', body: html`
@@ -95,7 +97,7 @@ function page(r) {
       <p class="eyebrow">AURA · ZERO-EXPERIENCE COMMITTEE MENTOR</p>
       <h1>पहिले ३० दिवस — तुमचा समिती Mentor</h1>
       <p class="muted">नवीन समितीसाठी सोप्या मराठीत पाऊलोपाऊल मार्गदर्शन. काय करायचे, का करायचे, कुठे नोंदवायचे आणि कोणता पुरावा ठेवायचा — एकाच प्रवासात.</p>
-      <div class="actions"><a class="button-link" href="/admin/committee-companion">समिती कृती साथी ↗</a><a class="button-link" href="/admin/statutory-library">कायदे व ऑडिट संदर्भ ↗</a><a class="button-link" href="/admin/today">आजची कामे ↗</a></div>
+      <div class="actions"><a class="button-link" href="/admin/committee-companion">समिती कृती साथी ↗</a><a class="button-link" href="/admin/statutory-library">कायदे व ऑडिट संदर्भ ↗</a><a class="button-link" href="/admin/today">आजची कामे ↗</a><a class="button-link" href="/admin/guidance-settings">मार्गदर्शन सेटिंग्ज ↗</a></div>
     </header>
     <section class="panel">
       <div class="actions"><div><p class="eyebrow">३० दिवसांचा मार्गदर्शित प्रवास</p><h2>${state.enabled ? (state.expired ? '३० दिवसांचा Mentor कालावधी पूर्ण' : 'Mentor सुरू आहे') : 'Mentor सध्या बंद आहे'}</h2></div>
@@ -106,9 +108,9 @@ function page(r) {
       ${editable ? html`<form method="post" action="/admin/committee-mentor/toggle" class="actions"><input type="hidden" name="_csrf" value="${r.csrf}">${state.enabled ? html`<input type="hidden" name="action" value="DISABLE"><button type="submit" class="button-secondary">Mentor तात्पुरता बंद करा</button>` : html`<input type="hidden" name="action" value="ENABLE"><button type="submit">Mentor पुन्हा सुरू करा</button>`}</form>` : html`<p class="notice">Mentor सुरू/बंद करण्यासाठी governance.manage परवानगी असलेल्या अधिकाऱ्याशी संपर्क करा.</p>`}
     </section>
     ${!state.enabled ? html`<section class="panel"><h2>Mentor बंद असताना</h2><p>मार्गदर्शन स्क्रीनवर दाखवले जाणार नाही; मात्र सोसायटीची नियमित कामे, नोंदी, पुरावे, reminders आणि इतर मॉड्यूल्स सुरू राहतात. Mentor बंद केल्याने कोणताही डेटा delete किंवा reset होत नाही.</p></section>` : html`
-      <section class="panel"><h2>आजचा फोकस</h2><p>${JOURNEY[activeStage].goal}</p><p class="muted">ही वेळापत्रकातील अंतर्गत शिकण्याची रूपरेषा आहे; कायद्यातील वैधानिक मुदत नाही. एखादे काम आधी/नंतर करणे आवश्यक असल्यास प्रत्यक्ष परिस्थितीनुसार प्राधान्य बदला.</p></section>
-      ${JOURNEY.map((stage, index) => html`<section class="panel"><div class="actions"><h2>${stage.title}</h2>${index === activeStage ? html`<span class="badge tone-good">सध्याचा टप्पा</span>` : ''}</div><p>${stage.goal}</p>${stage.steps.map(([title, href, tip]) => html`<article class="panel panel-nested"><h3>${title}</h3><p>${tip}</p><a href="${href}">हे काम सुरू करा ↗</a></article>`)}</section>`)}
-      <section class="panel"><h2>नवीन समितीचे ७ महत्त्वाचे ट्रॅप</h2><ul>
+      <section class="panel"><h2>आजचा फोकस</h2>${preferences.tips ? html`<p>${JOURNEY[activeStage].goal}</p>` : ""}<p class="muted">ही वेळापत्रकातील अंतर्गत शिकण्याची रूपरेषा आहे; कायद्यातील वैधानिक मुदत नाही. एखादे काम आधी/नंतर करणे आवश्यक असल्यास प्रत्यक्ष परिस्थितीनुसार प्राधान्य बदला.</p></section>
+      ${JOURNEY.map((stage, index) => html`<section class="panel"><div class="actions"><h2>${stage.title}</h2>${index === activeStage ? html`<span class="badge tone-good">सध्याचा टप्पा</span>` : ''}</div>${preferences.tips ? html`<p>${stage.goal}</p>` : ""}${preferences.handholding ? stage.steps.map(([title, href, tip]) => html`<article class="panel panel-nested"><h3>${title}</h3>${preferences.tips ? html`<p>${tip}</p>` : ""}<a href="${href}">हे काम सुरू करा ↗</a></article>`) : html`<p class="muted">पाऊलोपाऊल handholding बंद आहे. टप्प्याचे तपशील पुन्हा पाहण्यासाठी मार्गदर्शन प्राधान्ये बदला.</p>`}</section>`)}
+      ${preferences.traps ? html`      <section class="panel"><h2>नवीन समितीचे ७ महत्त्वाचे ट्रॅप</h2><ul>
         <li>मॉडेल उपविधी म्हणजे नोंदणीकृत उपविधी नाहीत.</li>
         <li>WhatsApp चर्चा म्हणजे आवश्यकतेनुसार नोंदवलेला औपचारिक ठराव नाही.</li>
         <li>बँक शिल्लक म्हणजे खर्चासाठी मोकळा निधी नाही; ठेवी म्हणजे उत्पन्न नाहीत.</li>
@@ -116,7 +118,7 @@ function page(r) {
         <li>Excel तयार करणे म्हणजे वैधानिक रिटर्न दाखल करणे नाही; acknowledgement जतन करा.</li>
         <li>ज्याने काम केले/सादर केले त्यानेच स्वतःची अंतिम पडताळणी करू नये.</li>
         <li>पुरावा उपलब्ध नाही म्हणजे व्यवहार शून्य किंवा काम पूर्ण असे होत नाही.</li>
-      </ul></section>
+      </ul></section>` : ""}
     `}
     <section class="panel"><h2>Mentor चे स्पष्ट बंधन</h2><p>हे मार्गदर्शन व अंतर्गत नियंत्रण साधन आहे; कायदेशीर मत, CA प्रमाणपत्र, statutory filing किंवा compliance guarantee नाही. कोरम, नोटीस कालावधी, मतदान, शुल्क, दंड, नियुक्तीची पात्रता व वैधानिक अंतिम तारखा संस्थेचे नोंदणीकृत उपविधी, सध्याचा कायदा/आदेश आणि तज्ज्ञांच्या पुष्टीशिवाय निश्चित करू नका.</p></section>
   `});
