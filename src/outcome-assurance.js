@@ -152,7 +152,7 @@ function outcomeAssurancePage(r) {
     ORDER BY p.created_at DESC LIMIT 500`);
   const orders = many(db,`SELECT po.id,po.request_id,po.po_no,po.status,po.approved_amount_paise
     FROM purchase_orders po WHERE po.status!='CANCELLED' ORDER BY po.issued_at DESC LIMIT 500`);
-  const deliveries = many(db,`SELECT d.purchase_order_id,d.status,d.received_paise,d.accepted_paise,d.evidence_reference,d.inspection_evidence
+  const deliveries = many(db,`SELECT d.purchase_order_id,d.status,d.received_paise,d.accepted_paise,d.evidence_reference,d.inspection_note
     FROM purchase_order_deliveries d JOIN purchase_orders po ON po.id=d.purchase_order_id
     WHERE po.status!='CANCELLED' ORDER BY d.created_at DESC LIMIT 1000`);
   const invoices = many(db,`SELECT i.purchase_order_id,i.status,i.total_paise,i.evidence_reference
