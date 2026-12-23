@@ -58,6 +58,11 @@ export const POLICY = {
   'ledger.review': ['CHAIRMAN', 'AUDITOR'],
 };
 
+// Permission policy is application security configuration, not mutable request state.
+// Freeze both the map and every role list to prevent accidental runtime privilege changes.
+for (const roles of Object.values(POLICY)) Object.freeze(roles);
+Object.freeze(POLICY);
+
 export function can(user, action) {
   return Boolean(user) && (POLICY[action] ?? []).includes(user.role);
 }
