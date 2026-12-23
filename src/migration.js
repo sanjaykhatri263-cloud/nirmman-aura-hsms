@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { ImportValidationError, flatImportApplyBlockers, previewFlatImport } from './migration-core.js';
 import { appendAudit } from './audit.js';
 import { normalizeIdentifier, isValidIdentifier } from './auth.js';
 import { many, one, run, transaction } from './db.js';
@@ -95,7 +96,9 @@ function migrationPage(r) {
     <h2>3 · Batch control ledger</h2>
     ${table([{label:'Batch'},{label:'Register'},{label:'File'},{label:'Preview'},{label:'Status'},{label:'Operator'},{label:'Action'}],batches.map(b=>{
       const p=JSON.parse(b.preview_json);
-      return [b.batch_ref,b.entity,b.filename,`${p.newRows} new · ${p.duplicates} duplicates${p.errors?' · '+p.errors+' errors':''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`:b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
+      const warnings=Array.isArray(p.warnings)?p.warnings:[];
+      const applyBlocked=Boolean(p.applyBlocked||warnings.length);
+      return [b.batch_ref,b.entity,b.filename,`${p.newRows} new · ${p.duplicates} duplicates${p.errors?' · '+p.errors+' errors':''}${warnings.length?' · '+warnings.length+' warnings':''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?(applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`):b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
     }),{empty:'No migration batches yet.'})}
     <p class="notice">Member intake creates inactive MEMBER accounts only after matching an existing flat and validating contact uniqueness. No OTP, invitation or login access is enabled. An authorised officer must independently verify the person's identity and relationship before activation. A login or relation is not proof of legal title. This workflow does not import ownership, bills, receipts, deposits or money. Never upload Aadhaar, PAN, passwords or OTPs.</p>
     <p class="notice">Flat import creates only the physical flat master record. It does not verify legal ownership or set billing liability.</p>
@@ -112,12 +115,30 @@ function stage(r) {
   if(!/\.csv$/i.test(filename)) throw new UserError('Save the spreadsheet as CSV UTF-8.');
   const source=file.data.toString('utf8').replace(/^\uFEFF/,'');
   if(source.includes('\u0000')) throw new UserError('File is not valid UTF-8 CSV.');
-  const rows=parseCsv(source);
-  if(rows.length<2) throw new UserError('Include a header and at least one data row.');
-  const headers=rows[0].map(x=>x.trim().toLowerCase());
+  let rows=[], headers=[], errors=[], candidates=[], flatWarnings=[];
+  if(entity==='FLATS'){
+    let flatPreview;
+    try {
+      const existingFlats=many(r.c.db,'SELECT wing,number FROM flats WHERE active=1');
+      flatPreview=previewFlatImport(source,existingFlats);
+    } catch(error) {
+      if(error instanceof ImportValidationError) throw new UserError(error.message);
+      throw error;
+    }
+    if(flatPreview.errorCount){
+      const detail=flatPreview.errors.slice(0,6).map(issue=>'Row '+issue.row+': '+issue.message).join(' ');
+      throw new UserError('Flat dry run blocked by '+flatPreview.errorCount+' issue(s). No batch was staged. '+detail);
+    }
+    candidates=flatPreview.accepted.map(item=>({wing:item.wing,number:item.number,floor:item.floor,carpet_sqft:item.carpetSqft,occupancy:item.occupancy,_row:item.sourceRow}));
+    flatWarnings=flatPreview.warnings;
+  } else {
+    rows=parseCsv(source);
+    if(rows.length<2) throw new UserError('Include a header and at least one data row.');
+  }
+  if(entity!=='FLATS'){
+  headers=rows[0].map(x=>x.trim().toLowerCase());
   if(new Set(headers).size!==headers.length || headers.some(h=>!spec.headers.includes(h))) throw new UserError('Headers are duplicated or unknown. Use the supplied template.');
   for(const required of spec.required) if(!headers.includes(required)) throw new UserError('Required column missing: '+required);
-  const errors=[], candidates=[];
   for(let i=1;i<rows.length;i+=1){
     if(rows[i].length!==headers.length){errors.push('Row '+(i+1)+': column count mismatch.');continue;}
     const item=Object.fromEntries(headers.map((h,j)=>[h,String(rows[i][j]??'').trim()]));
@@ -162,6 +183,7 @@ function stage(r) {
     candidates.push({...item,_row:i+1});
   }
   if(errors.length)throw new UserError('Dry run failed; no data staged. '+errors.slice(0,6).join(' '));
+  }
   const seen=new Set(), seenContacts=new Set();
   const existing=new Set(entity==='FLATS'
     ? many(r.c.db,'SELECT wing,number FROM flats').map(x=>x.wing.toUpperCase()+'|'+x.number.toUpperCase())
@@ -180,7 +202,7 @@ function stage(r) {
     seen.add(key);clean.push(item);
   }
   if(entity==='ASSETS')for(const item of clean){if(item.vendor_name&&!one(r.c.db,'SELECT id FROM vendors WHERE name=? COLLATE NOCASE AND active=1',item.vendor_name))throw new UserError('Dry run blocked: vendor "'+item.vendor_name+'" is not in the active vendor register. Import vendors first.');}
-  const preview={total:candidates.length,newRows:clean.length,duplicates,errors:0};
+  const preview={total:candidates.length,newRows:clean.length,duplicates,errors:0,warnings:flatWarnings,warningCount:flatWarnings.length,applyBlocked:flatWarnings.length>0};
   const fingerprint=sha(file.data),batchRef='MIG-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+randomBytes(3).toString('hex').toUpperCase();
   transaction(r.c.db,()=>{
     run(r.c.db,'INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES (?,?,?,?,?,?,?,?)',
@@ -196,12 +218,16 @@ function applyBatch(r) {
   if(!b)throw new HttpError(404,'Migration batch not found.');
   if(b.status!=='PREVIEWED')throw new UserError('Only a staged preview can be applied.');
   const items=JSON.parse(b.payload_json),ids=[];
+  if(b.entity==='FLATS'){
+    const blockers=flatImportApplyBlockers(items);
+    if(blockers.length) throw new UserError('Apply blocked: '+blockers.slice(0,5).map(x=>'Row '+x.row+': '+x.message).join(' '));
+  }
   transaction(db,()=>{
     for(const x of items){
       if(b.entity==='FLATS'){
         if(one(db,'SELECT id FROM flats WHERE wing=? COLLATE NOCASE AND number=? COLLATE NOCASE',x.wing,x.number))throw new UserError('Flat register changed after preview. Create a fresh dry run.');
         const res=run(db,'INSERT INTO flats (wing,number,floor,carpet_sqft,occupancy,active) VALUES (?,?,?,?,?,1)',
-          x.wing,x.number,x.floor===''?null:Number(x.floor),x.carpet_sqft===''?0:Number(x.carpet_sqft),x.occupancy);
+          x.wing,x.number,x.floor==null||x.floor===''?null:Number(x.floor),Number(x.carpet_sqft),x.occupancy);
         ids.push(res.lastId);
       }else if(b.entity==='MEMBERS'){
         const flat=one(db,'SELECT id FROM flats WHERE wing=? COLLATE NOCASE AND number=? COLLATE NOCASE AND active=1',x.wing,x.number);
