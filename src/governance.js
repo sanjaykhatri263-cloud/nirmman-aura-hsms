@@ -16,11 +16,22 @@ function governancePage(r){
     (SELECT COUNT(*) FROM committee_actions c WHERE c.meeting_id=m.id) action_count
     FROM committee_meetings m LEFT JOIN users u ON u.id=m.created_by
     ORDER BY m.meeting_on DESC,m.id DESC LIMIT 100`);
-  const users=many(db,"SELECT id,name,role,relation FROM users WHERE active=1 ORDER BY role,name COLLATE NOCASE");
+  const users=many(db,`SELECT u.id,u.name,u.role,u.relation,
+    (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id
+      WHERE l.user_id=u.id AND l.status='VERIFIED' AND r.review_status='VERIFIED'
+      AND r.term_start<=? AND (r.term_end IS NULL OR r.term_end>=?) LIMIT 1) committee_person
+    FROM users u WHERE u.active=1 ORDER BY u.role,u.name COLLATE NOCASE`,today,today);
   const officers=users.filter(u=>u.role!=='MEMBER');
   const agendas=many(db,'SELECT * FROM meeting_agenda_items ORDER BY meeting_id,item_no');
-  const attendance=many(db,`SELECT a.*,u.name,u.role FROM meeting_attendance a JOIN users u ON u.id=a.user_id ORDER BY a.meeting_id,u.name`);
-  const resolutions=many(db,`SELECT x.*,m.title meeting_title,p.name proposer,s.name seconder FROM meeting_resolutions x
+  const attendance=many(db,`SELECT a.*,u.name,u.role,
+    (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id
+      WHERE l.user_id=u.id AND l.status='VERIFIED' AND r.review_status='VERIFIED'
+      AND r.term_start<=date('now') AND (r.term_end IS NULL OR r.term_end>=date('now')) LIMIT 1) committee_person
+    FROM meeting_attendance a JOIN users u ON u.id=a.user_id ORDER BY a.meeting_id,u.name`);
+  const resolutions=many(db,`SELECT x.*,m.title meeting_title,p.name proposer,s.name seconder,
+    (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id WHERE l.user_id=p.id AND l.status='VERIFIED' AND r.review_status='VERIFIED' LIMIT 1) proposer_committee_name,
+    (SELECT r.person_name FROM committee_roster_user_links l JOIN committee_roster r ON r.id=l.roster_id WHERE l.user_id=s.id AND l.status='VERIFIED' AND r.review_status='VERIFIED' LIMIT 1) seconder_committee_name
+    FROM meeting_resolutions x
     JOIN committee_meetings m ON m.id=x.meeting_id LEFT JOIN users p ON p.id=x.proposer_user_id LEFT JOIN users s ON s.id=x.seconder_user_id
     ORDER BY x.created_at DESC LIMIT 200`);
   const today=new Date().toISOString().slice(0,10);
@@ -66,22 +77,22 @@ function governancePage(r){
     <section class="panel">
       <h2>Attendance register</h2>
       <p class="muted">Attendance is recorded against active user accounts. Confirm the voter/member register and identity evidence separately; an app account is not proof of legal voting entitlement.</p>
-      ${table([{label:'Meeting'},{label:'Attendee'},{label:'Role'},{label:'Attendance'},{label:'Record'}],
-        attendance.map(a=>[meetings.find(m=>m.id===a.meeting_id)?.title||'Meeting',a.name,a.role,badge(a.attendance_status,a.attendance_status==='ABSENT'?'muted':'good'),editable?form({action:`/admin/governance/attendance/${a.meeting_id}`,csrf:r.csrf,submit:'Update',body:html`
+      ${table([{label:'Meeting'},{label:'Attendee'},{label:'Role'},{label:'Linked committee identity'},{label:'Attendance'},{label:'Record'}],
+        attendance.map(a=>[meetings.find(m=>m.id===a.meeting_id)?.title||'Meeting',a.name,a.role,a.committee_person||'Not linked',badge(a.attendance_status,a.attendance_status==='ABSENT'?'muted':'good'),editable?form({action:`/admin/governance/attendance/${a.meeting_id}`,csrf:r.csrf,submit:'Update',body:html`
           <input type="hidden" name="user_id" value="${a.user_id}">
           ${field({label:'Status',name:'attendance_status',type:'select',value:a.attendance_status,options:['PRESENT','ONLINE','ABSENT'].map(x=>({value:x,label:x}))})}
         ` }):'—']),
         {empty:'No attendance has been recorded yet.'})}
       ${editable?form({action:'/admin/governance/attendance',csrf:r.csrf,submit:'Record attendee',body:html`
         ${field({label:'Meeting',name:'meeting_id',type:'select',required:true,options:[{value:'',label:'Choose meeting'},...meetings.map(m=>({value:m.id,label:fmtDate(m.meeting_on)+' · '+m.title}))]})}
-        ${field({label:'Registered attendee',name:'user_id',type:'select',required:true,options:[{value:'',label:'Choose active member / officer'},...users.map(u=>({value:u.id,label:u.name+' · '+u.role}))]})}
+        ${field({label:'Registered attendee',name:'user_id',type:'select',required:true,options:[{value:'',label:'Choose active member / officer'},...users.map(u=>({value:u.id,label:u.name+' · '+u.role+(u.committee_person?' · Committee: '+u.committee_person:'')}))]})}
         ${field({label:'Attendance status',name:'attendance_status',type:'select',options:[{value:'PRESENT',label:'Present in person'},{value:'ONLINE',label:'Present online'},{value:'ABSENT',label:'Absent'}]})}
       `}) : ''}
     </section>
     <section class="panel">
       <h2>Resolution book & voting record</h2>
       ${table([{label:'Resolution'},{label:'Meeting / agenda'},{label:'Motion'},{label:'Proposed / seconded'},{label:'Votes for / against / abstain'},{label:'Outcome'},{label:'Evidence'}],
-        resolutions.map(x=>[html`<strong>${x.resolution_no}</strong><br>${x.title}`,x.meeting_title+(x.agenda_item_id?' · Agenda #'+(agendas.find(g=>g.id===x.agenda_item_id)?.item_no||'') : ''),x.motion_text,(x.proposer||'—')+' / '+(x.seconder||'—'),`${x.votes_for} / ${x.votes_against} / ${x.abstentions}`,badge(x.outcome,x.outcome==='PASSED'?'good':x.outcome==='REJECTED'?'bad':'warn'),x.evidence_reference]),
+        resolutions.map(x=>[html`<strong>${x.resolution_no}</strong><br>${x.title}`,x.meeting_title+(x.agenda_item_id?' · Agenda #'+(agendas.find(g=>g.id===x.agenda_item_id)?.item_no||'') : ''),x.motion_text,(x.proposer||'—')+(x.proposer_committee_name?' · '+x.proposer_committee_name:'')+' / '+(x.seconder||'—')+(x.seconder_committee_name?' · '+x.seconder_committee_name:''),`${x.votes_for} / ${x.votes_against} / ${x.abstentions}`,badge(x.outcome,x.outcome==='PASSED'?'good':x.outcome==='REJECTED'?'bad':'warn'),x.evidence_reference]),
         {empty:'No resolutions recorded yet.'})}
       ${editable?form({action:'/admin/governance/resolutions',csrf:r.csrf,submit:'Record motion & voting result',body:html`
         ${field({label:'Meeting',name:'meeting_id',type:'select',required:true,options:[{value:'',label:'Choose meeting'},...meetings.map(m=>({value:m.id,label:fmtDate(m.meeting_on)+' · '+m.title}))]})}
