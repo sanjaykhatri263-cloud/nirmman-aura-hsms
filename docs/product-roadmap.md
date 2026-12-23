@@ -318,3 +318,11 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Added a separate independent closure-review section only for users with the existing `governance.manage` permission. It excludes the current user's own completion submissions and links to the authoritative action tracker for the decision.
 - Delivery work and independent checking remain separate responsibilities and separate counts. The inbox is read-only; it does not auto-assign, approve, re-date, send notifications or mutate source records.
 - This is an in-app work surface, not an email/SMS reminder service or a substitute for officers reviewing the underlying evidence.
+
+## Committee accountability snapshot — evidence-led, non-ranking
+
+- Added a read-only officer-level view joining current assignments across committee actions, work orders, contract obligations and resident requests.
+- Shows current open assigned workload, overdue assigned items, completion submissions awaiting independent review, and closure decisions verified/returned in the rolling 90-day window.
+- Displays open work without a registered internal owner separately, with direct links to the source registers.
+- Deliberately avoids composite scores, rankings or performance grades. The page explains that task complexity, dependencies, absence, external sub-committees, reassignment history and unrecorded work are not fully represented.
+- Counts are operational prompts based on current register links and event history, not an employee appraisal or proof of committee effectiveness. No source records are changed.
