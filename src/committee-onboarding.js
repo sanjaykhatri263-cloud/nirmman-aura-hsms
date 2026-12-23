@@ -71,7 +71,7 @@ function onboardingPage(r) {
       <p class="eyebrow">AURA · COMMITTEE HANDHOLDING</p>
       <h1>नवीन समितीसाठी मार्गदर्शक</h1>
       <p class="muted">काय करायचे, का करायचे, कोण करणार, कोणता पुरावा ठेवायचा आणि कोणत्या चुका टाळायच्या — प्रत्येक टप्प्यावर सोप्या मराठीत मार्गदर्शन.</p>
-      <div class="actions"><a class="button-link" href="/admin/today">आजची प्राधान्याची कामे ↗</a><a class="button-link" href="/admin/my-work">माझी जबाबदारी ↗</a><a class="button-link" href="/admin/committee-companion">कृती साथी — प्रगती नोंदवा ↗</a></div>
+      <div class="actions"><a class="button-link" href="/admin/today">आजची प्राधान्याची कामे ↗</a><a class="button-link" href="/admin/my-work">माझी जबाबदारी ↗</a><a class="button-link" href="/admin/committee-companion">कृती साथी — प्रगती नोंदवा ↗</a><a class="button-link" href="/admin/bylaw-navigator">नोंदणीकृत उपविधी मार्गदर्शक ↗</a></div>
     </header>
     <section class="panel">
       <h2>सुरुवात करण्यापूर्वी — ५ सुवर्ण नियम</h2>
