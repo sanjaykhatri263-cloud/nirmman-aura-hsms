@@ -100,8 +100,9 @@ function onboardingPage(r) {
     <section class="panel">
       <h2>कायदा व अधिकृत संदर्भ</h2>
       <ul>
+        <li><a href="https://cdnbbs.s3waas.gov.in/s36a4cbdaedcbda0fa8ddc7ea32073c475/uploads/2026/03/20260302791643950.pdf" target="_blank" rel="noopener">महाराष्ट्र सहकारी संस्था अधिनियम — ६ जून २०२५ पर्यंतचा एकत्रित मजकूर (आवृत्ती दिनांक तपासा) ↗</a></li>
         <li><a href="https://mahasahakar.maharashtra.gov.in/en/document-category/acts-rules/" target="_blank" rel="noopener">महाराष्ट्र सहकार विभाग — अधिनियम, नियम व अधिकृत दस्तऐवज ↗</a></li>
-        <li><a href="https://sahakarayukta.maharashtra.gov.in/site/upload/documents/Relevant%20extract%20of%20section%2081.pdf" target="_blank" rel="noopener">महाराष्ट्र सहकारी संस्था अधिनियम — कलम ८१ (ऑडिट) उतारा ↗</a></li>
+        <li><a href="https://sahakarayukta.maharashtra.gov.in/site/upload/documents/Relevant%20extract%20of%20section%2081.pdf" target="_blank" rel="noopener">कलम ८१ चा स्वतंत्र जुना उतारा — एकत्रित अधिनियमाशी विसंगती तपासा ↗</a></li>
         <li><a href="https://sahakarayukta.maharashtra.gov.in/site/upload/documents/Housing%20Manual%202012%20English.pdf" target="_blank" rel="noopener">सहकार आयुक्त — गृहनिर्माण संस्था मार्गदर्शिका ↗</a></li>
         <li><a href="https://mahasahakar.maharashtra.gov.in/en/online-society-returns-modules/" target="_blank" rel="noopener">ऑनलाइन सोसायटी रिटर्न्स — विभागाचे पोर्टल ↗</a></li>
         <li><a href="https://mahasahakar.maharashtra.gov.in/en/online-audit-management-system/" target="_blank" rel="noopener">ऑनलाइन ऑडिट व्यवस्थापन प्रणाली ↗</a></li>
@@ -109,7 +110,7 @@ function onboardingPage(r) {
       </ul>
       <h3>ऑडिट व वार्षिक रिटर्न — समितीने तपासायची यादी</h3>
       <ul>
-        <li>कलम ८१ च्या उपलब्ध अधिकृत उताऱ्यानुसार वार्षिक लेखापरीक्षण आर्थिक वर्ष संपल्यानंतर सहा महिन्यांत आणि AGM नोटीस देण्यापूर्वी पूर्ण करण्याची अट नमूद आहे. तुमच्या संस्थेला लागू असलेला अद्ययावत मजकूर, विशेष तरतुदी व मुदतवाढ/आदेश CA किंवा सहकार तज्ज्ञाकडून पडताळा.</li>
+        <li>विभागाच्या एकत्रित अधिनियमाच्या ६ जून २०२५ पर्यंतच्या मजकुरात कलम ७५(१) आणि ८१ नुसार लेखापरीक्षण चार महिन्यांत पूर्ण करण्याचा मजकूर आहे; AGM सहा महिन्यांत घेण्याचा मजकूर वेगळा आहे. वेबसाइटवरील जुना स्वतंत्र कलम ८१ उतारा सहा महिने सांगतो—दोन्ही स्रोतांत विसंगती आहे. म्हणून जुना उतारा अंतिम मानू नका; नंतरच्या सुधारणा, लागू तरतुदी, विशेष आदेश/मुदतवाढ CA किंवा Registrar कडून लेखी पडताळल्याशिवाय कोणतीही स्वयंचलित वैधानिक तारीख ठरवू नका.</li>
         <li>लेखापरीक्षकाची पात्रता, लागू पॅनेल, नियुक्तीचा सक्षम ठराव, संमती आणि ऑनलाइन ऑडिट प्रक्रिया तपासा. २०२६–२८ पॅनेलची अद्ययावत अधिकृत प्रत विभागाच्या Documents विभागातून घ्या; जुनी यादी वापरू नका.</li>
         <li>विभागाच्या ऑनलाइन सोसायटी रिटर्न्स पानावर नमूद वार्षिक क्रियाकलाप अहवाल, लेखापरीक्षित ताळेबंद, नफा-तोटा पत्रक, अधिशेष वितरण योजना, उपविधी दुरुस्ती यादी, AGM/निवडणूक तारीख आणि लेखापरीक्षक तपशील/संमती यांची लागूता व सादरीकरण स्थिती नोंदवा.</li>
         <li>रिटर्न पोर्टलवरील नोंद, अपलोड पावती/acknowledgement, सादर केलेली आवृत्ती आणि मंजुरी/दुरुस्ती संवाद जतन करा. फक्त Excel तयार करणे म्हणजे रिटर्न दाखल करणे नाही.</li>
