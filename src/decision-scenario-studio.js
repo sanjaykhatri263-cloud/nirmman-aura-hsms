@@ -34,10 +34,10 @@ export function calculateDecisionScenarios({ options, horizonYears=3, uncertaint
   if(!Number.isInteger(uncertaintyPct)||uncertaintyPct<0||uncertaintyPct>50) throw new Error('Uncertainty must be between 0 and 50 percent.');
   const results=OPTION_KEYS.map(key=>{
     const option=options?.[key];
-    if(!option||![option.upfrontPaise,option.annualRecurringPaise,option.downtimeHoursPerYear,option.impactPerHourPaise].every(Number.isSafeInteger)
-      ||[option.upfrontPaise,option.annualRecurringPaise,option.downtimeHoursPerYear,option.impactPerHourPaise].some(x=>x<0)) {
+    if(!option||![option.upfrontPaise,option.annualRecurringPaise,option.downtimeHoursPerYear,option.impactPerHourPaise].every(Number.isSafeInteger)) {
       return Object.freeze({key,complete:false,totalPaise:null,lowPaise:null,highPaise:null,annualPaise:null,breakdown:null});
     }
+    if([option.upfrontPaise,option.annualRecurringPaise,option.downtimeHoursPerYear,option.impactPerHourPaise].some(x=>x<0)) throw new Error('Scenario inputs cannot be negative.');
     const downtimePaise=option.downtimeHoursPerYear*option.impactPerHourPaise;
     const annualPaise=option.annualRecurringPaise+downtimePaise;
     const variablePaise=annualPaise*horizonYears;
@@ -55,11 +55,12 @@ export function calculateDecisionScenarios({ options, horizonYears=3, uncertaint
     });
   });
   const complete=results.filter(x=>x.complete);
-  const lowest=complete.length?Math.min(...complete.map(x=>x.totalPaise)):null;
+  const comparable=complete.length===OPTION_KEYS.length;
+  const lowest=comparable?Math.min(...complete.map(x=>x.totalPaise)):null;
   return Object.freeze({
     horizonYears,uncertaintyPct,
     results:Object.freeze(results),
-    comparable:complete.length===OPTION_KEYS.length,
+    comparable,
     lowestRecordedTotalPaise:lowest,
     lowestOptionKeys:Object.freeze(lowest===null?[]:complete.filter(x=>x.totalPaise===lowest).map(x=>x.key))
   });
