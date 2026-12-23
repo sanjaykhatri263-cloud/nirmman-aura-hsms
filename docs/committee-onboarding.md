@@ -43,3 +43,11 @@ For every material decision or spend, retain the applicable source: notice/agend
 - Housing Manual 2012: https://sahakarayukta.maharashtra.gov.in/site/upload/documents/Housing%20Manual%202012%20English.pdf
 
 These sources are starting points, not a substitute for confirming the current consolidated law and society-specific registered documents. The official portal currently also lists proposed draft amendments; a draft is not law merely because it appears on the portal.
+
+## Audit and statutory-return handholding (Maharashtra portal references)
+- The official Section 81 extract currently linked by the Commissionerate describes annual audit completion within six months after financial-year close and before issuing the AGM notice. The application must display this as a statutory source note requiring current applicability/extension verification, not a universal timer or legal opinion.
+- The Maharashtra Cooperation Department's Online Society Returns page describes annual activity return, audited balance sheet, audited profit-and-loss statement, surplus distribution plan, list of bye-law amendments, AGM/election date, and auditor name/return consent. Confirm applicability, current portal workflow and due dates for the specific society.
+- Keep portal acknowledgement, uploaded version, corrections/queries and final submission evidence. A prepared spreadsheet is not proof of filing.
+- Use the Department's current Documents page to retrieve the 2026–2028 auditor panel; never rely on an old cached auditor list.
+- The Online Audit Management System and Marathi society audit-order user manual are official process references. Verify current steps and role/credential arrangements with the Registrar portal.
+- Do not auto-select an auditor, file a return, or declare statutory compliance based only on a checklist. Require the authorised committee decision and professional validation.

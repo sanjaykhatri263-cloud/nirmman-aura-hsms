@@ -73,9 +73,9 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", "Nirmala UI", "Noto Sans", Roboto, sans-serif;
+  font-family: "Noto Sans Devanagari", "Nirmala UI", system-ui, -apple-system, "Segoe UI", "Noto Sans", Roboto, sans-serif;
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.62;
   overflow-wrap: anywhere;
 }
 
