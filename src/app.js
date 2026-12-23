@@ -38,6 +38,7 @@ import { facilitiesReliabilityRoutes } from './facilities-reliability.js';
 import { utilityCostIntelligenceRoutes } from './utility-cost-intelligence.js';
 import { utilityRegisterRoutes } from './utility-register.js';
 import { utilityReconciliationRoutes } from './utility-reconciliation.js';
+import { utilityInvoiceRoutes } from './utility-invoice-assurance.js';
 import { dataTrustRoutes } from './data-trust.js';
 import { ownershipRoutes } from './ownership.js';
 import { memberLedgerRoutes } from './member-ledger.js';
@@ -144,6 +145,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   utilityCostIntelligenceRoutes(router);
   utilityRegisterRoutes(router);
   utilityReconciliationRoutes(router);
+  utilityInvoiceRoutes(router);
   dataTrustRoutes(router);
   ownershipRoutes(router);
   memberLedgerRoutes(router);
