@@ -153,3 +153,14 @@ export function previewFlatImport(csvText, existingFlats = []) {
     policy: 'PREVIEW_ONLY_NO_DATABASE_WRITES',
   });
 }
+
+/** Blocks flat creation when the required billable carpet area is absent or invalid. */
+export function flatImportApplyBlockers(items) {
+  return items.flatMap((item, index) => {
+    const area = item.carpet_sqft ?? item.carpetSqft;
+    if (area === null || area === undefined || area === '' || !Number.isFinite(Number(area)) || Number(area) <= 0) {
+      return [{ row: item._row ?? item.sourceRow ?? index + 2, code: 'AREA_REQUIRED', message: 'A verified carpet area is required before a flat can be created for billing.' }];
+    }
+    return [];
+  });
+}
