@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { applyRetention, createBackup, verifyBackup } from './backup.js';
+import { uploadBackupToS3 } from './backup-object-store.js';
 import { cleanupAuth } from './auth.js';
 import { appendAudit, verifyAuditChain } from './audit.js';
 import { buildComplianceCalendar, syncCalendar } from './compliance.js';
@@ -52,18 +53,24 @@ export async function makeBackup(c, { reason, actorId = null }) {
   });
   const check = await verifyBackup({ file: out.file, passphrase, scratchDir: c.config.dataDir });
   if (!check.ok) throw new Error(`The new backup failed its own check: ${check.errors.slice(0, 3).join('; ')}`);
+  let offsite = null;
+  if (c.config.backupObjectStore?.enabled) {
+    offsite = await uploadBackupToS3({ file: out.file, store: c.config.backupObjectStore });
+  } else if (c.config.production) {
+    throw new Error('Production backup is incomplete: configure private S3-compatible off-site storage before relying on this backup.');
+  }
   const retention = await applyRetention({ backupDir: c.config.backupDir, keepDaily: 30, keepMonthly: 12, protect: [out.file] });
   const name = basename(out.file);
-  setMeta(c.db, 'backup_last', JSON.stringify({ at: new Date().toISOString(), name, bytes: out.bytes, verified: true }));
+  setMeta(c.db, 'backup_last', JSON.stringify({ at: new Date().toISOString(), name, bytes: out.bytes, verified: true, offsiteKey: offsite?.key ?? null }));
   setMeta(c.db, 'backup_error', '');
   appendAudit(c.db, {
     actorId,
     action: 'BACKUP_CREATED',
     entity: 'backups',
     entityId: name,
-    payload: { reason, bytes: out.bytes, sha256: out.sha256, pruned: retention.deleted.length },
+    payload: { reason, bytes: out.bytes, sha256: out.sha256, offsiteKey: offsite?.key ?? null, offsiteSha256: offsite?.sha256 ?? null, pruned: retention.deleted.length },
   });
-  return { name, bytes: out.bytes, sha256: out.sha256, pruned: retention.deleted.length };
+  return { name, bytes: out.bytes, sha256: out.sha256, offsiteKey: offsite?.key ?? null, pruned: retention.deleted.length };
 }
 
 export async function checkStoredBackup(c, name, { actorId = null } = {}) {

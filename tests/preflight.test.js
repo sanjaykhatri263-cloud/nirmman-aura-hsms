@@ -8,6 +8,7 @@ function readyConfig() {
     dataDir: '/var/lib/hsms',
     backupMirrorDir: '',
     backupOffsiteVerified: true,
+    backupObjectStore: { enabled: true },
     production: true,
     publicUrl: 'https://society.example.org',
     cookieSecure: true,
@@ -71,4 +72,12 @@ test('a local backup mirror is not accepted as proof of off-site recovery', () =
   const result = productionPreflight(config);
   assert.equal(result.ready, false);
   assert.ok(result.blockers.some((item) => item.includes('same-disk mirror or platform snapshot alone is not sufficient')));
+});
+
+test('production preflight blocks missing S3-compatible off-site backup configuration', () => {
+  const config = readyConfig();
+  config.backupObjectStore = { enabled: false };
+  const result = productionPreflight(config);
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.some((item) => item.includes('Configure private S3-compatible off-site backup storage')));
 });
