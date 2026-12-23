@@ -8,7 +8,7 @@ const ROLES = ["PRESIDENT","SECRETARY","TREASURER","COMMITTEE_MEMBER"];
 const KINDS = ["OFFICE_BEARER","ELECTED_MEMBER","COOPTED_MEMBER"];
 
 export function committeeRosterSnapshot(db,today=new Date().toISOString().slice(0,10)) {
-  const rows=many(db,"SELECT r.*,a.name created_by_name,b.name verified_by_name FROM committee_roster r JOIN users a ON a.id=r.created_by LEFT JOIN users b ON b.id=r.verified_by ORDER BY CASE r.review_status WHEN \"PENDING\" THEN 0 WHEN \"VERIFIED\" THEN 1 ELSE 2 END,r.term_start DESC,r.person_name COLLATE NOCASE");
+  const rows=many(db,"SELECT r.*,a.name created_by_name,b.name verified_by_name FROM committee_roster r JOIN users a ON a.id=r.created_by LEFT JOIN users b ON b.id=r.verified_by ORDER BY CASE r.review_status WHEN 'PENDING' THEN 0 WHEN 'VERIFIED' THEN 1 ELSE 2 END,r.term_start DESC,r.person_name COLLATE NOCASE");
   const verified=rows.filter(x=>x.review_status==="VERIFIED");
   const current=verified.filter(x=>x.term_start<=today&&(!x.term_end||x.term_end>=today));
   return {rows,current,pending:rows.filter(x=>x.review_status==="PENDING"),rejected:rows.filter(x=>x.review_status==="REJECTED"),today};
@@ -35,7 +35,7 @@ function add(r) {
   const name=text(r.fields.person_name,"Full name",120),role=text(r.fields.office_role,"Role",40),kind=text(r.fields.membership_kind,"Membership type",40),start=text(r.fields.term_start,"Term start",10),end=String(r.fields.term_end||"").trim()||null,source=text(r.fields.source_reference,"Source reference",160),note=text(r.fields.note,"Context note",1000);
   if(name.length<2||!ROLES.includes(role)||!KINDS.includes(kind)||source.length<4||note.length<8)throw new UserError("Check the name, role, membership type, evidence reference and note.");
   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(start)||Number.isNaN(Date.parse(start+"T00:00:00Z"))||(end&&(!/^\\d{4}-\\d{2}-\\d{2}$/.test(end)||Number.isNaN(Date.parse(end+"T00:00:00Z"))||end<start)))throw new UserError("Enter valid term dates; the end date must not precede the start date.");
-  const db=r.c.db;if(one(db,"SELECT id FROM committee_roster WHERE lower(person_name)=lower(?) AND office_role=? AND term_start=? AND review_status IN (\"PENDING\",\"VERIFIED\")",name,role,start))throw new UserError("A matching person, role and term already exists.");
+  const db=r.c.db;if(one(db,"SELECT id FROM committee_roster WHERE lower(person_name)=lower(?) AND office_role=? AND term_start=? AND review_status IN ('PENDING','VERIFIED')",name,role,start))throw new UserError("A matching person, role and term already exists.");
   transaction(db,()=>{const x=run(db,"INSERT INTO committee_roster(person_name,office_role,membership_kind,term_start,term_end,source_reference,note,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)",name,role,kind,start,end,source,note,r.user.id,new Date().toISOString());appendAudit(db,{actorId:r.user.id,action:"COMMITTEE_ROSTER_SUBMITTED",entity:"committee_roster",entityId:x.lastId,payload:{office_role:role,membership_kind:kind,term_start:start,term_end:end,source_reference:source}});});
   flashRedirect(r,"/admin/committee-directory","ok","Submitted. A different authorised officer must verify the appointment.");
 }
