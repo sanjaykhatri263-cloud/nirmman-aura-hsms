@@ -2,7 +2,7 @@
 
 Housing society management system for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Tal. Haveli, Dist. Pune.
 
-One Node.js application with no third-party packages. Data stays on the society's own server.
+One Node.js application with no third-party runtime packages. Society data stays on the society-controlled host and configured storage, whether self-hosted or on a dedicated production service. The public demo is a separate static copy with fabricated data only.
 
 ## What it does
 
