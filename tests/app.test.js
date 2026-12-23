@@ -1259,7 +1259,7 @@ describe('society app', () => {
     const flatId = one(app.c.db, 'SELECT id FROM flats WHERE active = 1 ORDER BY id LIMIT 1').id;
     const before = await chair.get('/admin/exports/monthly_mis');
     assert.equal(before.status, 200);
-    const beforeRow = before.raw.toString('utf8').split(/\\r?\\n/).find((line) => line.startsWith('2026-12,'));
+    const beforeRow = before.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
     assert.ok(beforeRow, 'December sample-data row should exist');
     const beforeValues = beforeRow.split(',').map(Number);
 
@@ -1276,7 +1276,7 @@ describe('society app', () => {
 
     const after = await chair.get('/admin/exports/monthly_mis');
     assert.equal(after.status, 200);
-    const afterRow = after.raw.toString('utf8').split(/\\r?\\n/).find((line) => line.startsWith('2026-12,'));
+    const afterRow = after.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
     assert.ok(afterRow, 'December sample-data row should remain present');
     const afterValues = afterRow.split(',').map(Number);
     assert.equal(Math.round((afterValues[2] - beforeValues[2]) * 100), 10101);
