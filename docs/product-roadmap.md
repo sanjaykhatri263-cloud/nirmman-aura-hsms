@@ -263,3 +263,13 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - No cost-per-kL or cost-per-kWh calculation: voucher records do not yet capture a controlled invoice service period and billed quantity. No inferred tariff, leakage, wastage, consumption variance or vendor score.
 - Bank settlement remains a separate evidence check; approved voucher status is not proof of payment.
 - No schema migration, financial mutation, sample society data or paid infrastructure. Original bills, challans, meter evidence, approvals and bank statements remain authoritative.
+
+
+## Utility invoice measurement assurance — phase 1
+
+- Added a maker-checker register for the billed quantity and service period printed on approved WATER / ELECTRICITY vouchers.
+- Metered invoice lines must link to an active meter of the same utility type and exact unit. Tanker invoice quantities are captured in KL and cannot be mistaken for a meter reading.
+- Invoice measurements begin as PENDING; only a different authorised Chairman/Treasurer can verify or reject with a review note. Creator/verifier and timestamps are retained in the audit log.
+- Verified tanker quantities compare only with valid tanker deliveries linked to the same voucher inside the invoice period. Metered quantities compare only when valid cumulative readings exist on both exact period boundary dates. No interpolation or estimated usage.
+- A quantity difference is a review prompt, not proof of overbilling, leakage, wastage or misconduct. Meter multipliers, CT/PT ratios, meter accuracy, tariff slabs and taxes are not inferred.
+- No automatic voucher changes, payments or accounting entries. No paid infrastructure or real society data seeded.

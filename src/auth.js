@@ -40,6 +40,7 @@ export const POLICY = {
   'voucher.manage': ['CHAIRMAN', 'TREASURER'],
   'bank.reconcile': ['CHAIRMAN', 'TREASURER'],
   'maintenance.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
+  'utility.invoice.verify': ['CHAIRMAN', 'TREASURER'],
   'procurement.manage': ['CHAIRMAN', 'SECRETARY', 'TREASURER'],
   'procurement.award': ['CHAIRMAN', 'TREASURER'],
   'procurement.declare': ['CHAIRMAN', 'SECRETARY', 'TREASURER', 'AUDITOR'],
