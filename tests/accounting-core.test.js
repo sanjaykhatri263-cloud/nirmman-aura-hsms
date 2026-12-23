@@ -68,6 +68,7 @@ test('rejects unsupported currency and invalid identifiers', () => {
   assert.equal(result.ok, false);
   assert.match(result.errors.join(' '), /only INR/);
   assert.match(result.errors.join(' '), /sourceType/);
+  assert.equal(result.currency, 'USD', 'invalid input must not be reported as INR');
 });
 
 test('rejects missing, too few, and too many journal lines', () => {
@@ -77,6 +78,7 @@ test('rejects missing, too few, and too many journal lines', () => {
     const result = inspectJournalDraft({ ...valid(), lines });
     assert.equal(result.ok, false);
     assert.match(result.errors.join(' '), /2 to 100 lines/);
+    if (Array.isArray(lines) && lines.length > 100) assert.equal(result.lines.length, 100, 'validation work is bounded');
   }
 });
 
