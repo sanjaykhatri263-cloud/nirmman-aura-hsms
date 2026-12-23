@@ -454,6 +454,15 @@ describe('society app', () => {
     assert.equal(missing.status, 403);
 
     const page = await member.get('/me/requests');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /A LITTLE HELP BEFORE YOU SEND/);
+    assert.match(page.text, /request-coach-title/);
+    assert.match(page.text, /Maintenance problem/);
+    assert.match(page.text, /Correction to my flat or account details/);
+    assert.match(page.text, /Grievance or concern/);
+    assert.match(page.text, /Request about personal data/);
+    assert.match(page.text, /Do not include Aadhaar, PAN, full bank or card numbers/);
+    assert.match(page.text, /contact emergency services\/building security directly/);
     const sent = await member.post('/me/requests', { _csrf: csrfOf(page.text), kind: 'CORRECTION', body });
     assert.equal(sent.status, 303);
     assert.equal(sent.location, '/me/requests');
