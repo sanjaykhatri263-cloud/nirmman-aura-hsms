@@ -1711,3 +1711,119 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 @media(prefers-reduced-motion:reduce) {
   .brand-logo-link::after,.brand-wordmark::after {animation:none!important;opacity:0!important;}
 }
+
+
+/* ClearBlock landing: compact first-screen composition and signature brand light pass. */
+.cb-landing {
+  width:min(1120px,calc(100% - 28px));
+  max-width:1120px;
+  min-height:calc(100svh - 24px);
+  margin:12px auto;
+  padding:clamp(15px,2.4vw,28px);
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:0;
+}
+.cb-brand {position:relative;align-items:center;gap:15px;margin:0 0 12px;padding:0;isolation:isolate;}
+.cb-brand img {
+  width:clamp(58px,7vw,76px);height:clamp(62px,7.6vw,84px);
+  filter:drop-shadow(0 5px 10px rgba(23,105,232,.22));
+  animation:cb-landing-mark-pulse 4.8s ease-in-out infinite;
+}
+.cb-brand::after {
+  content:"";position:absolute;z-index:2;left:-2px;top:0;
+  width:clamp(62px,7.5vw,82px);height:clamp(64px,7.8vw,88px);
+  pointer-events:none;mix-blend-mode:screen;
+  background:linear-gradient(112deg,transparent 20%,rgba(255,255,255,.08) 37%,rgba(255,255,255,.94) 49%,rgba(91,184,255,.62) 55%,rgba(25,185,138,.22) 61%,transparent 76%);
+  background-size:260% 100%;background-position:140% 0;
+  animation:cb-landing-mark-wave 4.6s cubic-bezier(.45,0,.25,1) infinite;
+}
+.cb-word {
+  position:relative;display:inline-block;
+  font-size:clamp(1.9rem,4.6vw,3.25rem);
+  letter-spacing:-.06em;
+  text-shadow:0 2px 0 rgba(23,105,232,.06),0 5px 18px rgba(23,105,232,.12);
+}
+.cb-word::after {
+  content:"";position:absolute;inset:-3px;pointer-events:none;
+  background:linear-gradient(108deg,transparent 18%,rgba(255,255,255,.02) 36%,rgba(255,255,255,.96) 48%,#83dfff 53%,#8af0d2 59%,transparent 73%);
+  background-size:260% 100%;background-position:140% 0;
+  mix-blend-mode:screen;
+  animation:cb-landing-word-wave 4.6s cubic-bezier(.45,0,.25,1) infinite;
+}
+.cb-brand p {margin:5px 0 0;font-size:clamp(.88rem,1.4vw,1.04rem);font-weight:700;color:#52627a;}
+.cb-kicker {
+  align-self:flex-start;margin:0;padding:5px 12px;
+  font-size:0;line-height:1.2;letter-spacing:.02em;
+  background:linear-gradient(100deg,#1769e8,#19a9b8,#19b98a);
+  box-shadow:0 5px 14px rgba(23,105,232,.18);
+}
+.cb-kicker::after {content:"Explore ClearBlock · Sample experience";font-size:.78rem;}
+.cb-usp {font-size:clamp(1.12rem,2.35vw,1.55rem);line-height:1.35;margin:10px 0 12px;}
+.cb-usp + p {display:none;}
+.cb-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;margin:8px 0 12px;
+}
+.cb-card {padding:10px 13px;border-radius:12px;font-size:.88rem;line-height:1.42;}
+.cb-card b {margin-bottom:3px;font-size:.93rem;}
+.cb-landing h2 {font-size:1rem;margin:5px 0 7px;}
+.cb-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:7px 0 0;}
+.cb-actions a {padding:10px 9px;text-align:center;font-size:.84rem;line-height:1.25;box-shadow:0 5px 14px rgba(23,105,232,.13);}
+.cb-actions a.secondary {background:#f0f7ff;border-color:#c8dcf6;}
+.cb-note {display:none;}
+.cb-footer {margin-top:10px;font-size:.76rem;line-height:1.35;}
+.demo-banner {
+  position:relative!important;
+  padding:4px 12px!important;
+  border:0!important;
+  border-bottom:1px solid #dce6f2!important;
+  background:#edf5ff!important;color:#294568!important;
+  font:600 11px/1.35 system-ui,sans-serif!important;
+}
+.demo-banner a {color:#1769e8!important;font-weight:800;}
+@keyframes cb-landing-mark-pulse {
+  0%,100% {filter:drop-shadow(0 4px 8px rgba(23,105,232,.16));}
+  50% {filter:drop-shadow(0 5px 15px rgba(23,105,232,.36)) drop-shadow(0 0 7px rgba(25,185,138,.25));}
+}
+@keyframes cb-landing-mark-wave {
+  0%,14% {background-position:140% 0;opacity:0;}
+  25% {opacity:.95;}
+  72% {background-position:-60% 0;opacity:.85;}
+  86%,100% {background-position:-60% 0;opacity:0;}
+}
+@keyframes cb-landing-word-wave {
+  0%,14% {background-position:140% 0;opacity:0;}
+  25% {opacity:.95;}
+  72% {background-position:-60% 0;opacity:.9;}
+  86%,100% {background-position:-60% 0;opacity:0;}
+}
+@media(max-width:760px) {
+  .cb-landing {width:calc(100% - 16px);min-height:calc(100svh - 16px);margin:8px auto;padding:15px 13px;}
+  .cb-brand {gap:11px;margin-bottom:10px;}
+  .cb-brand p {font-size:.82rem;}
+  .cb-usp {margin:8px 0 9px;font-size:1.08rem;}
+  .cb-grid {gap:7px;margin:6px 0 9px;}
+  .cb-card {padding:9px 10px;font-size:.79rem;line-height:1.36;}
+  .cb-card b {font-size:.84rem;}
+  .cb-actions {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  .cb-actions a {padding:9px 7px;font-size:.8rem;}
+  .cb-footer {font-size:.7rem;margin-top:8px;}
+}
+@media(max-height:720px) {
+  .cb-landing {min-height:0;margin:7px auto;padding:12px 18px;}
+  .cb-brand {margin-bottom:7px;}
+  .cb-brand img {width:54px;height:58px;}
+  .cb-brand::after {width:58px;height:60px;}
+  .cb-usp {margin:6px 0 7px;}
+  .cb-grid {margin:5px 0 7px;gap:6px;}
+  .cb-card {padding:7px 10px;font-size:.77rem;}
+  .cb-actions {margin-top:5px;}
+  .cb-actions a {padding:8px 7px;}
+  .cb-footer {margin-top:6px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .cb-brand img,.cb-brand::after,.cb-word::after {animation:none!important;}
+  .cb-brand img {filter:none;}
+}
