@@ -63,6 +63,7 @@ test('New arrival form renders real fields instead of escaped HTML source',()=>{
  assert.match(markup,/<select id="f-provider" name="provider"\s*>/);
  assert.ok(markup.includes('<option value="Zomato"') && markup.includes('>Zomato</option>'));
  assert.ok(markup.includes('<option value="7"') && markup.includes('A · 304</option>'));
+ assert.ok(markup.includes('gate-partner-strip') && markup.includes('gate-brand-swiggy') && markup.includes('gate-brand-zomato'));
  assert.match(markup,/<input id="f-person_name"/);
  assert.match(markup,/Never ask for or record delivery OTP/);
  assert.doesNotMatch(markup,/&lt;select|&lt;label/);

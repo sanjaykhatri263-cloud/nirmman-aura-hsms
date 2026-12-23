@@ -10,6 +10,18 @@ import { flashRedirect, idParam, render, requireUser, text, UserError } from './
 const TYPES=[['VISITOR','Visitor / पाहुणे'],['FOOD_DELIVERY','Food delivery / जेवण'],['COURIER','Courier / पार्सल'],['CAB','Cab / Taxi / रिक्षा'],['DOMESTIC_HELP','Domestic help / घरकाम'],['SERVICE_TECHNICIAN','Technician / Service'],['MOVERS','Shifting / Movers'],['OTHER','Other / इतर']];
 const PROVIDERS=['Zomato','Swiggy','Blinkit','Zepto','BigBasket','Instamart','Amazon','Flipkart','Myntra','Meesho','India Post','Blue Dart','Delhivery','DTDC','Ecom Express','Shadowfax','Urban Company','Ola','Uber','Rapido','Visitor / Personal','Other'];
 const TYPE=Object.fromEntries(TYPES);
+const PARTNER_CLASS={Zomato:'zomato',Swiggy:'swiggy',Blinkit:'blinkit',Zepto:'zepto',BigBasket:'bigbasket',Instamart:'instamart',Amazon:'amazon',Flipkart:'flipkart',Myntra:'myntra',Meesho:'meesho','India Post':'indiapost','Blue Dart':'bluedart',Delhivery:'delhivery',DTDC:'dtdc','Ecom Express':'ecom',Shadowfax:'shadowfax','Urban Company':'urban',Ola:'ola',Uber:'uber',Rapido:'rapido'};
+const PARTNER_SPOTLIGHT=['Swiggy','Zomato','Blinkit','Zepto','Amazon','Flipkart','BigBasket','Urban Company'];
+function providerChip(provider){
+ const tone=PARTNER_CLASS[provider]||'other';
+ return html`<span class="gate-brand-chip gate-brand-${tone}">${provider}</span>`;
+}
+function partnerSpotlight(){
+ return html`<div class="gate-partner-strip" aria-label="Common delivery and service partners">
+  <span class="gate-partner-label">QUICK IDENTIFY · पटकन ओळखा</span>
+  <div class="gate-partner-chips">${PARTNER_SPOTLIGHT.map(providerChip)}</div>
+ </div>`;
+}
 const STATUS={AWAITING_MEMBER:'Waiting for flat approval',APPROVED:'Approved · waiting at gate',DENIED:'Declined',ADMITTED:'Inside society',EXITED:'Exited',CANCELLED:'Cancelled',EXPIRED:'Expired'};
 const stateBadge=s=>badge(STATUS[s]||s,['APPROVED','ADMITTED','EXITED'].includes(s)?'good':s==='AWAITING_MEMBER'?'warn':s==='DENIED'?'bad':'muted');
 const gateUser=u=>u?.role==='GATE'||can(u,'gate.configure');
@@ -26,6 +38,7 @@ export function gateEntryBody(flats) {
  return html`
   ${field({label:'Arrival type · आगमन प्रकार',name:'category',type:'select',required:true,options:[{value:'',label:'Select type'},...TYPES.map(([value,label])=>({value,label}))]})}
   ${field({label:'Company / App · कंपनी / ॲप',name:'provider',type:'select',options:[{value:'',label:'Select provider'},...PROVIDERS.map(value=>({value,label:value}))]})}
+  ${partnerSpotlight()}
   ${field({label:'Flat · सदनिका',name:'flat_id',type:'select',required:true,options:[{value:'',label:'Select wing & flat'},...flats.map(flat=>({value:flat.id,label:`${flat.wing} · ${flat.number}`}))]})}
   ${field({label:'Person / delivery agent name · नाव',name:'person_name',required:true})}
   ${field({label:'Mobile (optional)',name:'phone',type:'tel',placeholder:'10 digit number'})}
@@ -47,7 +60,7 @@ function desk(r){
  <header class="page-heading gate-heading"><p class="eyebrow">CLEARBLOCK A-TO-Z · SMART GATE</p><h1>Gate desk · गेट नियंत्रण</h1><p class="muted">प्रकार निवडा → फ्लॅट निवडा → सदस्याची मंजुरी मिळवा.</p></header>
  <section class="cards gate-pulse">${card('Approval pending',String(waiting),'Member response',waiting?'warn':'')}${card('Approved · at gate',String(approved),'Ready for entry',approved?'info':'')}${card('Currently inside',String(inside),'Recorded entries',inside?'good':'')}</section>
  <section class="panel gate-quick-panel"><p class="eyebrow">QUICK ENTRY · FAST FOR SECURITY</p><h2>New arrival / नवीन आगमन</h2><p class="muted">Zomato, Swiggy, Blinkit, Zepto, Amazon, courier, cab आणि इतर पर्याय आधीच दिले आहेत.</p>${entryForm}</section>
- <section class="panel"><p class="eyebrow">TODAY · LIVE REGISTER</p><h2>Today + open visits · आजच्या व प्रलंबित नोंदी</h2><p class=\"muted\">Visitors who are still awaiting approval, inside the society or not yet marked exited remain visible across shift changes.</p>${table([{label:'Time'},{label:'Type / provider'},{label:'Person'},{label:'Flat'},{label:'Status'},{label:'Action'}],rows.map(v=>[fmtDateTime(v.created_at),TYPE[v.category]||v.category,v.person_name,v.wing+'-'+v.number,stateBadge(v.status),v.status==='APPROVED'?html`<form method="post" action="/gate/visits/${v.id}/admit"><input type="hidden" name="_csrf" value="${r.csrf}"><button>Admit</button></form>`:v.status==='ADMITTED'?html`<form method="post" action="/gate/visits/${v.id}/exit"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="button-secondary">Mark exit</button></form>`:'—']),{empty:'No arrivals recorded today.'})}</section>
+ <section class="panel"><p class="eyebrow">TODAY · LIVE REGISTER</p><h2>Today + open visits · आजच्या व प्रलंबित नोंदी</h2><p class=\"muted\">Visitors who are still awaiting approval, inside the society or not yet marked exited remain visible across shift changes.</p>${table([{label:'Time'},{label:'Type / provider'},{label:'Person'},{label:'Flat'},{label:'Status'},{label:'Action'}],rows.map(v=>[fmtDateTime(v.created_at),html`${TYPE[v.category]||v.category}${v.provider?html`<br>${providerChip(v.provider)}`:''}`,v.person_name,v.wing+'-'+v.number,stateBadge(v.status),v.status==='APPROVED'?html`<form method="post" action="/gate/visits/${v.id}/admit"><input type="hidden" name="_csrf" value="${r.csrf}"><button>Admit</button></form>`:v.status==='ADMITTED'?html`<form method="post" action="/gate/visits/${v.id}/exit"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="button-secondary">Mark exit</button></form>`:'—']),{empty:'No arrivals recorded today.'})}</section>
  <section class="panel gate-help"><h2>Guard quick guide · सुरक्षा रक्षकासाठी</h2><ol><li>योग्य प्रकार, फ्लॅट व नाव निवडा.</li><li>Alert पाठवा आणि सदस्याचा प्रतिसाद येईपर्यंत थांबा.</li><li>फक्त Approved नोंदीस Admit करा.</li><li>व्यक्ती बाहेर गेल्यावर Mark exit करा.</li><li>नेटवर्क बंद असल्यास अधिकृत manual emergency register वापरा.</li></ol></section>`});
 }
 async function createVisit(r){
@@ -74,8 +87,8 @@ function alerts(r){
  requireUser(r);if(!canRespondToGateAlert(r.user))throw new HttpError(403,'A verified flat-linked resident account is required.');
  const rows=many(r.c.db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE g.flat_id=? ORDER BY g.created_at DESC LIMIT 50',r.user.flat_id);
  const pending=rows.filter(v=>v.status==='AWAITING_MEMBER');
- render(r,{title:'Gate alerts',body:html`<header class="page-heading"><p class="eyebrow">CLEARBLOCK GATE · YOUR FLAT</p><h1>Gate alerts · गेट सूचना</h1><p class="muted">तुमच्या फ्लॅटसाठी आलेले visitor, food, courier, cab आणि service alerts येथे दिसतात.</p></header>
- ${pending.map(v=>html`<section class="panel gate-alert-card"><p class="eyebrow">${TYPE[v.category]||v.category} ${v.provider?'· '+v.provider:''}</p><h2>${v.person_name}</h2><p><strong>Flat ${v.wing}-${v.number}</strong> · ${fmtDateTime(v.created_at)}</p><p>${v.purpose_note||'No additional note'} ${v.package_ref?'· Ref '+v.package_ref:''}</p><p class="gate-safety-note">Only approve if expected. Never share OTP with guard or delivery person.</p><div class="actions"><form method="post" action="/me/gate-alerts/${v.id}/respond"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="decision" value="APPROVED"><button>Approve entry</button></form><form method="post" action="/me/gate-alerts/${v.id}/respond"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="decision" value="DENIED"><button class="button-secondary">Decline</button></form></div></section>`)}
+ render(r,{title:'Gate alerts',body:html`<header class="page-heading"><p class="eyebrow">CLEARBLOCK GATE · YOUR FLAT</p><h1>Gate alerts · गेट सूचना</h1><p class="muted">तुमच्या फ्लॅटसाठी आलेले visitor, food, courier, cab आणि service alerts येथे दिसतात.</p>${partnerSpotlight()}</header>
+ ${pending.map(v=>html`<section class="panel gate-alert-card"><p class="eyebrow">${TYPE[v.category]||v.category}</p>${v.provider?providerChip(v.provider):''}<h2>${v.person_name}</h2><p><strong>Flat ${v.wing}-${v.number}</strong> · ${fmtDateTime(v.created_at)}</p><p>${v.purpose_note||'No additional note'} ${v.package_ref?'· Ref '+v.package_ref:''}</p><p class="gate-safety-note">Only approve if expected. Never share OTP with guard or delivery person.</p><div class="actions"><form method="post" action="/me/gate-alerts/${v.id}/respond"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="decision" value="APPROVED"><button>Approve entry</button></form><form method="post" action="/me/gate-alerts/${v.id}/respond"><input type="hidden" name="_csrf" value="${r.csrf}"><input type="hidden" name="decision" value="DENIED"><button class="button-secondary">Decline</button></form></div></section>`)}
  ${table([{label:'When'},{label:'Arrival'},{label:'Person'},{label:'Reference'},{label:'Status'}],rows.map(v=>[fmtDateTime(v.created_at),TYPE[v.category]||v.category,v.person_name,v.visit_ref,stateBadge(v.status)]),{empty:'No gate alerts for your flat yet.'})}`});
 }
 function respond(r){

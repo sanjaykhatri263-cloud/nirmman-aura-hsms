@@ -1652,3 +1652,62 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 @media(prefers-reduced-motion:reduce) {
   .mentor-note-stage {transform:none;}
 }
+
+/* ClearBlock signature wave: a visible light pass across the mark and full wordmark. */
+.brand-logo-link {position:relative;isolation:isolate;}
+.brand-logo-link::after {
+  background:linear-gradient(112deg,transparent 18%,rgba(255,255,255,.04) 34%,rgba(255,255,255,.98) 48%,rgba(91,184,255,.58) 53%,rgba(25,185,138,.18) 58%,transparent 72%);
+  background-size:280% 100%;
+  animation:cb-logo-shimmer 4.9s cubic-bezier(.45,0,.25,1) infinite;
+  filter:drop-shadow(0 0 7px rgba(91,184,255,.38));
+}
+.brand-wordmark {position:relative;display:inline-block;isolation:isolate;}
+.brand-wordmark::after {
+  content:attr(data-brand-wave);
+  position:absolute;inset:0;pointer-events:none;white-space:nowrap;
+  color:transparent;
+  background:linear-gradient(105deg,transparent 18%,rgba(255,255,255,.06) 36%,#fff 48%,#78d8ff 53%,#7cf1d0 58%,transparent 72%);
+  background-size:260% 100%;background-position:140% 0;
+  -webkit-background-clip:text;background-clip:text;
+  filter:drop-shadow(0 0 5px rgba(91,184,255,.34));
+  animation:cb-brandname-wave 4.9s cubic-bezier(.45,0,.25,1) infinite;
+}
+@keyframes cb-brandname-wave {
+  0%,12% {background-position:140% 0;opacity:0;}
+  22% {opacity:.95;}
+  72% {background-position:-60% 0;opacity:.92;}
+  84%,100% {background-position:-60% 0;opacity:0;}
+}
+.gate-partner-strip {
+  display:grid;gap:8px;margin:12px 0 16px;padding:12px 14px;
+  border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));
+  border-radius:15px;
+  background:linear-gradient(110deg,color-mix(in srgb,#ff7a35 7%,var(--surface)),color-mix(in srgb,#e53e65 6%,var(--surface)),color-mix(in srgb,#2f8cff 7%,var(--surface)));
+}
+.gate-partner-label {font-size:.7rem;font-weight:800;letter-spacing:.12em;color:var(--muted);}
+.gate-partner-chips {display:flex;flex-wrap:wrap;gap:7px;}
+.gate-brand-chip {
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:28px;padding:4px 10px;border-radius:999px;
+  border:1px solid currentColor;background:color-mix(in srgb,currentColor 9%,var(--surface));
+  font-size:.76rem;font-weight:850;letter-spacing:-.01em;line-height:1.2;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 7px rgba(0,0,0,.08);
+}
+.gate-brand-zomato {color:#e23744;}
+.gate-brand-swiggy {color:#f07825;}
+.gate-brand-blinkit {color:#d7a900;}
+.gate-brand-zepto {color:#7b42d8;}
+.gate-brand-bigbasket,.gate-brand-instamart {color:#258d43;}
+.gate-brand-amazon {color:#ed9b22;}
+.gate-brand-flipkart {color:#2879d7;}
+.gate-brand-myntra {color:#e83e83;}
+.gate-brand-meesho {color:#c52d82;}
+.gate-brand-indiapost {color:#d83b3b;}
+.gate-brand-bluedart,.gate-brand-delhivery,.gate-brand-dtdc,.gate-brand-ecom,.gate-brand-shadowfax {color:#3180d9;}
+.gate-brand-urban {color:#a65a2a;}
+.gate-brand-ola,.gate-brand-uber,.gate-brand-rapido {color:#21a477;}
+.gate-brand-other {color:var(--muted);}
+.gate-alert-card > .gate-brand-chip {margin:0 0 8px;}
+@media(prefers-reduced-motion:reduce) {
+  .brand-logo-link::after,.brand-wordmark::after {animation:none!important;opacity:0!important;}
+}
