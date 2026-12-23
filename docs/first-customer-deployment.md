@@ -47,6 +47,7 @@ The service copies `config/society.json` and `config/rules.json` to persistent s
 - [ ] Email OTP delivery tested with representative committee/member accounts. Mobile OTP is not enabled by this Blueprint.
 - [ ] Persistent storage test completed: create a non-sensitive test record, redeploy/restart, and verify it remains.
 - [ ] Encrypted backup uploaded to the private off-site bucket, retrieved and successfully restored into an isolated test instance; remote size and SHA-256 metadata match.
+- [ ] Remote bucket access is private; service credential is scoped to required object operations; separate restore credential and lifecycle/retention policy are documented and tested.
 - [ ] Restore time and maximum acceptable data-loss window agreed and recorded.
 - [ ] Security/privacy review covers authentication, authorisation, OTP abuse, file uploads, exports, audit log, retention, incident handling and access revocation.
 - [ ] Migration rehearsal completed from signed source records; flat/member counts and every opening balance reconciled; exceptions signed off.
