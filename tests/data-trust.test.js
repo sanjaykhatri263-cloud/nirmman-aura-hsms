@@ -106,3 +106,50 @@ test('flags active flats with no current ownership information without alleging 
   assert.match(gap?.title||'',/not captured/i);
   assert.equal(gap?.href,'/admin/ownership');
 });
+
+
+test('checks latest approved opening snapshots for unknown and repeated categories and pending review',()=>{
+  setup();
+  const a=flat('E','501');
+  const b=flat('E','502');
+  const maker=member('Opening balance maker',a);
+  const reviewer=member('Opening balance reviewer',b);
+  const insert=(flatId,type,date,status='APPROVED',suffix=type)=>{
+    const approved=status==='APPROVED';
+    return run(db,`INSERT INTO opening_balance_records
+      (flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      flatId,type,10000,date,'DEMO-OPEN-'+flatId+'-'+suffix,'Controlled test opening balance record.',status,maker,'2026-04-01T00:00:00.000Z',
+      approved?reviewer:null,approved?'2026-04-02T00:00:00.000Z':null).lastId;
+  };
+  insert(a,'RECEIVABLE','2026-03-31','APPROVED','R1');
+  insert(a,'RECEIVABLE','2026-03-31','APPROVED','R2');
+  insert(a,'ADVANCE','2025-03-31','APPROVED','OLD-ADV');
+  insert(b,'DEPOSIT_LIABILITY','2026-03-31','PENDING','PENDING-DEP');
+
+  const findings=dataTrustFindings(db,'2026-12-22');
+  const incomplete=findings.find(x=>x.code==='OPENING_BALANCE_SNAPSHOT_INCOMPLETE');
+  const duplicate=findings.find(x=>x.code==='OPENING_BALANCE_DUPLICATE_CATEGORY');
+  const pending=findings.find(x=>x.code==='OPENING_BALANCE_PENDING_REVIEW');
+  assert.equal(incomplete?.count,1);
+  assert.match(incomplete?.detail||'',/E-501/);
+  assert.match(incomplete?.detail||'',/ADVANCE/);
+  assert.equal(duplicate?.count,1);
+  assert.match(duplicate?.detail||'',/RECEIVABLE/);
+  assert.equal(pending?.count,1);
+  assert.equal(pending?.href,'/admin/member-ledger');
+});
+
+test('a complete single-date opening snapshot is not flagged as incomplete',()=>{
+  setup();
+  const a=flat('F','601');
+  const maker=member('Snapshot maker',a);
+  const reviewer=member('Snapshot reviewer',a);
+  for(const [i,type] of ['RECEIVABLE','ADVANCE','DEPOSIT_LIABILITY','CREDIT'].entries()){
+    run(db,`INSERT INTO opening_balance_records
+      (flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at)
+      VALUES (?,?,?,'2026-03-31',?,'Controlled test opening balance record.','APPROVED',?,'2026-04-01T00:00:00.000Z',?,'2026-04-02T00:00:00.000Z')`,
+      a,type,10000,'DEMO-COMPLETE-'+i,maker,reviewer);
+  }
+  assert.equal(dataTrustFindings(db,'2026-12-22').some(x=>x.code==='OPENING_BALANCE_SNAPSHOT_INCOMPLETE'),false);
+});
