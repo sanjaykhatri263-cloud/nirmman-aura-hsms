@@ -14,7 +14,7 @@ function committeeBriefingPage(r) {
   const horizon = addDays(today, 60);
   const overdueActions = many(db, "SELECT id,title,due_on FROM committee_actions WHERE status IN ('OPEN','IN_PROGRESS') AND due_on IS NOT NULL AND due_on < ? ORDER BY due_on LIMIT 100", today);
   const overdueWork = many(db, "SELECT id,title,due_on FROM work_orders WHERE status IN ('OPEN','IN_PROGRESS') AND due_on IS NOT NULL AND due_on < ? ORDER BY due_on LIMIT 100", today);
-  const agedRequests = many(db, "SELECT id,title,created_at FROM member_requests WHERE status='OPEN' AND date(created_at) <= date(?,'-7 day') ORDER BY created_at LIMIT 100", today);
+  const agedRequests = many(db, "SELECT id,body AS title,created_at FROM member_requests WHERE status='OPEN' AND date(created_at) <= date(?,'-7 day') ORDER BY created_at LIMIT 100", today);
   const pendingApprovals = many(db, "SELECT id,created_at FROM approvals WHERE status='PENDING' ORDER BY created_at LIMIT 100");
   const openAgenda = many(db, "SELECT g.id,g.title,g.item_no,m.title meeting_title,m.meeting_on FROM meeting_agenda_items g JOIN committee_meetings m ON m.id=g.meeting_id WHERE g.status='OPEN' ORDER BY m.meeting_on DESC,g.item_no LIMIT 100");
   const upcomingMeetings = many(db, "SELECT id,title,meeting_on FROM committee_meetings WHERE meeting_on>=? AND meeting_on<=? ORDER BY meeting_on LIMIT 20", today, horizon);
