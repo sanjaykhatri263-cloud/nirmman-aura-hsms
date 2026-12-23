@@ -184,7 +184,7 @@ function stage(r) {
     candidates.push({...item,_row:i+1});
   }
   if(errors.length){
-    const issues=errors.map(message=>{const match=String(message).match(/^Row (\\d+):\\s*(.*)$/);return {row:match?Number(match[1]):'',code:'ROW_VALIDATION',message:match?match[2]:String(message)};});
+    const issues=errors.map(message=>{const match=String(message).match(/^Row (\d+):\s*(.*)$/);return {row:match?Number(match[1]):'',code:'ROW_VALIDATION',message:match?match[2]:String(message)};});
     sendDownload(r.res,{buffer:Buffer.from(buildCorrectionReport(issues),'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+'-corrections-'+new Date().toISOString().slice(0,10)+'.csv'});
     return;
   }
