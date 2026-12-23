@@ -29,7 +29,7 @@ export function utilityCostSnapshot(db, asOf = new Date().toISOString().slice(0,
     WATER:'Water and tankers', LIFT:'Lift and AMC', REPAIRS:'Repairs and plumbing',
     GARDEN:'Garden and amenities', DIESEL:'DG and diesel', ADMIN:'Administration',
     INSURANCE:'Insurance and taxes', OTHER:'Other expenses'
-  })[code] || code.replaceAll('_',' ').toLowerCase().replace(/\\b\\w/g, c => c.toUpperCase());
+  })[code] || code.replaceAll('_',' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   const monthMap = new Map(monthKeys.map(key => [key, { month:key, gross_paise:0, voucher_count:0 }]));
   const categoryMap = new Map();
   const byCategoryMonth = new Map();
@@ -128,7 +128,7 @@ function utilityCostPage(r){
       ${card('Approved vouchers',String(s.totalVouchers),'Paid-date window · source ledger')}
       ${card('Latest completed month',inr(latest?.gross_paise||0),fmtPeriod(latest?.month),'info')}
       ${card('Current FY',s.financialYear,inr(s.budgetRows.reduce((n,x)=>n+x.spend,0))+' approved voucher gross')}
-      ${card('Recorded spend per active flat',s.costPerActiveFlat===null?'—':inr(s.costPerActiveFlat),'12-month gross ÷ active flat count; not a liability or occupancy measure')}
+      ${card('12-month spend per active flat',s.costPerActiveFlat===null?'—':inr(s.costPerActiveFlat),'12-month gross ÷ active flat count; not a liability or occupancy measure')}
       ${card('Review signals',String(s.signals.length),'Budget, cost movement and classification prompts',s.signals.length?'warn':'good')}
     </section>
     <section class="panel">
