@@ -20,7 +20,7 @@
 3. A service-attached persistent disk requires a paid web service and disables zero-downtime deploys. Expect a short interruption during deploys.
 4. The Render disk's automatic snapshots are not a substitute for application-consistent encrypted HSMS backups or off-site recovery.
 5. This Blueprint is a proposed paid configuration. Do not apply it until the customer/owner has reviewed the recurring cost and accepted it.
-6. The current code does not automatically copy encrypted backups to independent off-site object storage. An independently operated off-site backup and successful restore drill remain a hard go-live gate.
+6. The application can upload encrypted backups to a configured private S3-compatible object store and verifies remote size plus SHA-256 metadata. Actual retrieval and isolated restore, separate restore credentials, lifecycle/retention policy and measured recovery remain hard go-live gates.
 
 ## Blueprint setup
 
