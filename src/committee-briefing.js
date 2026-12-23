@@ -15,21 +15,21 @@ function committeeBriefingPage(r) {
   const overdueActions = many(db, "SELECT id,title,due_on FROM committee_actions WHERE status IN ('OPEN','IN_PROGRESS') AND due_on IS NOT NULL AND due_on < ? ORDER BY due_on LIMIT 100", today);
   const overdueWork = many(db, "SELECT id,title,due_on FROM work_orders WHERE status IN ('OPEN','IN_PROGRESS') AND due_on IS NOT NULL AND due_on < ? ORDER BY due_on LIMIT 100", today);
   const agedRequests = many(db, "SELECT id,title,created_at FROM member_requests WHERE status='OPEN' AND date(created_at) <= date(?,'-7 day') ORDER BY created_at LIMIT 100", today);
-  const pendingApprovals = many(db, "SELECT id,reference_no,created_at FROM approvals WHERE status='PENDING' ORDER BY created_at LIMIT 100");
+  const pendingApprovals = many(db, "SELECT id,created_at FROM approvals WHERE status='PENDING' ORDER BY created_at LIMIT 100");
   const openAgenda = many(db, "SELECT g.id,g.title,g.item_no,m.title meeting_title,m.meeting_on FROM meeting_agenda_items g JOIN committee_meetings m ON m.id=g.meeting_id WHERE g.status='OPEN' ORDER BY m.meeting_on DESC,g.item_no LIMIT 100");
-  const upcomingMeetings = many(db, "SELECT id,title,meeting_on,status FROM committee_meetings WHERE meeting_on>=? AND meeting_on<=? ORDER BY meeting_on LIMIT 20", today, horizon);
+  const upcomingMeetings = many(db, "SELECT id,title,meeting_on FROM committee_meetings WHERE meeting_on>=? AND meeting_on<=? ORDER BY meeting_on LIMIT 20", today, horizon);
   const expiringContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=? ORDER BY end_on LIMIT 100", today, horizon);
   const expiredContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on<? ORDER BY end_on LIMIT 100", today);
   const unreviewedClose = many(db, "SELECT id,financial_year,status FROM financial_close_periods WHERE status!='REVIEWED' ORDER BY financial_year DESC LIMIT 20");
-  const disputedInvoices = many(db, "SELECT id,invoice_no,total_paise FROM vendor_invoices WHERE status='DISPUTED' ORDER BY id DESC LIMIT 100");
+  const disputedInvoices = many(db, "SELECT id,invoice_ref,total_paise FROM vendor_invoices WHERE status='DISPUTED' ORDER BY id DESC LIMIT 100");
 
   const decisions = [
     ...expiredContracts.map(x => ({ level:'Priority', tone:'bad', domain:'Contracts', item:x.title, detail:`Recorded end date ${fmtDate(x.end_on)} has passed.`, next:'Verify extension, replacement or closure against signed evidence.', href:'/admin/contracts', label:'Open contracts' })),
-    ...disputedInvoices.map(x => ({ level:'Priority', tone:'bad', domain:'Finance', item:x.invoice_no, detail:'Supplier invoice is marked disputed.', next:'Review dispute reason and supporting evidence before any settlement.', href:'/admin/po-fulfilment', label:'Open invoice assurance' })),
+    ...disputedInvoices.map(x => ({ level:'Priority', tone:'bad', domain:'Finance', item:x.invoice_ref, detail:'Supplier invoice is marked disputed.', next:'Review dispute reason and supporting evidence before any settlement.', href:'/admin/po-fulfilment', label:'Open invoice assurance' })),
     ...overdueActions.map(x => ({ level:'Overdue', tone:'bad', domain:'Committee action', item:x.title, detail:`Due ${fmtDate(x.due_on)}.`, next:'Confirm accountable owner, revised target and evidence.', href:'/admin/actions', label:'Open actions' })),
     ...overdueWork.map(x => ({ level:'Overdue', tone:'bad', domain:'Facilities', item:x.title, detail:`Due ${fmtDate(x.due_on)}.`, next:'Review service status, vendor dependency and closure evidence.', href:'/admin/work-orders', label:'Open work orders' })),
     ...agedRequests.map(x => ({ level:'Ageing', tone:'warn', domain:'Member service', item:x.title, detail:`Open since ${fmtDate(String(x.created_at).slice(0,10))}.`, next:'Provide a clear member update and confirm the next action.', href:'/admin/requests', label:'Open service desk' })),
-    ...pendingApprovals.map(x => ({ level:'Waiting', tone:'warn', domain:'Approval', item:x.reference_no||`Approval #${x.id}`, detail:'Awaiting an authorised independent decision.', next:'Review evidence and maker-checker separation.', href:'/admin/approvals', label:'Open approvals' })),
+    ...pendingApprovals.map(x => ({ level:'Waiting', tone:'warn', domain:'Approval', item:`Approval #${x.id}`, detail:'Awaiting an authorised independent decision.', next:'Review evidence and maker-checker separation.', href:'/admin/approvals', label:'Open approvals' })),
     ...openAgenda.map(x => ({ level:'Agenda', tone:'warn', domain:'Governance', item:x.title, detail:`${x.meeting_title} · ${fmtDate(x.meeting_on)}.`, next:'Record an outcome, deferral or linked follow-up action after discussion.', href:'/admin/governance', label:'Open governance' })),
     ...expiringContracts.map(x => ({ level:'Due soon', tone:'warn', domain:'Contract renewal', item:x.title, detail:`Recorded end date ${fmtDate(x.end_on)}.`, next:'Check notice terms, performance evidence and procurement lead time.', href:'/admin/contracts', label:'Open contracts' })),
     ...unreviewedClose.map(x => ({ level:'Review', tone:'warn', domain:'Annual close', item:`FY ${x.financial_year}`, detail:`Close status: ${x.status}.`, next:'Complete evidence tasks and obtain independent close review.', href:'/admin/financial-close', label:'Open annual close' })),
@@ -75,7 +75,7 @@ function committeeBriefingPage(r) {
     <section class="panel">
       <h2>Upcoming committee meetings</h2>
       ${upcomingMeetings.length?table([{label:'Meeting'},{label:'Date'},{label:'Recorded status'},{label:'Preparation'}],upcomingMeetings.map(m=>[
-        html`<strong>${m.title}</strong>`,fmtDate(m.meeting_on),badge(m.status||'Recorded','muted'),html`<a href="/admin/governance">Review agenda & evidence →</a>`
+        html`<strong>${m.title}</strong>`,fmtDate(m.meeting_on),badge('Scheduled','muted'),html`<a href="/admin/governance">Review agenda & evidence →</a>`
       ])):html`<div class="notice">No meetings are recorded in the next 60 days. Add a meeting in Governance when formally scheduled.</div>`}
     </section>
     <section class="panel">
