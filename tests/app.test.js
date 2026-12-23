@@ -1225,11 +1225,26 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/data-import')).status, 403);
   });
 
-  test('monthly MIS export is available to authorised committee users', async () => {
+  test('monthly MIS includes approved vendor spend only, excluding pending and rejected vouchers', async () => {
+    const createdAt = new Date().toISOString();
+    const entries = [
+      ['VCH/MIS-APPROVED', 123456789, 'APPROVED'],
+      ['VCH/MIS-PENDING', 234567891, 'PENDING_APPROVAL'],
+      ['VCH/MIS-REJECTED', 345678912, 'REJECTED'],
+    ];
+    for (const [voucherNo, grossPaise, status] of entries) {
+      run(app.c.db, `INSERT INTO vouchers
+        (voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,expense_category,status,created_by,created_at)
+        VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', '2026-12-22', 'NEFT', 'OTHER', ?, 1, ?)`,
+      voucherNo, grossPaise, grossPaise, status, createdAt);
+    }
     const res = await chair.get('/admin/exports/monthly_mis');
     assert.equal(res.status, 200);
-    assert.match(res.headers.get('content-type'), /text\/csv/);
-    assert.match(res.raw.toString('utf8'), /Bills raised/);
+    const csv = res.raw.toString('utf8');
+    assert.match(csv, /Bills raised/);
+    assert.match(csv, /1234567\.89/);
+    assert.doesNotMatch(csv, /2345678\.91/);
+    assert.doesNotMatch(csv, /3456789\.12/);
   });
 
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
