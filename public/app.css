@@ -1544,3 +1544,12 @@ button:hover,.button:hover {transform:translateY(-1px);}
   .brand-logo-link {animation:none!important;}
   .brand img.brand-mark,.nav a,.card,button,.button {transition:none!important;}
 }
+
+/* Logo mark micro-motion: a quiet breathing cue, never a spinning badge. */
+.brand img.brand-mark {animation:cb-mark-float 9s ease-in-out infinite;}
+@keyframes cb-mark-float {
+  0%,100% {transform:translateY(0) scale(1);}
+  50% {transform:translateY(-1px) scale(1.018);}
+}
+body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-ui,sans-serif;}
+@media(prefers-reduced-motion:reduce) {.brand img.brand-mark {animation:none!important;}}
