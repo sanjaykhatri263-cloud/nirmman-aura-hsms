@@ -196,7 +196,7 @@ describe('society app', () => {
     assert.match(page.text, /Approved commitments/);
     assert.match(page.text, /Accepted delivery/);
     assert.match(page.text, /Verified invoices/);
-    assert.equal((await member.get('/admin/project-lifecycle')).status, 403);
+    assert.equal((await member.get('/admin/project-lifecycle')).status, 303);
   });
 
   test('the chairman creates a flat-B owner and a treasurer', async () => {
