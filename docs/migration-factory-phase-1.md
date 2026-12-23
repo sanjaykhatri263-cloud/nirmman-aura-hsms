@@ -20,7 +20,7 @@ Template headings:
 - Existing unit keys and duplicates inside the file are blocking conflicts. No overwrite or silent deduplication.
 - The preflight returns a deterministic SHA-256 fingerprint and row-level findings.
 - The core is pure and non-mutating. It does not open the database, create flats, create users, import balances or infer ownership.
-- A blank carpet area is a warning, not a fabricated zero-area assertion. The internal preview representation uses zero only because the current schema requires a numeric field; an eventual apply step must require the area to be explicitly supplied and independently checked before creating billable flats.
+- A blank carpet area remains `null` in the preview and is reported as a warning, never converted to zero. Any future apply step must require the area to be explicitly supplied and independently checked before creating billable flats.
 
 ## Next release gates
 
