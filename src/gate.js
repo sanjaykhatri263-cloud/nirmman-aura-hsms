@@ -1,5 +1,6 @@
 
 import { appendAudit } from './audit.js';
+import { addDays, istDate } from './dates.js';
 import { can } from './auth.js';
 import { nextCounter, many, one, run, transaction } from './db.js';
 import { badge, card, field, fmtDateTime, form, html, table } from './html.js';
@@ -18,13 +19,14 @@ export function gateNotificationTarget(provider,member){
  if(provider==='resend'&&member?.email)return {channel:'email',to:member.email};
  return null;
 }
+export function gateDayWindow(now=new Date()){const date=istDate(now);return {date,start:new Date(date+'T00:00:00+05:30').toISOString(),end:new Date(addDays(date,1)+'T00:00:00+05:30').toISOString()};}
 const event=(db,id,type,actor,note='')=>run(db,'INSERT INTO gate_visit_events (visit_id,event_type,actor_id,note,created_at) VALUES (?,?,?,?,?)',id,type,actor,note,new Date().toISOString());
 
 function desk(r){
  requireUser(r,'gate.view'); if(!gateUser(r.user))throw new HttpError(403,'Assigned gate operator access required.');
- const db=r.c.db,today=new Date().toISOString().slice(0,10);
+ const db=r.c.db,day=gateDayWindow();
  const flats=many(db,'SELECT id,wing,number FROM flats WHERE active=1 ORDER BY wing,number');
- const rows=many(db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE substr(g.created_at,1,10)=? OR g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') ORDER BY CASE WHEN g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') THEN 0 ELSE 1 END,g.created_at DESC LIMIT 150',today);
+ const rows=many(db,'SELECT g.*,f.wing,f.number FROM gate_visits g JOIN flats f ON f.id=g.flat_id WHERE (g.created_at>=? AND g.created_at<?) OR g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') ORDER BY CASE WHEN g.status IN (\'AWAITING_MEMBER\',\'APPROVED\',\'ADMITTED\') THEN 0 ELSE 1 END,g.created_at DESC LIMIT 150',day.start,day.end);
  const waiting=rows.filter(x=>x.status==='AWAITING_MEMBER').length,approved=rows.filter(x=>x.status==='APPROVED').length,inside=rows.filter(x=>x.status==='ADMITTED').length;
  const entryBody=html`
   <label class="field"><span>Arrival type · आगमन प्रकार</span><select name="category" required><option value="">Select type</option>`+TYPES.map(([v,l])=>html`<option value="${v}">${l}</option>`)+html`</select></label>
