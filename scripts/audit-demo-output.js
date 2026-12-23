@@ -54,9 +54,14 @@ if (!files.length) {
 let checkedLinks = 0;
 for (const file of files) {
   const html = readFileSync(file, 'utf8');
+  const isLanding = file === join(root, 'index.html');
   if (!/name=["']robots["'] content=["']noindex,nofollow["']/i.test(html)) fail(file, 'missing noindex/nofollow marker');
-  if (!/Sample workspace\./.test(html)) fail(file, 'missing synthetic-data notice');
-  if (!/demo\.js/.test(html)) fail(file, 'missing static demo interaction guard');
+  if (isLanding) {
+    if (!/Demo only:/.test(html)) fail(file, 'landing page does not identify itself as a sample demo');
+  } else {
+    if (!/Sample workspace\./.test(html)) fail(file, 'missing synthetic-data notice');
+    if (!/demo\.js/.test(html)) fail(file, 'missing static demo interaction guard');
+  }
   if (/<form\b[^>]*\baction=["']https?:/i.test(html)) fail(file, 'form posts to an external URL');
   if (/<form\b[^>]*\baction=["'](?!#)/i.test(html)) fail(file, 'form action is not disabled in the static demo');
 
