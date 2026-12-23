@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 35;
+export const SCHEMA_VERSION = 36;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -987,6 +987,27 @@ export function migrate(db) {
   const actionColumns = db.prepare('PRAGMA table_info(committee_actions)').all().map((column) => column.name);
   if (!actionColumns.includes('attention_source_key')) db.exec('ALTER TABLE committee_actions ADD COLUMN attention_source_key TEXT');
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS committee_action_attention_active_idx ON committee_actions(attention_source_key) WHERE attention_source_key IS NOT NULL AND status IN ('OPEN','IN_PROGRESS')");
+
+  if (!actionColumns.includes('completed_by')) db.exec('ALTER TABLE committee_actions ADD COLUMN completed_by INTEGER REFERENCES users(id)');
+  if (!actionColumns.includes('closure_review_status')) db.exec("ALTER TABLE committee_actions ADD COLUMN closure_review_status TEXT NOT NULL DEFAULT 'NOT_SUBMITTED' CHECK (closure_review_status IN ('NOT_SUBMITTED','PENDING','VERIFIED','RETURNED','LEGACY'))");
+  if (!actionColumns.includes('closure_review_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_review_note TEXT');
+  if (!actionColumns.includes('closure_evidence_reference')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_evidence_reference TEXT');
+  if (!actionColumns.includes('closure_verified_by')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_verified_by INTEGER REFERENCES users(id)');
+  if (!actionColumns.includes('closure_verified_at')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_verified_at TEXT');
+  db.exec("UPDATE committee_actions SET closure_review_status = 'LEGACY' WHERE status = 'DONE' AND closure_review_status = 'NOT_SUBMITTED'");
+  db.exec('CREATE INDEX IF NOT EXISTS committee_actions_closure_review_idx ON committee_actions(status,closure_review_status,due_on)');
+  db.exec(`CREATE TABLE IF NOT EXISTS committee_action_events (
+    id INTEGER PRIMARY KEY,
+    action_id INTEGER NOT NULL REFERENCES committee_actions(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL CHECK (event_type IN ('CREATED','STATUS_CHANGED','CLOSURE_SUBMITTED','CLOSURE_VERIFIED','CLOSURE_RETURNED')),
+    from_status TEXT,
+    to_status TEXT,
+    note TEXT,
+    evidence_reference TEXT,
+    actor_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS committee_action_events_action_idx ON committee_action_events(action_id,created_at DESC,id DESC)');
   if (!actionColumns.includes('closure_note')) db.exec('ALTER TABLE committee_actions ADD COLUMN closure_note TEXT');
   if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');
   if (!workOrderColumns.includes('assignee_user_id')) db.exec('ALTER TABLE work_orders ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
