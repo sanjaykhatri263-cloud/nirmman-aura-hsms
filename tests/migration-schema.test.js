@@ -28,6 +28,11 @@ test('schema v35 adds utility evidence registers while preserving legacy migrati
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='utility_invoice_lines'"));
   assert.ok(db.prepare('PRAGMA table_info(committee_actions)').all().some(column=>column.name==='attention_source_key'));
   assert.ok(db.prepare('PRAGMA index_list(committee_actions)').all().some(index=>index.name==='committee_action_attention_active_idx' && index.unique===1));
+  const action = run(db, "INSERT INTO committee_actions(title,details,assigned_to,assignee_user_id,due_on,created_by,created_at,updated_at,attention_source_key) VALUES('Review utility evidence','Check source records','Migration Operator',?,'2026-02-01',?,'2026-01-01','2026-01-01','attention:utility|missing voucher|/admin/utility')", userId, userId).lastId;
+  assert.throws(() => run(db, "INSERT INTO committee_actions(title,details,assigned_to,assignee_user_id,due_on,created_by,created_at,updated_at,attention_source_key) VALUES('Duplicate review','Check source records','Migration Operator',?,'2026-02-01',?,'2026-01-01','2026-01-01','attention:utility|missing voucher|/admin/utility')", userId, userId), /UNIQUE constraint failed/);
+  run(db, "UPDATE committee_actions SET status='DONE' WHERE id=?", action);
+  assert.ok(run(db, "INSERT INTO committee_actions(title,details,assigned_to,assignee_user_id,due_on,created_by,created_at,updated_at,attention_source_key) VALUES('Review again','Recheck new occurrence','Migration Operator',?,'2026-02-01',?,'2026-01-02','2026-01-02','attention:utility|missing voucher|/admin/utility')", userId, userId).lastId);
+
   assert.ok(db.prepare('PRAGMA index_list(notice_acknowledgements)').all().some(index => index.unique === 1));
   const uniqueVendor=run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Unique Legacy Supplier','Repairs','2026-01-01')").lastId;
   run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Twin Legacy Supplier','Repairs','2026-01-01')");
