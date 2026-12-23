@@ -19,10 +19,19 @@ test('flags unpassed procurement authority, awarded request without PO and overd
     {id:4,request_no:'PRQ/4',title:'Pump replacement',status:'AWARDED',required_by:'2026-12-10',resolution_id:8,resolution_outcome:'REJECTED'},
   ]});
   assert.deepEqual(snapshot.signals.map(x=>x.code),[
-    'PROCUREMENT_AUTHORITY_NOT_PASSED','AWARD_WITHOUT_PURCHASE_ORDER','REQUIRED_BY_DATE_PASSED',
+    'PROCUREMENT_AUTHORITY_NOT_PASSED','AWARD_WITHOUT_PURCHASE_ORDER',
   ]);
   assert.equal(snapshot.counts.blockers,1);
-  assert.equal(snapshot.counts.high,2);
+  assert.equal(snapshot.counts.high,1);
+});
+
+
+test('required-by date signal requires an actually linked order that remains open',()=>{
+  const snapshot=buildOutcomeAssurance({...empty,
+    requests:[{id:5,request_no:'PRQ/5',title:'Waterproofing',status:'AWARDED',required_by:'2026-12-10'}],
+    orders:[{id:11,request_id:5,po_no:'PO/11',status:'IN_PROGRESS'}],
+  });
+  assert.deepEqual(snapshot.signals.map(x=>x.code),['REQUIRED_BY_DATE_PASSED']);
 });
 
 test('keeps receipt, acceptance, invoice verification and contract aftercare distinct',()=>{
