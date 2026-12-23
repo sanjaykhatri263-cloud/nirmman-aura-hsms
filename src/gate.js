@@ -12,6 +12,11 @@ const TYPE=Object.fromEntries(TYPES);
 const STATUS={AWAITING_MEMBER:'Waiting for flat approval',APPROVED:'Approved · waiting at gate',DENIED:'Declined',ADMITTED:'Inside society',EXITED:'Exited',CANCELLED:'Cancelled',EXPIRED:'Expired'};
 const stateBadge=s=>badge(STATUS[s]||s,['APPROVED','ADMITTED','EXITED'].includes(s)?'good':s==='AWAITING_MEMBER'?'warn':s==='DENIED'?'bad':'muted');
 const gateUser=u=>u?.role==='GATE'||can(u,'gate.configure');
+export function gateNotificationTarget(provider,member){
+ if(provider==='webhook'&&member?.phone)return {channel:'whatsapp',to:member.phone};
+ if(provider==='resend'&&member?.email)return {channel:'email',to:member.email};
+ return null;
+}
 const event=(db,id,type,actor,note='')=>run(db,'INSERT INTO gate_visit_events (visit_id,event_type,actor_id,note,created_at) VALUES (?,?,?,?,?)',id,type,actor,note,new Date().toISOString());
 
 function desk(r){
@@ -46,11 +51,8 @@ async function createVisit(r){
  event(r.c.db,id,'REQUESTED',r.user.id,'Flat approval requested');appendAudit(r.c.db,{actorId:r.user.id,action:'GATE_VISIT_REQUESTED',entity:'gate_visits',entityId:id,payload:{visit_ref:visitRef,category,provider,flat_id:flatId}});});
  const members=many(r.c.db,"SELECT id,phone,email FROM users WHERE active=1 AND flat_id=? AND role='MEMBER' ORDER BY id",flatId);const outcomes=[];
  for(const member of members){
-  let channel='',to='';
-  if(r.c.notifier.provider==='webhook'&&member.phone){channel='whatsapp';to=member.phone;}
-  else if(r.c.notifier.provider==='resend'&&member.email){channel='email';to=member.email;}
-  if(!channel)continue;
-  const sent=await r.c.notifier.send({key:'gate-visit:'+id+':member:'+member.id,channel,to,template:'gate_visitor_approval',subject:'Gate approval needed · '+visitRef,body:'ClearBlock Gate: '+TYPE[category]+' '+provider+'. '+person+' is waiting for flat approval. Open society app > Gate alerts. Ref '+visitRef+'. Never share OTP with guard or delivery person.'});
+  const target=gateNotificationTarget(r.c.notifier.provider,member);if(!target)continue;
+  const sent=await r.c.notifier.send({key:'gate-visit:'+id+':member:'+member.id,...target,template:'gate_visitor_approval',subject:'Gate approval needed · '+visitRef,body:'ClearBlock Gate: '+TYPE[category]+' '+provider+'. '+person+' is waiting for flat approval. Open society app > Gate alerts. Ref '+visitRef+'. Never share OTP with guard or delivery person.'});
   outcomes.push(sent.status);
  }
  const delivery=outcomes.includes('FAILED')?'FAILED':outcomes.includes('SENT')?'SENT':outcomes.includes('DRY_RUN')?'DRY_RUN':'IN_APP_ONLY';
