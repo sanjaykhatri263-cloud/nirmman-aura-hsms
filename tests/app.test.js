@@ -1226,6 +1226,13 @@ describe('society app', () => {
   });
 
   test('monthly MIS includes approved vendor spend only, excluding pending and rejected vouchers', async () => {
+    const before = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(before.status, 200);
+    const beforeCsv = before.raw.toString('utf8');
+    const beforeRow = beforeCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
+    assert.ok(beforeRow, 'December sample-data row should exist');
+    const beforeSpend = Number(beforeRow.split(',')[3]);
+
     const createdAt = new Date().toISOString();
     const entries = [
       ['VCH/MIS-APPROVED', 123456789, 'APPROVED'],
@@ -1238,15 +1245,14 @@ describe('society app', () => {
         VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', '2026-12-22', 'NEFT', 'OTHER', ?, 1, ?)`,
       voucherNo, grossPaise, grossPaise, status, createdAt);
     }
-    const res = await chair.get('/admin/exports/monthly_mis');
-    assert.equal(res.status, 200);
-    const csv = res.raw.toString('utf8');
-    assert.match(csv, /Bills raised/);
-    assert.match(csv, /1234567\.89/);
-    assert.doesNotMatch(csv, /2345678\.91/);
-    assert.doesNotMatch(csv, /3456789\.12/);
+    const after = await chair.get('/admin/exports/monthly_mis');
+    assert.equal(after.status, 200);
+    const afterCsv = after.raw.toString('utf8');
+    const afterRow = afterCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
+    assert.ok(afterRow, 'December sample-data row should remain present');
+    const afterSpend = Number(afterRow.split(',')[3]);
+    assert.equal(Math.round((afterSpend - beforeSpend) * 100), 123456789);
   });
-
   test('an export downloads as CSV with a byte-order mark for spreadsheets', async () => {
     const res = await chair.get('/admin/exports/payments');
     assert.equal(res.status, 200);
