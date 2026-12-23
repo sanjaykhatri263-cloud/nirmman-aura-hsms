@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 39;
+export const SCHEMA_VERSION = 40;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -893,8 +893,8 @@ CREATE TABLE IF NOT EXISTS committee_roster (
   id INTEGER PRIMARY KEY,
   person_name TEXT NOT NULL CHECK (length(trim(person_name)) BETWEEN 2 AND 120),
   office_role TEXT NOT NULL CHECK (office_role IN ('PRESIDENT','SECRETARY','TREASURER','COMMITTEE_MEMBER')),
-  membership_kind TEXT NOT NULL CHECK (membership_kind IN ('OFFICE_BEARER','ELECTED_MEMBER','COOPTED_MEMBER')),
-  term_start TEXT NOT NULL,
+  membership_kind TEXT NOT NULL CHECK (membership_kind IN ('OFFICE_BEARER','COMMITTEE_MEMBER','ELECTED_MEMBER','COOPTED_MEMBER')),
+  term_start TEXT,
   term_end TEXT,
   source_reference TEXT NOT NULL CHECK (length(trim(source_reference)) >= 4),
   note TEXT NOT NULL CHECK (length(trim(note)) >= 8),
@@ -1066,6 +1066,39 @@ export function migrate(db) {
   if (!actionColumns.includes('resolution_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN resolution_id INTEGER REFERENCES meeting_resolutions(id)');
   if (!workOrderColumns.includes('assignee_user_id')) db.exec('ALTER TABLE work_orders ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
   if (!actionColumns.includes('assignee_user_id')) db.exec('ALTER TABLE committee_actions ADD COLUMN assignee_user_id INTEGER REFERENCES users(id)');
+
+  // Schema v40: preserve source-transcribed roster entries even when term dates are not yet known.
+  const rosterColumns = db.prepare('PRAGMA table_info(committee_roster)').all();
+  const rosterStart = rosterColumns.find((column) => column.name === 'term_start');
+  const rosterSql = one(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'committee_roster'")?.sql ?? '';
+  if (rosterStart?.notnull || !rosterSql.includes("'COMMITTEE_MEMBER'")) {
+    db.exec(`
+      CREATE TABLE committee_roster_v40 (
+        id INTEGER PRIMARY KEY,
+        person_name TEXT NOT NULL CHECK (length(trim(person_name)) BETWEEN 2 AND 120),
+        office_role TEXT NOT NULL CHECK (office_role IN ('PRESIDENT','SECRETARY','TREASURER','COMMITTEE_MEMBER')),
+        membership_kind TEXT NOT NULL CHECK (membership_kind IN ('OFFICE_BEARER','COMMITTEE_MEMBER','ELECTED_MEMBER','COOPTED_MEMBER')),
+        term_start TEXT,
+        term_end TEXT,
+        source_reference TEXT NOT NULL CHECK (length(trim(source_reference)) >= 4),
+        note TEXT NOT NULL CHECK (length(trim(note)) >= 8),
+        review_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (review_status IN ('PENDING','VERIFIED','REJECTED')),
+        created_by INTEGER NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        verified_by INTEGER REFERENCES users(id),
+        verified_at TEXT,
+        review_note TEXT,
+        CHECK (term_start IS NULL OR term_end IS NULL OR term_end >= term_start),
+        CHECK ((review_status='PENDING' AND verified_by IS NULL AND verified_at IS NULL) OR (review_status IN ('VERIFIED','REJECTED') AND verified_by IS NOT NULL AND verified_at IS NOT NULL)),
+        CHECK (verified_by IS NULL OR verified_by <> created_by)
+      );
+      INSERT INTO committee_roster_v40 SELECT * FROM committee_roster;
+      DROP TABLE committee_roster;
+      ALTER TABLE committee_roster_v40 RENAME TO committee_roster;
+      CREATE INDEX committee_roster_term_idx ON committee_roster(review_status,term_start,term_end);
+      CREATE INDEX committee_roster_name_idx ON committee_roster(person_name COLLATE NOCASE);
+    `);
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
   const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
