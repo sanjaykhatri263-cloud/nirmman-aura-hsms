@@ -643,6 +643,12 @@ describe('society app', () => {
 
     const jobsPage = await chair.get('/admin/work-orders');
     assert.equal(jobsPage.status, 200);
+    assert.match(jobsPage.text, /work-order-playbook-title/);
+    assert.match(jobsPage.text, /A good work order protects residents, the committee and the vendor/);
+    assert.match(jobsPage.text, /Define scope before work/);
+    assert.match(jobsPage.text, /Independent check and invoice match/);
+    assert.match(jobsPage.text, /An estimate is not spending approval/);
+    assert.match(jobsPage.text, /Never mark a job complete just because a vendor says it is done/);
     const jobSave = await chair.post('/admin/work-orders', {
       _csrf: csrfOf(jobsPage.text), title: 'Inspect lift vibration',
       description: 'Check unusual vibration during travel in A Wing.',
