@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { openDatabase, migrate, getMeta, setMeta } from '../src/db.js';
 import { committeeMentorState } from '../src/committee-mentor.js';
+import { indiaDateString, mentorGuidanceState } from '../src/guidance-preferences.js';
 
 let db;
 function setup() { db = openDatabase(':memory:'); migrate(db); return db; }
@@ -68,4 +69,24 @@ test('guidance preferences and Mentor are isolated per signed-in member', async 
   assert.equal(guidancePreferences(db, 12).handholding, true);
   assert.equal(mentorGuidanceState(db, 11, '2026-12-24').enabled, false);
   assert.equal(mentorGuidanceState(db, 12, '2026-12-24').enabled, true);
+});
+
+test('India-local date is used even when UTC date is still the previous day', () => {
+  assert.equal(indiaDateString(new Date('2026-12-23T18:45:00.000Z')), '2026-12-24');
+  assert.equal(indiaDateString(new Date('2026-12-23T18:29:59.000Z')), '2026-12-23');
+});
+
+test('personal mentor rejects impossible calendar dates instead of silently resetting progress', () => {
+  setup();
+  assert.throws(() => mentorGuidanceState(db, 11, '2026-02-30'), /दिनांक वैध नाही/);
+  setMeta(db, 'guidance_user_11_mentor_enabled', '1');
+  setMeta(db, 'guidance_user_11_mentor_start_date', '2026-02-30');
+  assert.throws(() => mentorGuidanceState(db, 11, '2026-03-01'), /प्रारंभ दिनांक तपासणे आवश्यक/);
+});
+
+test('personal mentor start date uses a real India calendar day', () => {
+  setup();
+  const state = mentorGuidanceState(db, 99, '2026-12-24');
+  assert.equal(state.start, '2026-12-24');
+  assert.equal(state.day, 1);
 });
