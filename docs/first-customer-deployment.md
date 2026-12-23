@@ -32,7 +32,7 @@ During initial Blueprint setup, set these values directly in the Render Dashboar
 
 Render generates separate `HSMS_MASTER_KEY` and `BACKUP_PASSPHRASE` values. Export and escrow both securely under the society's approved key-custody procedure. Never put either value in Git, email, tickets or this chat.
 
-The service copies `config/society.json` and `config/rules.json` to persistent storage on first start only. Later deployments preserve the customer-edited files and do not overwrite them with repository defaults.
+The service copies `config/society.json` and `config/rules.json` to persistent storage on first start only. Later deployments preserve the customer-edited files and do not overwrite them with repository defaults. After configuration, run `npm run preflight` from the service shell. It must report no blockers before the pilot begins. Set `HSMS_BACKUP_OFFSITE_VERIFIED=1` only after an independently operated off-site encrypted copy has been retrieved and successfully restored in an isolated environment; a same-disk mirror or Render disk snapshot is not enough.
 
 ## Before any real records are entered
 
