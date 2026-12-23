@@ -21,6 +21,8 @@ test('committee snapshot separates current assigned workload from independent re
   run(db, `INSERT INTO committee_action_events(action_id,event_type,actor_id,created_at)
     VALUES(?,'CLOSURE_RETURNED',?,'2026-12-11T10:00:00.000Z')`, pending, secretary);
   run(db, `INSERT INTO committee_action_events(action_id,event_type,actor_id,created_at)
+    VALUES(?,'CLOSURE_VERIFIED',?,'2026-09-24T10:00:00.000Z')`, pending, secretary);
+  run(db, `INSERT INTO committee_action_events(action_id,event_type,actor_id,created_at)
     VALUES(?,'CLOSURE_VERIFIED',?,'2026-09-24T10:00:00.000Z')`, pending, inactive);
 
   const snapshot = committeeAccountabilitySnapshot(db, '2026-12-23');
