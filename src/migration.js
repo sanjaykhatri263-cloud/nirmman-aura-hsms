@@ -52,6 +52,8 @@ function template(r) {
   requireUser(r,'maintenance.manage');
   const entity=String(r.url.searchParams.get('entity')||'VENDORS').toUpperCase();
   const spec=SPECS[entity]; if(!spec) throw new UserError('Choose a supported register.');
+  const profile=String(r.url.searchParams.get('profile')||'canonical');
+  if(entity==='FLATS'&&!['canonical','india_register'].includes(profile)) throw new UserError('Choose a supported flat template profile.');
   const sample=entity==='VENDORS'
     ? {name:'Demo Lift Services',category:'Lift AMC',contact_person:'Demo Contact',phone:'9000000001',email:'vendor@example.invalid',notes:'Sample only'}
     : entity==='ASSETS'
@@ -59,8 +61,14 @@ function template(r) {
       : entity==='MEMBERS'
       ? {wing:'A',number:'101',name:'Demo Member',email:'member@example.invalid',phone:'9000000002',relation:'OWNER'}
       : {wing:'A',number:'101',floor:'1',carpet_sqft:'650',occupancy:'OWNER_OCCUPIED'};
-  const lines=[spec.headers,spec.headers.map(h=>sample[h]??'')].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
-  sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+'-migration-template.csv'});
+  const flatIndiaHeaders=['building','flat_no','floor_no','carpet_area_sqft','occupancy_status'];
+  const headers=entity==='FLATS'&&profile==='india_register'?flatIndiaHeaders:spec.headers;
+  const values=entity==='FLATS'&&profile==='india_register'
+    ? [sample.wing,sample.number,sample.floor,sample.carpet_sqft,sample.occupancy]
+    : spec.headers.map(h=>sample[h]??'');
+  const lines=[headers,values].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
+  const suffix=entity==='FLATS'&&profile==='india_register'?'-india-register':'';
+  sendDownload(r.res,{buffer:Buffer.from('\\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+suffix+'-migration-template.csv'});
 }
 
 function migrationPage(r) {
@@ -101,9 +109,12 @@ function migrationPage(r) {
       const p=JSON.parse(b.preview_json);
       const warnings=Array.isArray(p.warnings)?p.warnings:[];
       const rec=p.reconciliation||null;
+      const mappingSummary=p.headerProfile==='india_register'&&p.columnMapping
+        ? ' · '+Object.entries(p.columnMapping).map(([source,target])=>source+' → '+target).join(', ')
+        : p.headerProfile==='canonical'?' · ClearBlock canonical headings':'';
       const reconciliation=rec?`${rec.sourceRows} source · ${rec.acceptedRows} accepted · ${rec.duplicateRows} duplicates · ${rec.warningRows} warnings · ${rec.rejectedRows} rejected`:'Reconciliation summary unavailable';
       const applyBlocked=Boolean(p.applyBlocked||warnings.length);
-      return [b.batch_ref,b.entity,b.filename,`${reconciliation}${warnings.length?' · '+warnings.slice(0,3).map(w=>'row '+w.row+': '+w.message).join('; '):''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?html`<span>${warnings.length?html`<a href="/admin/migration/${b.id}/warnings">Download warning report</a> · `:''}${applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`}</span>`:b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
+      return [b.batch_ref,b.entity,b.filename,`${p.headerProfileLabel||''}${mappingSummary}${p.headerProfileLabel||mappingSummary?' · ':''}${reconciliation}${warnings.length?' · '+warnings.slice(0,3).map(w=>'row '+w.row+': '+w.message).join('; '):''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?html`<span>${warnings.length?html`<a href="/admin/migration/${b.id}/warnings">Download warning report</a> · `:''}${applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`}</span>`:b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
     }),{empty:'No migration batches yet.'})}
     <p class="notice">Member intake creates inactive MEMBER accounts only after matching an existing flat and validating contact uniqueness. No OTP, invitation or login access is enabled. An authorised officer must independently verify the person's identity and relationship before activation. A login or relation is not proof of legal title. This workflow does not import ownership, bills, receipts, deposits or money. Never upload Aadhaar, PAN, passwords or OTPs.</p>
     <p class="notice">Flat import creates only the physical flat master record. It does not verify legal ownership or set billing liability.</p>
