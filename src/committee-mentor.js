@@ -1,13 +1,13 @@
 import { appendAudit } from './audit.js';
 import { getMeta, setMeta } from './db.js';
 import { html } from './html.js';
-import { guidancePreferences, mentorGuidanceState, setMentorGuidanceEnabled } from './guidance-preferences.js';
+import { guidancePreferences, indiaDateString, mentorGuidanceState, setMentorGuidanceEnabled } from './guidance-preferences.js';
 import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
 
 const KEY_ENABLED = 'committee_mentor_enabled';
 const KEY_START = 'committee_mentor_start_date';
 
-export function committeeMentorState(db, todayString = new Date().toISOString().slice(0, 10)) {
+export function committeeMentorState(db, todayString = indiaDateString()) {
   let enabled = getMeta(db, KEY_ENABLED);
   let start = getMeta(db, KEY_START);
   if (enabled === null) {
@@ -15,7 +15,7 @@ export function committeeMentorState(db, todayString = new Date().toISOString().
     setMeta(db, KEY_ENABLED, enabled);
   }
   if (start === null) {
-    start = new Date().toISOString().slice(0, 10);
+    start = indiaDateString();
     setMeta(db, KEY_START, start);
   }
   const startDate = new Date(start + 'T00:00:00Z');
@@ -64,11 +64,11 @@ function toggle(r) {
   const db = r.c.db;
   const state = mentorGuidanceState(db, r.user.id);
   const action = text(r.fields.action, 16);
-  const now = new Date().toISOString();
+  const today = indiaDateString();
   if (action === 'DISABLE') {
     setMentorGuidanceEnabled(db, r.user.id, false);
   } else if (action === 'ENABLE') {
-    setMentorGuidanceEnabled(db, r.user.id, true, now.slice(0, 10));
+    setMentorGuidanceEnabled(db, r.user.id, true, today);
   } else {
     throw new UserError('मार्गदर्शक सुरू/बंद करण्याचा पर्याय निवडा.');
   }
