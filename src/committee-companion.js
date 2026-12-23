@@ -25,6 +25,26 @@ const CATALOG = [
   ['RETURNS_AGM','वर्षअखेर','वार्षिक रिटर्न व AGM पुरावे जतन करा','लागू रिटर्न, लेखापरीक्षित विवरणे, पोर्टल acknowledgement, सादर आवृत्ती, AGM तारीख व ठराव यांची स्थिती तपासा.','/admin/governance'],
 ];
 
+const COACH = {
+  HANDOVER: ['समितीची वैधता व कार्यकाळ मूळ निकाल/नोंदणी कागदपत्रांशी जुळवा.', 'निवड/नियुक्तीचा निकाल, पदाधिकारी निवडीचा ठराव, कार्यकाळ आणि हस्तांतरण सूची.', 'फक्त WhatsApp संदेश किंवा तोंडी माहितीवर पद/कार्यकाळ अंतिम करू नका.'],
+  RECORDS: ['मागील समितीकडून कागदपत्रांची यादी तयार करून प्रत्येक वस्तूची प्राप्ती नोंदवा.', 'मिनिट बुक, ठराव, सभासद/शेअर नोंदी, करार, विमा, परवाने आणि चाव्यांची हस्तांतरण पावती.', 'मूळ नोंद न मिळाल्यास स्वतःहून नवीन प्रत तयार करून मूळ असल्याचे दाखवू नका.'],
+  BANK_ACCESS: ['बँकेकडून विद्यमान mandate व अधिकृत signatory यांची लेखी स्थिती घ्या.', 'बँक अर्ज, सक्षम ठराव, mandate acknowledgement आणि प्रवेश बदलाची पुष्टी.', 'OTP, पासवर्ड किंवा वैयक्तिक लॉगिन एकमेकांत शेअर करू नका.'],
+  BYLAWS: ['सोसायटीची प्रमाणित नोंदणीकृत उपविधी प्रत आणि मंजूर दुरुस्त्या मागवा.', 'नोंदणी शिक्का/प्रमाणित प्रत, दुरुस्ती मंजुरी आदेश आणि स्रोत आवृत्ती.', 'मॉडेल उपविधीला संस्थेची नोंदणीकृत प्रत समजू नका.'],
+  MEMBERS: ['सदनिकानिहाय सभासद नोंदवही आणि शेअर नोंदी यांची तुलना करा.', 'सभासद अर्ज/मंजुरी, शेअर प्रमाणपत्र, हस्तांतरण नोंद आणि नामनिर्देशन नोंद.', 'मालकी कागदपत्र आणि सोसायटी सभासदत्व हे एकच असल्याचा निष्कर्ष काढू नका.'],
+  GOVERNANCE: ['बैठकीपूर्वी नोटीस, अजेंडा व लागू कोरमचा अधिकृत आधार निश्चित करा.', 'नोटीस सेवा पुरावा, उपस्थिती, मिनिट्स, मतदान/ठराव आणि कृती-मालक.', 'कोरम किंवा बहुमताचा आकडा अंदाजाने भरू नका.'],
+  OPENING_BANK: ['प्रत्येक बँक खात्यासाठी एकाच तारखेचा opening balance आणि statement period निश्चित करा.', 'बँक स्टेटमेंट, व्याज/शुल्क, जमा/डेबिट, outstanding items आणि reviewer sign-off.', 'बँक बॅलन्सला उपलब्ध surplus समजू नका; अपूर्ण कालावधी शून्य धरू नका.'],
+  OPENING_MEMBER: ['प्रत्येक सदनिकेचा cutoff date ठरवून देणी, advance, deposit आणि credit वेगळे मोजा.', 'मागील ledger, receipts, demand notices, deposit receipts आणि member confirmation.', 'पुरावा नसलेली रक्कम शून्य किंवा उत्पन्न म्हणून नोंदवू नका.'],
+  PROCUREMENT: ['मागणीपासून मंजुरी, quotation, प्रत्यक्ष सेवा आणि बिलापर्यंत एकाच संदर्भ क्रमांकाने जोडणी करा.', 'मागणी, तुलना पत्र, मंजुरी ठराव, delivery/work proof, invoice आणि voucher.', 'फक्त invoice किंवा quotation वरून काम पूर्ण झाले असे मानू नका.'],
+  VENDOR_CONFLICT: ['पुरवठादार निवडीपूर्वी संबंधित व्यक्तींचे हितसंबंध जाहीर करून नोंदवा.', 'Quotation comparison, vendor declaration, मंजुरी आणि कामाची स्वतंत्र तपासणी.', 'हितसंबंध लपवू नका किंवा संबंधित व्यक्तीकडूनच स्वतंत्र पडताळणी करून घेऊ नका.'],
+  MONTHLY_FINANCE: ['एकाच महिन्याचा billing, collection, approved spend आणि bank reconciliation एकत्र तपासा.', 'मंजूर बजेट, बिल/व्हाउचर, पावत्या, बँक स्टेटमेंट आणि month-close review.', 'Pending/rejected vouchers ला मंजूर खर्चात धरू नका; TDS gross/net वेगळे ठेवा.'],
+  MONTHLY_UTILITIES: ['मीटर/टँकर नोंदींचे बिल कालावधीशी जुळणारे सुरुवात-अखेरचे पुरावे घ्या.', 'मीटर फोटो/reading, tanker receipt, supplier invoice, delivery log आणि voucher link.', 'अंदाजे वापर किंवा अपूर्ण reading ला verified quantity म्हणून दाखवू नका.'],
+  MONTHLY_ACTIONS: ['प्रत्येक ठराव/तक्रारीला एक जबाबदार अधिकारी आणि अपेक्षित तारीख द्या.', 'Action owner, due date, progress note, कामाचा पुरावा आणि स्वतंत्र closure review.', 'WhatsApp संदेशाला औपचारिक ठराव किंवा vendor bill ला closure proof समजू नका.'],
+  AUDIT_PREP: ['वर्षअखेर cutoff date ठरवून सर्व नियंत्रण नोंदींची completeness तपासा.', 'Bank reconciliation, member balances, deposits, advances, payables, assets, taxes आणि prior-year carry forward.', 'फक्त डॅशबोर्डवरील हिरवा status म्हणजे CA-प्रमाणित खाते असे समजू नका.'],
+  AUDITOR: ['सध्याची अधिकृत auditor panel यादी व लागू नियुक्ती प्रक्रिया पात्र तज्ज्ञांकडून तपासा.', 'अद्ययावत panel source, सक्षम ठराव, auditor consent आणि appointment acknowledgement.', 'जुनी panel यादी किंवा अॅपमधील सूचना अंतिम कायदेशीर मत समजू नका.'],
+  AUDIT_OBJECTIONS: ['प्रत्येक निरीक्षणाला स्वतंत्र owner, कारण, सुधारणा आणि due date द्या.', 'मूळ audit observation, management reply, correction evidence आणि independent closure note.', 'पुरावा किंवा स्वतंत्र verifier शिवाय निरीक्षण बंद करू नका.'],
+  RETURNS_AGM: ['लागू वार्षिक रिटर्न/AGM बाबींची यादी CA/Registrar कडून पडताळून मग calendar तयार करा.', 'Audited statements, annual report, AGM notice/minutes, portal submission receipt आणि acknowledgement.', 'Excel तयार असणे म्हणजे portal filing झाले असे नाही; जुनी statutory deadline वापरू नका.'],
+};
+
 const STATUS = {
   OPEN: ['सुरू केलेले नाही','muted'],
   IN_PROGRESS: ['काम सुरू आहे','warn'],
@@ -82,6 +102,7 @@ function page(r) {
           <article class="panel panel-nested">
             <div class="actions"><h3>${t.title}</h3>${badge(STATUS[t.status][0],STATUS[t.status][1])}</div>
             ${guidance.handholding ? html`<p>${t.guidance}</p>` : ""}
+            ${guidance.mentor || guidance.tips ? html`<details class="mentor-coach"><summary>हे काम कसे करायचे? · Step-by-step coach</summary><div class="panel panel-nested"><p><strong>१. पहिली कृती</strong><br>${(COACH[t.task_key] || ['मूळ नोंदी तपासा आणि स्रोताशी तुलना करा.','काम पूर्ण झाल्याचा मूळ पुरावा व स्वतंत्र तपासणी नोंद ठेवा.','पुरावा नसताना काम verified करू नका.'])[0]}</p>${guidance.tips ? html`<p><strong>२. कोणता पुरावा जतन करायचा?</strong><br>${(COACH[t.task_key] || [])[1] || 'मूळ दस्तऐवज, संदर्भ क्रमांक आणि पडताळणीची नोंद.'}</p>` : ''}${guidance.traps ? html`<p><strong>३. ही चूक टाळा</strong><br>${(COACH[t.task_key] || [])[2] || 'पुरावा नसताना काम पूर्ण समजू नका.'}</p>` : ''}<p class="muted">मार्गदर्शन वैयक्तिक सेटिंगनुसार दाखवले जाते. कायदेशीर/लेखापरीक्षण निर्णयासाठी पात्र तज्ज्ञांची पडताळणी आवश्यक आहे.</p></div></details>` : ''}
             <p><a href="${t.module_path}">संबंधित मॉड्यूल उघडा ↗</a></p>
             <p class="muted">जबाबदार: ${t.owner_name||'नियुक्त नाही'} · अंतिम तारीख: ${t.due_on||'निश्चित नाही'} · नोंद: ${t.updated_by_name||'अद्याप नाही'}</p>
             ${t.evidence_reference?html`<p class="muted">पुरावा संदर्भ: ${t.evidence_reference}</p>`:html`<p class="notice">पुरावा अद्याप नोंदलेला नाही. पडताळणीपूर्वी पुरावा संदर्भ आवश्यक आहे.</p>`}
