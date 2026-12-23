@@ -129,7 +129,7 @@ function main() {
           now,
         );
       }
-      if (initialChairmanId) {
+      if (initialChairmanId && !process.argv.includes('--no-source-roster')) {
         const source = 'WhatsApp committee roster screenshot shared 2026-12-23';
         const note = 'Transcribed from the supplied image. Confirm exact spelling, designation, term dates and appointment resolution before independent verification.';
         for (const [personName, officeRole, membershipKind] of SOURCE_ROSTER) {
