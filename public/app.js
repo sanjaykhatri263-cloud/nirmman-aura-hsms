@@ -38,7 +38,12 @@
   const navLinks = [...document.querySelectorAll('.nav a[href]')];
   const savedTheme = (() => { try { return localStorage.getItem('aura-theme'); } catch { return null; } })();
   const savedNavigation = (() => { try { return localStorage.getItem('aura-navigation-mode'); } catch { return null; } })();
-  let language = 'en';
+  let language = 'mr';
+  root.lang = 'mr';
+  const translations = [...document.querySelectorAll('[data-en][data-mr]')];
+  for (const node of translations) node.textContent = node.dataset.mr;
+  if (languageButton) languageButton.textContent = 'English';
+  if (search) search.placeholder = 'पृष्ठ शोधा… ( / दाबा )';
   document.body.dataset.simpleMode = savedNavigation === 'all' ? 'false' : 'true';
   const paintSimpleMode = () => {
     if (!simpleButton) return;
@@ -70,12 +75,12 @@
       paint();
     });
   }
-  const translations = [...document.querySelectorAll('[data-en][data-mr]')];
   if (languageButton) languageButton.addEventListener('click', () => {
     language = language === 'en' ? 'mr' : 'en';
     root.lang = language === 'mr' ? 'mr' : 'en';
     for (const node of translations) node.textContent = node.dataset[language];
     languageButton.textContent = language === 'en' ? 'मराठी' : 'English';
+    languageButton.setAttribute('aria-label', language === 'mr' ? 'भाषा बदला' : 'Switch language');
     paintSimpleMode();
     if (search) search.placeholder = language === 'en' ? 'Find a page… (press /)' : 'पृष्ठ शोधा… ( / दाबा )';
   });
