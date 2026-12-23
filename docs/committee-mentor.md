@@ -1,0 +1,23 @@
+# First 30-day Committee Mentor
+
+The Marathi-first Mentor is a guided onboarding experience for a newly appointed committee. It is enabled by default on first use and tracks a 30-calendar-day internal onboarding window from its first initialisation date.
+
+## Operating principles
+
+- The Mentor is an optional guidance layer, not a statutory compliance engine or legal opinion.
+- A user with `governance.manage` may temporarily disable or re-enable it.
+- Disabling does not delete, reset, hide or alter committee tasks, documents, evidence, by-law records, audit observations or history.
+- Re-enabling before day 31 resumes the same window; re-enabling after day 30 starts a fresh 30-day learning window.
+- Toggle changes are written to the central audit log.
+- Mentor stages are internal suggested sequencing, not legal deadlines.
+- Links lead to existing modules rather than creating duplicate data stores.
+
+## Journey
+
+- Days 1–7: committee authority and term, written handover, bank/digital access, urgent operations.
+- Days 8–15: registered bye-laws and amendments, clause source mapping, member/share/nomination records, meetings and resolutions.
+- Days 16–30: bank and opening balances, procurement evidence chain, audit observations, annual returns, independent review.
+
+## Safety and legal controls
+
+Never infer a society's registered bye-laws from a model copy. Do not invent quorum, notice periods, voting thresholds, charges, auditor eligibility or statutory due dates. Check current law, rules, notifications, society-specific orders and registered bye-laws; refer ambiguity to a CA, advocate or co-operative-law specialist. A completed Mentor is not a compliance certificate.
