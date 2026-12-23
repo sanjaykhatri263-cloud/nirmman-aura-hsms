@@ -38,6 +38,7 @@ import { committeeAccountabilityRoutes } from './committee-accountability.js';
 import { committeeDirectoryRoutes } from './committee-directory.js';
 import { committeeIdentityRoutes } from './committee-identity.js';
 import { committeeOnboardingRoutes } from './committee-onboarding.js';
+import { committeeCompanionRoutes } from './committee-companion.js';
 import { facilitiesReliabilityRoutes } from './facilities-reliability.js';
 import { utilityCostIntelligenceRoutes } from './utility-cost-intelligence.js';
 import { utilityRegisterRoutes } from './utility-register.js';
@@ -150,6 +151,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   committeeDirectoryRoutes(router);
   committeeIdentityRoutes(router);
   committeeOnboardingRoutes(router);
+  committeeCompanionRoutes(router);
   facilitiesReliabilityRoutes(router);
   utilityCostIntelligenceRoutes(router);
   utilityRegisterRoutes(router);
