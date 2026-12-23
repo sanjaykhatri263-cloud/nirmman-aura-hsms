@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, test } from 'node:test';
 import { migrate, run } from '../src/db.js';
-import { bankPeriodSnapshot } from '../src/bank-reconciliation.js';
+import { assertStatementPeriodMutable, bankPeriodSnapshot } from '../src/bank-reconciliation.js';
 
 let db;
 afterEach(() => {
@@ -48,4 +48,12 @@ test('period with no imported lines is never considered balanced', () => {
   const snapshot = bankPeriodSnapshot(db, period);
   assert.equal(snapshot.line_count, 0);
   assert.equal(snapshot.balanced, false);
+});
+
+test('independently reviewed periods reject new imported rows but permit exact existing duplicates', () => {
+  const { actor, batch, period } = setup();
+  run(db, "INSERT INTO bank_statement_lines (batch_id,account_label,transaction_on,description,debit_paise,credit_paise,fingerprint,created_at) VALUES (?,?,?,?,?,?,?,?)", batch, 'Society current account', '2026-12-05', 'Member receipt', 0, 50000, 'frozen-line', '2026-12-23T00:00:00.000Z');
+  run(db, "UPDATE bank_statement_periods SET reviewed_by=?,reviewed_at=? WHERE id=?", actor, '2026-12-23T01:00:00.000Z', period);
+  assert.doesNotThrow(() => assertStatementPeriodMutable(db, 'Society current account', [{ date: '2026-12-05', fingerprint: 'frozen-line' }]));
+  assert.throws(() => assertStatementPeriodMutable(db, 'Society current account', [{ date: '2026-12-08', fingerprint: 'new-line' }]), /independently reviewed statement period/);
 });
