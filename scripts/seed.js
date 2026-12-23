@@ -143,7 +143,7 @@ function main() {
 
     if (contact) console.log(`Chairman login created for ${maskRecipient(contact)}. Sign in at ${config.publicUrl}/login.`);
     if (demo) console.log('Demo data added: DEMO rates, a demo member on flat A-304 and a source-transcribed pending committee roster. Do not use this database for the real society.');
-    if (initialChairmanId) console.log(`Imported ${SOURCE_ROSTER.length} committee names as PENDING source records; no term dates or legal status have been assumed.`);
+    if (initialChairmanId && !process.argv.includes('--no-source-roster')) console.log(`Imported ${SOURCE_ROSTER.length} committee names as PENDING source records; no term dates or legal status have been assumed.`);
     const sync = syncComplianceCalendar(app.c);
     console.log(`Compliance calendar: ${sync.inserted} rows added for ${sync.fy}.`);
     if (!demo) console.log('Next: enter the monthly rates on the Billing page, then each flat\'s carpet area.');
