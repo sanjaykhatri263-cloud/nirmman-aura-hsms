@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { openDatabase, migrate, run } from '../src/db.js';
+import { openDatabase, migrate, one, run } from '../src/db.js';
 import { approvedProcurementResolution } from '../src/procurement.js';
 
 let db;
@@ -44,5 +44,5 @@ test('procurement requirement resolution foreign key rejects a dangling source r
   const source=add('RES/2026/0004','PASSED');
   run(db,`INSERT INTO procurement_requests(request_no,title,scope,budget_paise,resolution_id,created_by,created_at)
     VALUES('PRQ/2026/0002','Linked source','Test scope',100000,? ,?,'2026-12-11')`,source,officer);
-  assert.equal(run(db,"SELECT resolution_id FROM procurement_requests WHERE request_no='PRQ/2026/0002'").changes,0);
+  assert.equal(one(db,"SELECT resolution_id FROM procurement_requests WHERE request_no='PRQ/2026/0002'").resolution_id,source);
 });
