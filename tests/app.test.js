@@ -222,6 +222,15 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/committee-briefing')).status, 303);
   });
 
+  test('committee accountability snapshot is factual, linked and role protected', async () => {
+    const page = await chair.get('/admin/committee-accountability');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Committee Accountability Snapshot/);
+    assert.match(page.text, /Officer workload &amp; assurance activity|Officer workload & assurance activity/);
+    assert.match(page.text, /not an employee appraisal/);
+    assert.equal((await member.get('/admin/committee-accountability')).status, 303);
+  });
+
   test('the chairman creates a flat-B owner and a treasurer', async () => {
     const page = await chair.get('/admin/users');
     const token = csrfOf(page.text);
