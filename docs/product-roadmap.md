@@ -253,3 +253,5 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Calculates interval usage only between valid sequential readings for the same meter. Decreases are flagged for meter-reset/rollover review; future-dated readings, duplicate references and non-increasing reading dates are refused.
 - Meter units are explicit (m³ for water meters, kWh for electricity meters; tanker deliveries in kL). Meter multipliers, CT/PT ratios, tariff slabs, occupancy and leakage are not inferred.
 - No sample readings or real society records are seeded. No paid infrastructure.
+
+- Validation branch confirms the utility register is subject to the same full CI and demo build gate as every release.
