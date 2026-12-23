@@ -527,6 +527,7 @@ function landingPage({ office, member, gate, receipt }) {
 <div class="cb-actions">
 <a href="${relDir('', office)}">Committee / Office view</a>
 <a class="secondary" href="${relDir('', member)}">Resident / Member view</a>
+<a class="secondary" href="${relDir('', gate)}">Security / Gate view</a>
 <a class="secondary" href="${relDir('', receipt)}">Receipt verification</a>
 </div>
 <div class="cb-note"><b>Demo only:</b> This is a static, illustrative copy with fabricated sample records. Forms do not save or send anything. It is not a live society system and must not be used for real transactions.</div>
