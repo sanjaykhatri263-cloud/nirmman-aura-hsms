@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { createSession, loadSession } from '../src/auth.js';
+import { can, createSession, loadSession } from '../src/auth.js';
 import { one, run } from '../src/db.js';
 import { canRespondToGateAlert, gateDayWindow, gateNotificationTarget } from '../src/gate.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
@@ -45,4 +45,13 @@ test('any active flat-linked resident role can respond, but gate-only or unlinke
 test('Gate daily register uses the India-local calendar day across UTC midnight',()=>{
  const window=gateDayWindow(new Date('2026-12-23T18:45:00.000Z'));
  assert.deepEqual(window,{date:'2026-12-24',start:'2026-12-23T18:30:00.000Z',end:'2026-12-24T18:30:00.000Z'});
+});
+
+
+test('Gate role is confined to gate operations and cannot cross into society administration or finance',()=>{
+ const gate={id:99,role:'GATE',flat_id:null};
+ for(const action of ['gate.view','gate.manage']) assert.equal(can(gate,action),true,`${action} should be available to Gate`);
+ for(const action of ['gate.configure','admin.view','billing.run','payment.record','approval.request','approval.decide','document.review','document.upload_society','flat.edit','user.manage','compliance.update','notice.publish','backup.run','backup.download','audit.view','audit.observe','audit.manage','audit.verify','export.view','voucher.manage','bank.reconcile','maintenance.manage','utility.invoice.verify','procurement.manage','procurement.award','procurement.declare','contract.manage','procurement.delivery.manage','procurement.delivery.verify','governance.manage','financial.close.manage','financial.close.review','financial.close.reopen','ledger.manage','ledger.review']) {
+  assert.equal(can(gate,action),false,`${action} must remain unavailable to Gate`);
+ }
 });
