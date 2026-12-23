@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 32;
+export const SCHEMA_VERSION = 33;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -817,6 +817,31 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
 CREATE INDEX IF NOT EXISTS inventory_movements_item_date_idx ON inventory_movements(item_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS inventory_movements_work_order_idx ON inventory_movements(work_order_id);
 CREATE UNIQUE INDEX IF NOT EXISTS inventory_movement_reference_item_idx ON inventory_movements(item_id,movement_reference);
+
+
+CREATE TABLE IF NOT EXISTS utility_meters (
+ id INTEGER PRIMARY KEY, meter_code TEXT NOT NULL UNIQUE,
+ utility_type TEXT NOT NULL CHECK(utility_type IN ('WATER','ELECTRICITY')),
+ unit TEXT NOT NULL CHECK(unit IN ('M3','KWH')), location TEXT NOT NULL,
+ serial_number TEXT, installed_on TEXT, status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')),
+ evidence_reference TEXT NOT NULL CHECK(length(trim(evidence_reference))>=3), notes TEXT,
+ created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS utility_meters_active_idx ON utility_meters(status,utility_type,meter_code);
+CREATE TABLE IF NOT EXISTS utility_records (
+ id INTEGER PRIMARY KEY, record_type TEXT NOT NULL CHECK(record_type IN ('TANKER_DELIVERY','METER_READING')),
+ utility_type TEXT NOT NULL CHECK(utility_type IN ('WATER','ELECTRICITY')),
+ meter_id INTEGER REFERENCES utility_meters(id), record_on TEXT NOT NULL,
+ quantity_milli INTEGER NOT NULL CHECK(quantity_milli>0), unit TEXT NOT NULL CHECK(unit IN ('KL','M3','KWH')),
+ record_reference TEXT NOT NULL UNIQUE, vendor_id INTEGER REFERENCES vendors(id), voucher_id INTEGER REFERENCES vouchers(id),
+ evidence_reference TEXT NOT NULL CHECK(length(trim(evidence_reference))>=3), note TEXT,
+ status TEXT NOT NULL DEFAULT 'VALID' CHECK(status IN ('VALID','VOID')), void_reason TEXT,
+ voided_by INTEGER REFERENCES users(id), voided_at TEXT, recorded_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+ CHECK((record_type='TANKER_DELIVERY' AND utility_type='WATER' AND meter_id IS NULL AND unit='KL') OR (record_type='METER_READING' AND meter_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS utility_records_date_idx ON utility_records(record_on DESC,status,utility_type);
+CREATE INDEX IF NOT EXISTS utility_records_meter_idx ON utility_records(meter_id,record_on DESC,id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS utility_meter_reading_day_idx ON utility_records(meter_id,record_on) WHERE record_type='METER_READING' AND status='VALID';
 
 CREATE TABLE IF NOT EXISTS audit_log (
   seq INTEGER PRIMARY KEY,
