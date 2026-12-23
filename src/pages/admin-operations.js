@@ -297,8 +297,16 @@ function actionsPage(r) {
   const meetings = many(db, 'SELECT id, title, meeting_on FROM committee_meetings ORDER BY meeting_on DESC, id DESC LIMIT 200');
   const officers = many(db, "SELECT id, name, role FROM users WHERE active = 1 AND role <> 'MEMBER' ORDER BY name");
   const editable = can(r.user, 'maintenance.manage'), canVerify = can(r.user, 'governance.manage'), today = istDate();
-  const events = many(db, `SELECT e.*, u.name AS actor_name FROM committee_action_events e
-    JOIN users u ON u.id = e.actor_id ORDER BY e.created_at DESC, e.id DESC LIMIT 1500`);
+  const events = many(db, `SELECT * FROM (
+      SELECT e.id,e.action_id,e.event_type,e.note,e.evidence_reference,e.actor_id,e.created_at,u.name AS actor_name
+      FROM committee_action_events e JOIN users u ON u.id = e.actor_id
+      UNION ALL
+      SELECT c.id,c.action_id,'ACCOUNTABILITY_UPDATED' AS event_type,
+        c.reason AS note,
+        'Owner: ' || c.previous_owner || ' → ' || c.new_owner || '; due: ' || COALESCE(c.previous_due_on,'—') || ' → ' || COALESCE(c.new_due_on,'—') AS evidence_reference,
+        c.actor_id,c.created_at,u.name AS actor_name
+      FROM committee_action_changes c JOIN users u ON u.id = c.actor_id
+    ) ORDER BY created_at DESC,id DESC LIMIT 1500`);
   const eventsByAction = new Map();
   for (const event of events) {
     if (!eventsByAction.has(event.action_id)) eventsByAction.set(event.action_id, []);
@@ -336,10 +344,21 @@ function actionsPage(r) {
           : canVerify && a.status === 'DONE' && a.closure_review_status === 'PENDING' && a.completed_by === r.user.id
             ? '<small>Independent review must be completed by a different authorised officer.</small>' : '';
         const updateForm = editable && ['OPEN', 'IN_PROGRESS'].includes(a.status)
-          ? form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update progress', body: html`
-              ${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}
-              ${field({ label: 'What was completed?', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'Describe the result and outcome.' })}${field({ label: 'Evidence reference (required for completion)', name: 'closure_evidence_reference', required: false, placeholder: 'Document vault ID, invoice, work order, photo reference or minutes reference' })}
-            ` }) : '';
+          ? html`
+              ${form({ action: `/admin/actions/${a.id}/status`, csrf: r.csrf, submit: 'Update progress', body: html`
+                ${field({ label: 'Move to', name: 'status', type: 'select', value: a.status, options: (a.status === 'OPEN' ? ['IN_PROGRESS', 'DONE', 'CANCELLED'] : ['DONE', 'CANCELLED']).map((v) => ({ value: v, label: label(v) })) })}
+                ${field({ label: 'What was completed?', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'Describe the result and outcome.' })}
+                ${field({ label: 'Evidence reference (required for completion)', name: 'closure_evidence_reference', required: false, placeholder: 'Document vault ID, invoice, work order, photo reference or minutes reference' })}
+              ` })}
+              <details class="action-accountability"><summary>Change owner or target date</summary>
+                ${form({ action: `/admin/actions/${a.id}/accountability`, csrf: r.csrf, submit: 'Save accountability change', body: html`
+                  ${field({ label: 'Registered officer', name: 'assignee_user_id', type: 'select', value: a.assignee_user_id ? String(a.assignee_user_id) : '', options: [{value:'',label:'Use named person / external group below'}, ...officers.map(u=>({value:String(u.id),label:u.name+' · '+u.role}))] })}
+                  ${field({ label: 'Named person / external group', name: 'assigned_to', value: a.assignee_user_id ? '' : a.assigned_to, placeholder: 'Required if no registered officer is selected' })}
+                  ${field({ label: 'New target date', name: 'due_on', type: 'date', value: a.due_on || '' })}
+                  ${field({ label: 'Reason for change', name: 'reason', type: 'textarea', required:true, rows:2, placeholder:'Record the decision or practical reason for the change.' })}
+                ` })}
+              </details>
+            ` : '';
         return [
           html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion outcome: ${a.closure_note}</small>` : ''}${a.closure_evidence_reference ? html`<br><small class="evidence-note">Evidence reference: ${a.closure_evidence_reference}</small>` : ''}${a.closure_review_note ? html`<br><small class="evidence-note">Independent review: ${a.closure_review_note}</small>` : ''}${timeline}`,
           html`<strong>${a.assignee_name || a.assigned_to}</strong><br><small>${a.assignee_name ? a.assigned_to : 'Text owner / role'}</small>`,
@@ -382,6 +401,36 @@ function createCommitteeAction(r) {
     appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_ACTION_CREATED', entity: 'committee_actions', entityId: saved.lastId, payload: { meetingId, dueOn, assigneeUserId } });
   });
   flashRedirect(r, '/admin/actions', 'ok', 'Action added to the committee follow-up tracker.');
+}
+
+function updateCommitteeActionAccountability(r) {
+  requireUser(r, 'maintenance.manage');
+  const id = idParam(r.params.id);
+  const action = one(r.c.db, 'SELECT * FROM committee_actions WHERE id = ?', id);
+  if (!action) throw new HttpError(404, 'Committee action not found.');
+  if (!['OPEN', 'IN_PROGRESS'].includes(action.status)) throw new UserError('Only open actions can have their owner or target date changed.');
+  const assigneeUserId = optionalId(r.fields.assignee_user_id, 'assignee');
+  let assignedTo = text(r.fields.assigned_to, 120);
+  const dueOn = optionalDate(r.fields.due_on, 'Target date');
+  const reason = text(r.fields.reason, 1000);
+  const officer = assigneeUserId ? one(r.c.db, "SELECT id,name FROM users WHERE id=? AND active=1 AND role<>'MEMBER'", assigneeUserId) : null;
+  if (assigneeUserId && !officer) throw new UserError('Choose an active committee officer.');
+  if (officer) assignedTo = officer.name;
+  if (!assignedTo || !reason) throw new UserError('Enter the accountable person / group and explain why the change is needed.');
+  if (assignedTo === action.assigned_to && (assigneeUserId ?? null) === (action.assignee_user_id ?? null) && dueOn === action.due_on) {
+    throw new UserError('No change was made. Update the owner or target date before saving.');
+  }
+  const now = new Date().toISOString();
+  transaction(r.c.db, () => {
+    run(r.c.db, 'UPDATE committee_actions SET assigned_to=?,assignee_user_id=?,due_on=?,updated_at=? WHERE id=?',
+      assignedTo, assigneeUserId, dueOn, now, id);
+    run(r.c.db, `INSERT INTO committee_action_changes(action_id,previous_owner,new_owner,previous_due_on,new_due_on,reason,actor_id,created_at)
+      VALUES(?,?,?,?,?,?,?,?)`, id, action.assigned_to, assignedTo, action.due_on, dueOn, reason, r.user.id, now);
+    appendAudit(r.c.db, { actorId:r.user.id, action:'COMMITTEE_ACTION_ACCOUNTABILITY_CHANGED', entity:'committee_actions', entityId:id,
+      payload:{ previousOwner:action.assigned_to, newOwner:assignedTo, previousAssigneeId:action.assignee_user_id, newAssigneeId:assigneeUserId,
+        previousDueOn:action.due_on, newDueOn:dueOn, reason } });
+  });
+  flashRedirect(r, '/admin/actions', 'ok', 'Owner / target date updated. The reason is recorded in the action history.');
 }
 
 function updateCommitteeAction(r) {
@@ -517,6 +566,7 @@ export function adminOperationsRoutes(router) {
     .get('/admin/actions', actionsPage)
     .post('/admin/actions', createCommitteeAction, { back: '/admin/actions' })
     .post('/admin/actions/:id/status', updateCommitteeAction, { back: '/admin/actions' })
+    .post('/admin/actions/:id/accountability', updateCommitteeActionAccountability, { back: '/admin/actions' })
     .post('/admin/actions/:id/review', reviewCommitteeAction, { back: '/admin/actions' })
     .get('/admin/work-orders', workOrdersPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
