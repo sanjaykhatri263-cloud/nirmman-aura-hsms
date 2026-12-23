@@ -221,7 +221,7 @@ function createAttentionFollowUp(r) {
   const ownerRaw = text(r.fields.owner_user_id, 12);
   const ownerId = Number(ownerRaw);
   const due = text(r.fields.due_on, 10);
-  if (!/^\\d+$/.test(ownerRaw) || !Number.isSafeInteger(ownerId) || ownerId <= 0 ||
+  if (!/^[0-9]+$/.test(ownerRaw) || !Number.isSafeInteger(ownerId) || ownerId <= 0 ||
       !one(db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", ownerId)) {
     throw new UserError('Choose an active committee officer as the accountable owner.');
   }
