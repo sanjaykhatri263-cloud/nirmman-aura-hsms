@@ -44,7 +44,7 @@ function scenarioLabPage(r) {
         <p class="eyebrow">AURA DECISION STUDIO · FINANCIAL SCENARIOS</p>
         <h1>Maintenance Sustainability Lab</h1>
         <p class="muted">Explore how monthly charges, contributing flats, collection realization and operating costs change the annual operating position. Adjust the assumptions and see the result immediately.</p>
-        <p><a href="/admin/finance">Finance insights ↗</a> · <a href="/admin/finance-assurance">Financial control cockpit ↗</a> · <a href="/admin/society-brain">Society Intelligence Brain ↗</a></p>
+        <p><a href="/admin/finance">Finance insights ↗</a> · <a href="/admin/finance-assurance">Financial control cockpit ↗</a> · <a href="/admin/society-brain">Society Intelligence Brain ↗</a> · <a href="/admin/decision-scenario-studio">Decision Scenario Studio ↗</a></p>
       </header>
 
       <section class="panel" data-scenario-lab>
