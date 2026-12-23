@@ -43,14 +43,14 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #101512;
-  --surface: #18201b;
-  --text: #e6ece7;
-  --muted: #a7b3ab;
-  --line: #2f3b33;
-  --accent: #6cc59b;
-  --accent-text: #0d1511;
-  --focus: #8fb9ff;
+  --bg: #0b1730;
+  --surface: #102344;
+  --text: #edf4ff;
+  --muted: #b4c4da;
+  --line: #29466e;
+  --accent: #70a8ff;
+  --accent-text: #071a35;
+  --focus: #9ac5ff;
   --good: #86d7a9;
   --good-bg: #17301f;
   --warn: #f1c96e;
