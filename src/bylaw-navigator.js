@@ -23,7 +23,7 @@ function clauseRows(db) {
 function page(r) {
   requireUser(r,'admin.view');
   const clauses=clauseRows(r.c.db);
-  const events=many(r.c.db,\`SELECT e.*,u.name AS actor_name FROM bylaw_clause_events e JOIN users u ON u.id=e.actor_id ORDER BY e.created_at DESC,e.id DESC\`);
+  const events=many(r.c.db,`SELECT e.*,u.name AS actor_name FROM bylaw_clause_events e JOIN users u ON u.id=e.actor_id ORDER BY e.created_at DESC,e.id DESC`);
   const canManage=can(r.user,'governance.manage');
   const users=many(r.c.db,"SELECT id,name,role FROM users WHERE active=1 AND role<>'MEMBER' ORDER BY name COLLATE NOCASE");
   const counts={
