@@ -17,6 +17,7 @@ import { digitalTwinRoutes } from './digital-twin.js';
 import { guidedOperationsRoutes } from './guided-operations.js';
 import { adminBankReconciliationRoutes } from './bank-reconciliation.js';
 import { procurementRoutes } from './procurement.js';
+import { procurementAssuranceRoutes } from './procurement-assurance.js';
 import { adminControlRoomRoutes } from './control-room.js';
 import { migrationRoutes } from './migration.js';
 import { contractRoutes } from './contracts.js';
@@ -136,6 +137,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   guidedOperationsRoutes(router);
   adminBankReconciliationRoutes(router);
   procurementRoutes(router);
+  procurementAssuranceRoutes(router);
   adminControlRoomRoutes(router);
   migrationRoutes(router);
   contractRoutes(router);
