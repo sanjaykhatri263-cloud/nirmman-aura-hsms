@@ -15,6 +15,17 @@ const STATUSES = {
   REJECTED: ['Rejected with reason', 'muted'],
 };
 
+function recordObservationEvent(db, { observationId, eventType, fromStatus = null, toStatus = null, note = null, metadata = {}, actorId, createdAt = new Date().toISOString() }) {
+  run(db, 'INSERT INTO audit_observation_events (observation_id,event_type,from_status,to_status,note,metadata_json,actor_id,created_at) VALUES (?,?,?,?,?,?,?,?)',
+    observationId,eventType,fromStatus,toStatus,note,JSON.stringify(metadata),actorId,createdAt);
+}
+
+function validFinancialYear(value) {
+  if (!value) return true;
+  const match = /^(20\d{2})-(\d{2})$/.exec(value);
+  return Boolean(match && Number(match[2]) === (Number(match[1]) + 1) % 100);
+}
+
 function observationRows(db) {
   return many(db, `
     SELECT o.*, c.name AS creator_name, owner.name AS owner_name, verifier.name AS verifier_name
@@ -46,7 +57,9 @@ function observationsPage(r) {
   const draftAreaRaw = text(r.url.searchParams.get('area'),30);
   const draftArea = AREAS.includes(draftAreaRaw) ? draftAreaRaw : 'OTHER';
   const draftSource = text(r.url.searchParams.get('source_reference'),160);
-  const hasDraft = Boolean(draftTitle || draftFinding || draftSource);
+  const draftFinancialYear = text(r.url.searchParams.get('financial_year'),7);
+  const draftReportReference = text(r.url.searchParams.get('audit_report_reference'),160);
+  const hasDraft = Boolean(draftTitle || draftFinding || draftSource || draftReportReference);
   render(r, {
     title: 'Audit observations & assurance',
     body: html`
@@ -70,6 +83,14 @@ function observationsPage(r) {
             <label>Control area<select name="area" required>${AREAS.map(x => html`<option value="${x}" ${x===draftArea?'selected':''}>${x.replaceAll('_',' ')}</option>`)}</select></label>
           </div>
           <label>Source / record reference<input name="source_reference" maxlength="160" placeholder="Voucher number, meeting, document or register reference" value="${draftSource}"></label>
+          <div class="form-grid">
+            <label>आर्थिक वर्ष / Financial year<input name="financial_year" maxlength="7" placeholder="2026-27" value="${draftFinancialYear}"><small>उदा. 2026-27; लागू असल्यासच भरा.</small></label>
+            <label>ऑडिट रिपोर्ट संदर्भ<input name="audit_report_reference" maxlength="160" placeholder="Report number / page / paragraph" value="${draftReportReference}"></label>
+          </div>
+          <div class="form-grid">
+            <label>निरीक्षणाशी संबंधित रक्कम (₹)<input name="amount_rupees" inputmode="decimal" placeholder="उदा. 12500.00"></label>
+            <label>कायद्याचा / उपविधीचा संदर्भ<input name="statutory_reference" maxlength="240" placeholder="अहवालात नमूद असल्यास; स्वतंत्र पडताळणी करा"></label>
+          </div>
           <div class="form-grid">
             <label>Accountable owner<select name="owner_user_id"><option value="">Unassigned</option>${officers.map(u => html`<option value="${u.id}">${u.name} · ${u.role}</option>`)}</select></label>
             <label>Target resolution date<input type="date" name="due_on"></label>
@@ -165,8 +186,16 @@ function createObservation(r) {
   const ownerRaw = text(r.fields.owner_user_id, 12);
   const ownerId = ownerRaw ? Number(ownerRaw) : null;
   const due = text(r.fields.due_on, 10) || null;
+  const financialYear = text(r.fields.financial_year, 7) || null;
+  const reportReference = text(r.fields.audit_report_reference, 160) || null;
+  const amountRaw = text(r.fields.amount_rupees, 24);
+  const amountMatch = /^(?:\d{1,12})(?:\.\d{1,2})?$/.test(amountRaw);
+  const amountPaise = amountRaw ? Math.round(Number(amountRaw) * 100) : null;
+  const statutoryReference = text(r.fields.statutory_reference, 240) || null;
   if (title.length < 5 || finding.length < 15) throw new UserError('Enter a meaningful title and finding (at least 15 characters).');
   if (!SEVERITIES.includes(severity) || !AREAS.includes(area)) throw new UserError('Choose a valid severity and control area.');
+  if (!validFinancialYear(financialYear)) throw new UserError('आर्थिक वर्ष YYYY-YY स्वरूपात भरा; उदा. 2026-27.');
+  if (amountRaw && (!amountMatch || !Number.isSafeInteger(amountPaise))) throw new UserError('रक्कम योग्य दशांश स्वरूपात भरा.');
   if (due && !validDate(due)) throw new UserError('Enter a valid target date.');
   if (ownerId && (!Number.isInteger(ownerId) || !one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", ownerId))) throw new UserError('Choose an active committee officer as owner.');
   let reference;
@@ -174,10 +203,13 @@ function createObservation(r) {
     const year = new Date().getFullYear();
     const seq = nextCounter(r.c.db, `OBS:${year}`);
     reference = `OBS/${year}/${String(seq).padStart(4,'0')}`;
+    const createdAt = new Date().toISOString();
     const {lastId} = run(r.c.db, `INSERT INTO audit_observations
-      (reference_no,title,finding,severity,area,source_reference,owner_user_id,due_on,status,created_by,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`, reference,title,finding,severity,area,source,ownerId,due,'OPEN',r.user.id,new Date().toISOString());
-    appendAudit(r.c.db,{actorId:r.user.id,action:'AUDIT_OBSERVATION_CREATED',entity:'audit_observations',entityId:lastId,payload:{reference,severity,area,ownerId,due}});
+      (reference_no,title,finding,severity,area,source_reference,financial_year,audit_report_reference,amount_paise,statutory_reference,owner_user_id,due_on,status,created_by,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      reference,title,finding,severity,area,source,financialYear,reportReference,amountPaise,statutoryReference,ownerId,due,'OPEN',r.user.id,createdAt);
+    recordObservationEvent(r.c.db,{observationId:lastId,eventType:'CREATED',toStatus:'OPEN',note:'मूळ ऑडिट निरीक्षण नोंदवले.',metadata:{reference,financialYear,reportReference,amountPaise,statutoryReference},actorId:r.user.id,createdAt});
+    appendAudit(r.c.db,{actorId:r.user.id,action:'AUDIT_OBSERVATION_CREATED',entity:'audit_observations',entityId:lastId,payload:{reference,severity,area,ownerId,due,financialYear,reportReference,amountPaise}});
   });
   flashRedirect(r,'/admin/assurance','ok',`Created ${reference}. Assign the response owner and target date.`);
 }
@@ -198,8 +230,10 @@ function respondObservation(r) {
   if(due&&!validDate(due)) throw new UserError('Enter a valid target date.');
   if(ownerId&&(!Number.isInteger(ownerId)||!one(r.c.db,"SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'",ownerId))) throw new UserError('Choose an active committee officer as owner.');
   transaction(r.c.db,()=>{
+    const respondedAt = new Date().toISOString();
     run(r.c.db,`UPDATE audit_observations SET management_response=?,corrective_action=?,evidence_reference=?,owner_user_id=?,due_on=?,status='REMEDIATION',responded_by=?,responded_at=? WHERE id=?`,
-      response,action,evidence,ownerId,due,r.user.id,new Date().toISOString(),id);
+      response,action,evidence,ownerId,due,r.user.id,respondedAt,id);
+    recordObservationEvent(r.c.db,{observationId:id,eventType:'MANAGEMENT_RESPONSE_UPDATED',fromStatus:o.status,toStatus:'REMEDIATION',note:'व्यवस्थापन प्रतिसाद, सुधारात्मक कृती आणि पुरावा संदर्भ नोंदवला.',metadata:{ownerId,due,evidenceReference:evidence},actorId:r.user.id,createdAt:respondedAt});
     appendAudit(r.c.db,{actorId:r.user.id,action:'AUDIT_REMEDIATION_UPDATED',entity:'audit_observations',entityId:id,payload:{reference:o.reference_no,ownerId,due,evidenceReference:evidence}});
   });
   flashRedirect(r,`/admin/assurance/${id}`,'ok','Management response and remediation saved.');
@@ -216,8 +250,10 @@ function verifyObservation(r) {
   const note=text(r.fields.closure_note,500);
   if(note.length<8) throw new UserError('Enter a verification note describing what was checked.');
   transaction(r.c.db,()=>{
+    const verifiedAt = new Date().toISOString();
     run(r.c.db,"UPDATE audit_observations SET status='CLOSED',verified_by=?,verified_at=?,closure_note=? WHERE id=? AND status='REMEDIATION'",
-      r.user.id,new Date().toISOString(),note,id);
+      r.user.id,verifiedAt,note,id);
+    recordObservationEvent(r.c.db,{observationId:id,eventType:'CLOSED_VERIFIED',fromStatus:'REMEDIATION',toStatus:'CLOSED',note,metadata:{evidenceReference:o.evidence_reference},actorId:r.user.id,createdAt:verifiedAt});
     appendAudit(r.c.db,{actorId:r.user.id,action:'AUDIT_OBSERVATION_VERIFIED_CLOSED',entity:'audit_observations',entityId:id,payload:{reference:o.reference_no,note}});
   });
   flashRedirect(r,'/admin/assurance','ok',`Verified and closed ${o.reference_no}.`);
