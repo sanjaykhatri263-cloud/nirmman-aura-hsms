@@ -1,0 +1,42 @@
+# Production application service for a first society customer.
+# This is intentionally separate from the existing static sample-data demo.
+# A paid web service and persistent disk are required for the SQLite database and document vault.
+services:
+  - type: web
+    name: nirmman-aura-hsms-live
+    runtime: node
+    region: singapore
+    plan: starter
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm install --omit=dev --ignore-scripts
+    startCommand: npm run bootstrap-config && npm start
+    healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 60
+    disk:
+      name: society-records
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HSMS_HOST
+        value: 0.0.0.0
+      - key: HSMS_PUBLIC_URL
+        sync: false
+      - key: HSMS_DATA_DIR
+        value: /var/data/data
+      - key: HSMS_CONFIG_DIR
+        value: /var/data/config
+      - key: HSMS_MASTER_KEY
+        generateValue: true
+      - key: BACKUP_PASSPHRASE
+        generateValue: true
+      - key: NOTIFY_PROVIDER
+        value: resend
+      - key: NOTIFY_DRY_RUN
+        value: "1"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
