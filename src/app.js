@@ -19,6 +19,7 @@ import { adminBankReconciliationRoutes } from './bank-reconciliation.js';
 import { procurementRoutes } from './procurement.js';
 import { procurementAssuranceRoutes } from './procurement-assurance.js';
 import { decisionDossierRoutes } from './decision-dossiers.js';
+import { decisionScenarioStudioRoutes } from './decision-scenario-studio.js';
 import { adminControlRoomRoutes } from './control-room.js';
 import { migrationRoutes } from './migration.js';
 import { contractRoutes } from './contracts.js';
@@ -140,6 +141,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   procurementRoutes(router);
   procurementAssuranceRoutes(router);
   decisionDossierRoutes(router);
+  decisionScenarioStudioRoutes(router);
   adminControlRoomRoutes(router);
   migrationRoutes(router);
   contractRoutes(router);
