@@ -177,6 +177,8 @@ describe('society app', () => {
     const admin = await chair.get('/admin');
     assert.equal(admin.status, 200);
     assert.match(admin.text, /Overview/);
+    assert.match(admin.text, /href="\/admin\/my-work"[^>]*data-nav-tier="essential"|href="\/admin\/my-work"/,
+      'officers should find their personal work inbox without searching advanced tools');
     assert.match(admin.text, /YOUR WORKSPACE/);
     assert.match(admin.text, /data-simple-toggle/);
     assert.match(admin.text, /data-nav-tier="advanced"/);
@@ -1810,6 +1812,7 @@ describe('society app', () => {
     assert.match(page.text, /Priority action queue/);
     assert.match(page.text, /never silently changes records/);
     assert.match(page.text, /<small>Brain<\/small>/);
+    assert.match(page.text, /<small>My work<\/small>/);
     assert.equal((await member.get('/admin/society-brain')).status, 403);
   });
   test('financial control cockpit connects PO, accepted delivery, invoice, voucher and bank evidence without double counting', async () => {
