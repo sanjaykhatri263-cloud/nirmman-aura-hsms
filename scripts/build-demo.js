@@ -362,6 +362,39 @@ async function addSampleActivity(app, base) {
   return { chair, member, verifyPaths };
 }
 
+/** Creates fabricated Gate users and resident decisions for the public demo. */
+async function addGateDemoActivity(app, base, member) {
+  const db = app.c.db;
+  const now = new Date().toISOString();
+  const gateUser = run(db,
+    "INSERT INTO users (name, phone, email, role, active, created_at) VALUES ('Sample Gate Operator', '9000000004', 'gate.operator@example.invalid', 'MEMBER', 1, ?)",
+    now);
+  const chairId = one(db, 'SELECT id FROM users WHERE email=?', CHAIRMAN.contact).id;
+  run(db, 'INSERT INTO gate_operators (user_id,gate_label,created_by,created_at) VALUES (?,?,?,?)',
+    gateUser.lastId, 'Main Gate · Demo Shift', chairId, now);
+  const gate = makeClient(base);
+  must((await signIn(app, gate, 'gate.operator@example.invalid')) === '/gate', 'The sample gate operator could not sign in');
+  const flatId = one(db, "SELECT id FROM flats WHERE wing='A' AND number='304'").id;
+  await submit(gate, '/gate', '/gate/visits', {
+    category: 'FOOD_DELIVERY', provider: 'Zomato', flat_id: String(flatId),
+    person_name: 'Sample Delivery Partner', phone: '9000000005', vehicle: '',
+    package_ref: 'DEMO-ORDER-001', purpose_note: 'Lunch delivery · sample only',
+  });
+  const approvedId = one(db, "SELECT id FROM gate_visits WHERE package_ref='DEMO-ORDER-001'").id;
+  const alerts = await member.get('/me/gate-alerts');
+  const approved = await member.post('/me/gate-alerts/' + approvedId + '/respond', {
+    _csrf: csrfOf(alerts.text), decision: 'APPROVED',
+  });
+  must(approved.status === 303, 'The sample member could not approve the gate request');
+  await member.get(approved.location);
+  await submit(gate, '/gate', '/gate/visits', {
+    category: 'COURIER', provider: 'Amazon', flat_id: String(flatId),
+    person_name: 'Sample Courier Agent', phone: '9000000006', vehicle: '',
+    package_ref: 'DEMO-AWB-002', purpose_note: 'Parcel awaiting resident response · sample only',
+  });
+  return gate;
+}
+
 /** Opens every page a session can reach by following the app's own links. Forms and downloads are not followed. */
 async function crawl(sessions, origin) {
   const results = new Map();
@@ -461,7 +494,7 @@ function decoratePage(html, pageDir, session, ctx) {
   return /<\/body>/i.test(out) ? out.replace(/<\/body>/i, `${script}\n</body>`) : `${out}\n${script}`;
 }
 
-function landingPage({ office, member, receipt }) {
+function landingPage({ office, member, gate, receipt }) {
   return `<!doctype html>
 <html lang="mr">
 <head>
@@ -572,9 +605,11 @@ async function main() {
     const origin = new URL(app.c.config.publicUrl).origin;
 
     const { chair, member, verifyPaths } = await addSampleActivity(app, base);
+    const gate = await addGateDemoActivity(app, base, member);
     const sessions = [
-      { name: 'office', prefix: 'office', client: chair, starts: ['/admin'] },
-      { name: 'member', prefix: 'member', client: member, starts: ['/me'] },
+      { name: 'office', prefix: 'office', client: chair, starts: ['/admin', '/admin/gate'] },
+      { name: 'member', prefix: 'member', client: member, starts: ['/me', '/me/gate-alerts'] },
+      { name: 'gate', prefix: 'gate', client: gate, starts: ['/gate'] },
       { name: 'public', prefix: 'public', client: makeClient(base), starts: verifyPaths },
     ];
     const results = await crawl(sessions, origin);
@@ -582,7 +617,8 @@ async function main() {
     const landing = {
       office: resolveTarget(results, sessions[0], '/admin'),
       member: resolveTarget(results, sessions[1], '/me'),
-      receipt: resolveTarget(results, sessions[2], internalPath(verifyPaths[0], origin)),
+      gate: resolveTarget(results, sessions[2], '/gate'),
+      receipt: resolveTarget(results, sessions[3], internalPath(verifyPaths[0], origin)),
     };
     must(Object.values(landing).every(Boolean), 'A starting page did not open, so the copy would be incomplete.');
 
