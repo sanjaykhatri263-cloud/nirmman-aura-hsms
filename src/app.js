@@ -40,6 +40,7 @@ import { committeeIdentityRoutes } from './committee-identity.js';
 import { committeeOnboardingRoutes } from './committee-onboarding.js';
 import { committeeCompanionRoutes } from './committee-companion.js';
 import { bylawNavigatorRoutes } from './bylaw-navigator.js';
+import { statutoryLibraryRoutes } from './statutory-library.js';
 import { facilitiesReliabilityRoutes } from './facilities-reliability.js';
 import { utilityCostIntelligenceRoutes } from './utility-cost-intelligence.js';
 import { utilityRegisterRoutes } from './utility-register.js';
@@ -154,6 +155,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   committeeOnboardingRoutes(router);
   committeeCompanionRoutes(router);
   bylawNavigatorRoutes(router);
+  statutoryLibraryRoutes(router);
   facilitiesReliabilityRoutes(router);
   utilityCostIntelligenceRoutes(router);
   utilityRegisterRoutes(router);

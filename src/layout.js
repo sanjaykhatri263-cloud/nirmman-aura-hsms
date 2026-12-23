@@ -55,6 +55,7 @@ const ADMIN_NAV = [
   ['/admin/committee-onboarding', 'New committee guide', 'नवीन समिती मार्गदर्शक', 'admin.view'],
   ['/admin/committee-companion', 'Committee Companion', 'समिती कृती साथी', 'admin.view'],
   ['/admin/bylaw-navigator', 'Registered bye-law navigator', 'नोंदणीकृत उपविधी मार्गदर्शक', 'admin.view'],
+  ['/admin/statutory-library', 'Statutory reference library', 'कायदे व ऑडिट संदर्भ ग्रंथालय', 'admin.view'],
   ['/admin/facilities-reliability', 'Facilities reliability intelligence', 'सुविधा विश्वासार्हता बुद्धिमत्ता', 'admin.view'],
   ['/admin/utility-cost-intelligence', 'Water & common-area cost intelligence', 'पाणी व सामायिक खर्च बुद्धिमत्ता', 'admin.view'],
   ['/admin/utility-register', 'Utility readings & deliveries', 'मीटर रीडिंग व टँकर नोंदी', 'admin.view'],
