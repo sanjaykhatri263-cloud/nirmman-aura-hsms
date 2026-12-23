@@ -244,3 +244,12 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 
 - Added deterministic tests for approved-only inclusion, paid-date month bucketing, current-month visibility, FY budget comparison, vendor totals and conservative three-month baseline prompts.
 - Clarified the per-active-flat figure as a 12-month denominator-based context metric. It is not a monthly bill, occupancy measure or legally apportioned charge.
+
+
+## Utility readings & deliveries register — phase 1
+
+- Added an evidence-backed meter register for water/electricity and an append-only utility record ledger for tanker deliveries and cumulative meter readings.
+- Captures unique record references, date, unit, quantity, supplier/approved voucher links where applicable, evidence reference, recorder and audit event.
+- Calculates interval usage only between valid sequential readings for the same meter. Decreases are flagged for meter-reset/rollover review; future-dated readings, duplicate references and non-increasing reading dates are refused.
+- Meter units are explicit (m³ for water meters, kWh for electricity meters; tanker deliveries in kL). Meter multipliers, CT/PT ratios, tariff slabs, occupancy and leakage are not inferred.
+- No sample readings or real society records are seeded. No paid infrastructure.
