@@ -92,7 +92,7 @@ function utilityReconciliationPage(r) {
       <p class="eyebrow">AURA INTELLIGENCE · RESOURCE → EVIDENCE → COST</p>
       <h1>Utility resource-to-cost reconciliation</h1>
       <p class="muted">A joined view of tanker deliveries and meter readings against linked supplier vouchers. Start with source evidence, inspect the invoice and approval, then resolve any linkage gaps.</p>
-      <p><a href="/admin/utility-register">Utility readings & deliveries</a> · <a href="/admin/utility-cost-intelligence">Utility cost intelligence</a> · <a href="/admin/vouchers">Vouchers & invoices</a> · <a href="/admin/bank-reconciliation">Bank evidence</a></p>
+      <p><a href="/admin/utility-register">Utility readings & deliveries</a> · <a href="/admin/utility-cost-intelligence">Utility cost intelligence</a> · <a href="/admin/vouchers">Vouchers & invoices</a> · <a href="/admin/utility-invoice-assurance">Invoice measurement assurance</a> · <a href="/admin/bank-reconciliation">Bank evidence</a></p>
     </header>
     <section class="grid-cards">
       ${card('Valid resource records',String(s.validCount),'Tanker deliveries and meter readings')}
