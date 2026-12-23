@@ -1,7 +1,8 @@
 import { appendAudit } from './audit.js';
 import { many } from './db.js';
 import { badge, card, fmtDate, html, inr, raw, table } from './html.js';
-import { render, requireUser, sendDownload, toCsv, validDate } from './pages/common.js';
+import { sendDownload } from './http.js';
+import { render, requireUser, toCsv, validDate } from './pages/common.js';
 
 const TYPES=[['RECEIVABLE','Maintenance receivable','receivable'],['ADVANCE','Member advance','advance'],['DEPOSIT_LIABILITY','Deposit liability','depositLiability'],['CREDIT','Other member credit','credit']];
 export function openingBalanceControlSnapshot(db,asOfDate){
