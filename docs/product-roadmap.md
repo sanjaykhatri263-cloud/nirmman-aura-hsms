@@ -238,3 +238,9 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - No meter readings, tanker litres, kWh, tariffs, occupancy, leakage, consumption or service-month data are fabricated or inferred. A later phase should introduce a separately evidenced utility reading/supply register before any consumption analytics.
 - No schema migration, paid infrastructure or financial mutation. Source vouchers, invoices, bank statements and authorised approvals remain authoritative.
 - Limitations: not a consumption audit, bank reconciliation, tariff verification, statutory audit, engineering diagnosis or proof of completeness.
+
+
+## Utility cost intelligence quality assurance
+
+- Added deterministic tests for approved-only inclusion, paid-date month bucketing, current-month visibility, FY budget comparison, vendor totals and conservative three-month baseline prompts.
+- Clarified the per-active-flat figure as a 12-month denominator-based context metric. It is not a monthly bill, occupancy measure or legally apportioned charge.
