@@ -23,6 +23,7 @@ function clauseRows(db) {
 function page(r) {
   requireUser(r,'admin.view');
   const clauses=clauseRows(r.c.db);
+  const events=many(r.c.db,\`SELECT e.*,u.name AS actor_name FROM bylaw_clause_events e JOIN users u ON u.id=e.actor_id ORDER BY e.created_at DESC,e.id DESC\`);
   const canManage=can(r.user,'governance.manage');
   const users=many(r.c.db,"SELECT id,name,role FROM users WHERE active=1 AND role<>'MEMBER' ORDER BY name COLLATE NOCASE");
   const counts={
@@ -98,6 +99,7 @@ function page(r) {
           </dl>
           ${c.operational_note?html`<p><strong>अंतर्गत कार्यसूचना:</strong> ${c.operational_note}</p>`:''}
           ${c.review_note?html`<p class="notice">पडताळणी / सल्ला नोंद: ${c.review_note}</p>`:''}
+          <details><summary>नोंद व बदल इतिहास (${events.filter(e=>e.clause_id===c.id).length})</summary><ol class="timeline">${events.filter(e=>e.clause_id===c.id).map(e=>html`<li><strong>${e.event_type.replaceAll('_',' ')}</strong> · ${e.actor_name}<br><span class="muted">${e.created_at} · ${e.from_status||'—'} → ${e.to_status}</span><p>${e.note}</p></li>`)}</ol></details>
           ${c.status==='SOURCE_CHECKED'?html`<p class="notice">स्वतंत्र अधिकाऱ्याने मूळ दस्तऐवजाशी शब्दांकन जुळवले. याने कायदेशीर अर्थ किंवा लागूता प्रमाणित होत नाही.</p>`:''}
           ${canManage&&c.status!=='SOURCE_CHECKED'?html`
             <form method="post" action="/admin/bylaw-navigator/${c.id}/update">
