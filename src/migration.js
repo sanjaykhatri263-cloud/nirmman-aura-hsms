@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ImportValidationError, buildCorrectionReport, buildMigrationReconciliation, flatImportApplyBlockers, previewFlatImport } from './migration-core.js';
+import { ImportValidationError, buildCorrectionReport, buildMigrationReconciliation, buildWarningReport, flatImportApplyBlockers, previewFlatImport } from './migration-core.js';
 import { appendAudit } from './audit.js';
 import { normalizeIdentifier, isValidIdentifier } from './auth.js';
 import { many, one, run, transaction } from './db.js';
@@ -100,7 +100,7 @@ function migrationPage(r) {
       const rec=p.reconciliation||null;
       const reconciliation=rec?`${rec.sourceRows} source · ${rec.acceptedRows} accepted · ${rec.duplicateRows} duplicates · ${rec.warningRows} warnings · ${rec.rejectedRows} rejected`:'Reconciliation summary unavailable';
       const applyBlocked=Boolean(p.applyBlocked||warnings.length);
-      return [b.batch_ref,b.entity,b.filename,`${reconciliation}${warnings.length?' · '+warnings.slice(0,3).map(w=>'row '+w.row+': '+w.message).join('; '):''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?(applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`):b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
+      return [b.batch_ref,b.entity,b.filename,`${reconciliation}${warnings.length?' · '+warnings.slice(0,3).map(w=>'row '+w.row+': '+w.message).join('; '):''}`,badge(b.status,b.status==='APPLIED'?'good':b.status==='PREVIEWED'?'warn':'muted'),b.operator||'—',b.status==='PREVIEWED'?html`<span>${warnings.length?html`<a href="/admin/migration/${b.id}/warnings">Download warning report</a> · `:''}${applyBlocked?html`<span class="muted">Resolve warnings and upload a corrected file</span>`:html`<form method="post" action="/admin/migration/${b.id}/apply"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Apply batch</button></form>`}</span>:b.status==='APPLIED'?html`<form method="post" action="/admin/migration/${b.id}/rollback"><input type="hidden" name="_csrf" value="${r.csrf}"><button class="small" type="submit">Safe rollback</button></form>`:'—'];
     }),{empty:'No migration batches yet.'})}
     <p class="notice">Member intake creates inactive MEMBER accounts only after matching an existing flat and validating contact uniqueness. No OTP, invitation or login access is enabled. An authorised officer must independently verify the person's identity and relationship before activation. A login or relation is not proof of legal title. This workflow does not import ownership, bills, receipts, deposits or money. Never upload Aadhaar, PAN, passwords or OTPs.</p>
     <p class="notice">Flat import creates only the physical flat master record. It does not verify legal ownership or set billing liability.</p>
@@ -220,6 +220,17 @@ function stage(r) {
   flashRedirect(r,'/admin/migration','ok','Dry run reconciled: '+reconciliation.sourceRows+' source rows; '+reconciliation.acceptedRows+' accepted, '+reconciliation.duplicateRows+' duplicates, '+reconciliation.warningRows+' warning rows, '+reconciliation.rejectedRows+' rejected.'+(flatWarnings.length?' '+flatWarnings.length+' warning(s): '+flatWarnings.slice(0,3).map(w=>'row '+w.row+' '+w.message).join(' '):' Review the batch before applying.'));
 }
 
+function downloadWarnings(r) {
+  requireUser(r,'maintenance.manage');
+  const id=Number(r.params.id), batch=one(r.c.db,'SELECT batch_ref,preview_json FROM migration_batches WHERE id=?',id);
+  if(!batch) throw new HttpError(404,'Migration batch not found.');
+  const preview=JSON.parse(batch.preview_json);
+  const warnings=Array.isArray(preview.warnings)?preview.warnings:[];
+  if(!warnings.length) throw new UserError('This batch has no warning rows to download.');
+  const safeRef=String(batch.batch_ref).replace(/[^A-Z0-9_-]/gi,'-');
+  sendDownload(r.res,{buffer:Buffer.from(buildWarningReport(warnings),'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+safeRef.toLowerCase()+'-warnings.csv'});
+}
+
 function applyBatch(r) {
   requireUser(r,'maintenance.manage');
   const id=Number(r.params.id),db=r.c.db,b=one(db,'SELECT * FROM migration_batches WHERE id=?',id);
@@ -309,6 +320,7 @@ function rollbackBatch(r) {
 export function migrationRoutes(router) {
   router.get('/admin/migration',migrationPage)
     .get('/admin/migration/template',template)
+    .get('/admin/migration/:id/warnings',downloadWarnings)
     .post('/admin/migration/stage',stage,{back:'/admin/migration'})
     .post('/admin/migration/:id/apply',applyBatch,{back:'/admin/migration'})
     .post('/admin/migration/:id/rollback',rollbackBatch,{back:'/admin/migration'});
