@@ -21,3 +21,7 @@ The Marathi-first Mentor is a guided onboarding experience for a newly appointed
 ## Safety and legal controls
 
 Never infer a society's registered bye-laws from a model copy. Do not invent quorum, notice periods, voting thresholds, charges, auditor eligibility or statutory due dates. Check current law, rules, notifications, society-specific orders and registered bye-laws; refer ambiguity to a CA, advocate or co-operative-law specialist. A completed Mentor is not a compliance certificate.
+
+## Adaptive guidance controls
+
+The `/admin/guidance-settings` page provides independent, auditable switches for the Mentor, step-by-step handholding, practical tips, and common traps. Defaults are enabled for first-time users. Experienced members may switch off any guidance layer to reduce clutter; operational records, committee tasks, evidence, reminders and audit history remain available and are never deleted by these preferences. The handholding switch controls explanatory task text in Committee Companion and detailed steps in Mentor. The tips switch controls Mentor explanations, and the traps switch controls the common-trap panel. Changes require `governance.manage` and are written to the central audit log.

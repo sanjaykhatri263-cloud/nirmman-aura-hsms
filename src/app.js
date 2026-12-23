@@ -42,6 +42,7 @@ import { committeeCompanionRoutes } from './committee-companion.js';
 import { bylawNavigatorRoutes } from './bylaw-navigator.js';
 import { statutoryLibraryRoutes } from './statutory-library.js';
 import { committeeMentorRoutes } from './committee-mentor.js';
+import { guidancePreferenceRoutes } from './guidance-preferences.js';
 import { facilitiesReliabilityRoutes } from './facilities-reliability.js';
 import { utilityCostIntelligenceRoutes } from './utility-cost-intelligence.js';
 import { utilityRegisterRoutes } from './utility-register.js';
@@ -158,6 +159,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   bylawNavigatorRoutes(router);
   statutoryLibraryRoutes(router);
   committeeMentorRoutes(router);
+  guidancePreferenceRoutes(router);
   facilitiesReliabilityRoutes(router);
   utilityCostIntelligenceRoutes(router);
   utilityRegisterRoutes(router);
