@@ -273,3 +273,10 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 - Verified tanker quantities compare only with valid tanker deliveries linked to the same voucher inside the invoice period. Metered quantities compare only when valid cumulative readings exist on both exact period boundary dates. No interpolation or estimated usage.
 - A quantity difference is a review prompt, not proof of overbilling, leakage, wastage or misconduct. Meter multipliers, CT/PT ratios, meter accuracy, tariff slabs and taxes are not inferred.
 - No automatic voucher changes, payments or accounting entries. No paid infrastructure or real society data seeded.
+
+
+## Utility register all-history calculation hardening
+
+- Kept the recent evidence table capped for a responsive screen while moving counts, 30-day tanker totals, void totals and meter interval calculations to uncapped source queries.
+- Prevented older readings from disappearing from interval calculations when a meter has more than 250 records.
+- Added a regression test with more than 500 utility records to verify full-history counts and totals alongside the recent-record display cap.
