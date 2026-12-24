@@ -27,6 +27,11 @@ function makeJournal(root) {
       vaultInventorySha256: HASH_C,
       configInventorySha256: HASH_D,
     },
+    components: [
+      { name: 'database', target: join(root, 'data', 'hsms.db'), staged: join(root, 'data', '.hsms.db.candidate'), rollback: join(root, 'data', '.hsms.db.rollback'), priorExists: true, priorSha256: HASH_B, candidateSha256: HASH_A },
+      { name: 'vault', target: join(root, 'data', 'vault'), staged: join(root, 'data', '.vault.candidate'), rollback: join(root, 'data', '.vault.rollback'), priorExists: false, priorSha256: null, candidateSha256: HASH_C },
+      { name: 'config-society', target: join(root, 'config', 'society.json'), staged: join(root, 'config', '.society.json.candidate'), rollback: join(root, 'config', '.society.json.rollback'), priorExists: true, priorSha256: HASH_D, candidateSha256: HASH_A },
+    ],
     now: new Date('2026-12-24T08:00:00.000Z'),
   });
 }
@@ -63,7 +68,7 @@ test('restore journal permits only forward commit or explicit rollback transitio
     let componentJournal = transitionRestoreJournal(makeJournal(root), 'PRESERVED');
     componentJournal = transitionRestoreComponent(componentJournal, 'database', 'PRESERVED');
     componentJournal = transitionRestoreJournal(componentJournal, 'INSTALLING');
-    componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'INSTALLED');
+    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'INSTALLED');
     componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK');
     componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'RESTORED');
     assert.equal(componentJournal.components.find((item) => item.name === 'database').state, 'RESTORED');
