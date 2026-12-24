@@ -631,6 +631,7 @@ describe('society app', () => {
     const forbidden = await member.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(memberPage.text), assignee_user_id: String(chairId) });
     assert.equal(forbidden.status, 403, 'members cannot assign internal owners');
     const auditorPage = await auditor.get('/admin/requests');
+    assert.doesNotMatch(auditorPage.text, /Mark resolved/, 'read-only auditors do not see the resolution action');
     const deniedAssign = await auditor.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(auditorPage.text), assignee_user_id: String(chairId) });
     assert.equal(deniedAssign.status, 403);
     const deniedProgress = await auditor.post(`/admin/requests/${request.id}/update`, { _csrf: csrfOf(auditorPage.text), progress_note: 'Unauthorised update must not be recorded.' });
