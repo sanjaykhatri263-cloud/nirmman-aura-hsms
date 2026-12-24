@@ -2,6 +2,8 @@ import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+const activeLocks = new WeakMap();
+
 function isContention(err) {
   return /database is locked|database is busy|SQLITE_BUSY|SQLITE_LOCKED/i.test(String(err?.message || ''));
 }
@@ -51,11 +53,12 @@ export function acquireProcessLock(dataDir) {
   }
 
   let released = false;
-  return {
+  const handle = {
     path,
     release() {
       if (released) return;
       released = true;
+      activeLocks.delete(handle);
       try {
         db.exec('ROLLBACK');
       } finally {
@@ -63,4 +66,14 @@ export function acquireProcessLock(dataDir) {
       }
     },
   };
+  activeLocks.set(handle, path);
+  return handle;
+}
+
+/** Ensure a caller holds a live lock for this exact society data directory. */
+export function assertProcessLock(processLock, dataDir) {
+  const expectedPath = join(realpathSync(resolve(dataDir)), '.hsms-process-lock.sqlite');
+  if (!processLock || activeLocks.get(processLock) !== expectedPath) {
+    throw new Error('An active society process lock is required before restoring live data.');
+  }
 }
