@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v47 adds procurement decision lineage and preserves committee controls and legacy migration history',()=>{
+test('schema v48 adds member-safe request history and preserves existing records',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -16,7 +16,7 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,47);
+  assert.equal(one(db,'PRAGMA user_version').user_version,48);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(db.prepare('PRAGMA table_info(procurement_requests)').all().some(column=>column.name==='resolution_id'));
   assert.ok(db.prepare('PRAGMA index_list(procurement_requests)').all().some(index=>index.name==='procurement_requests_resolution_idx'));
@@ -25,6 +25,10 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   assert.ok(db.prepare('PRAGMA table_info(vouchers)').all().some(column=>column.name==='vendor_id'));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='vendor_invoice_voucher_links'"));
   assert.ok(db.prepare('PRAGMA table_info(member_requests)').all().some(column=>column.name==='resolved_at'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index=>index.name==='member_request_events_history_idx'));
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_update'").get());
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_delete'").get());
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_feedback'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='notice_acknowledgements'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='utility_invoice_lines'"));
@@ -57,13 +61,30 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Twin Legacy Supplier','Repairs','2026-01-01')");
   run(db,"INSERT INTO vouchers(voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,status,created_at) VALUES('VCH-LEGACY-UNIQUE','Unique Legacy Supplier','OTHER',10000,0,10000,'Legacy exact unique vendor','2026-01-01','NEFT','APPROVED','2026-01-01')");
   run(db,"INSERT INTO vouchers(voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,status,created_at) VALUES('VCH-LEGACY-AMBIG','Twin Legacy Supplier','OTHER',10000,0,10000,'Legacy ambiguous vendor','2026-01-01','NEFT','APPROVED','2026-01-01')");
+  const legacyRequest = run(db, "INSERT INTO member_requests (user_id,kind,body,status,created_at) VALUES (?,'GRIEVANCE','Legacy request with no historical event rows','OPEN','2025-01-01T00:00:00.000Z')", userId).lastId;
   db.exec('PRAGMA user_version = 28');
   migrate(db);
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ?', legacyRequest).n, 0, 'migration must not fabricate historical request events');
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,47);
+  assert.equal(one(db,'PRAGMA user_version').user_version,48);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-MEMBER'").entity,'MEMBERS');
+});
+
+
+test('schema v48 composes after the reserved v47 security migration and is idempotent', () => {
+  db = openDatabase(':memory:');
+  db.exec('PRAGMA user_version = 47');
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.ok(db.prepare('PRAGMA table_info(documents)').all().some(column => column.name === 'uploader_relation_at_upload'), 'v47 document uploader snapshot migration must be present');
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index => index.name === 'member_request_events_history_idx'));
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_update'").get());
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.equal(one(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='member_request_events'").n, 1);
 });
