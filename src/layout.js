@@ -123,6 +123,7 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
     <a class="brand-logo-link" href="${home}" aria-label="ClearBlock A-to-Z home"><img class="brand-mark" src="/static/clearblock-mark.svg" alt=""></a>
     <span class="brand-copy"><a href="${home}" class="brand-wordmark" data-brand-wave="ClearBlock A-to-Z">ClearBlock <span>A-to-Z</span></a><small>${society.name} · सोसायटी व्यवस्थापन</small><span class="brand-usp" data-en="One society. Every task. One clear evidence trail." data-mr="एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.">एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.</span></span>
     <button type="button" class="tool-btn" data-pwa-install hidden>Install app</button>
+    <small data-ios-install-hint hidden>iPhone/iPad: Safari → Share → Add to Home Screen</small>
   </div>
   ${user ? html`<div class="header-tools" aria-label="Display settings">
     <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>
