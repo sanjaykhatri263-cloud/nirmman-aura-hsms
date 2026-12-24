@@ -3,7 +3,7 @@ import { appendAudit } from './audit.js';
 import { many, run, transaction } from './db.js';
 import { html, table, badge } from './html.js';
 import { HttpError, sendDownload } from './http.js';
-import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
+import { csvCell, flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
 
 /**
  * Controlled CSV intake for the vendor master. Import is deliberately narrow:
@@ -38,11 +38,6 @@ function parseCsv(source) {
   row.push(cell);
   if (row.some((v) => v.trim() !== '')) rows.push(row);
   return rows;
-}
-
-function csvCell(value) {
-  const s = String(value ?? '');
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
 function template(r) {
