@@ -28,6 +28,14 @@ test('production preflight passes configuration but retains non-certification wa
   assert.ok(result.warnings.some((item) => item.includes('cannot prove')));
 });
 
+test('production preflight detects a backup passphrase that reuses the master key in base64 form', () => {
+  const config = readyConfig();
+  config.backupPassphrase = config.masterKey.toString('base64');
+  const result = productionPreflight(config);
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.some((item) => item.includes('Use a backup passphrase different from HSMS_MASTER_KEY')));
+});
+
 test('production preflight blocks insecure URL, in-repository data, missing off-site backup and weak secrets', () => {
   const config = readyConfig();
   config.publicUrl = 'http://society.example.org';
