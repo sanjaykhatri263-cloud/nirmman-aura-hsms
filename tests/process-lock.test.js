@@ -16,8 +16,9 @@ test('process lock excludes a second owner and can be reacquired after release',
     const first = acquireProcessLock(dir);
     assert.throws(() => acquireProcessLock(dir), /already owns this society/);
     first.release();
-    first.release();
     const next = acquireProcessLock(dir);
+    first.release(); // A previous owner must not release a successor's lock.
+    assert.throws(() => acquireProcessLock(dir), /already owns this society/);
     next.release();
   } finally {
     await rm(dir, { recursive: true, force: true });
