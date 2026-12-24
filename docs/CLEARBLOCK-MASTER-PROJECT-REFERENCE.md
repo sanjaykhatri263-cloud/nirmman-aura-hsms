@@ -369,6 +369,23 @@ This addendum converts the repository-visibility, key-custody, bus-factor and co
 
 Record, with exact evidence and an accountable owner: (1) approved repository visibility decision and completed historical exposure scan/remediation; (2) verified `main` protection and CI-gated demo release; (3) current Render service inventory and exact deployed SHA reconciliation; (4) tested independent key recovery and restore; (5) named operational backup owner and continuity runbook; and (6) dated Pune/PCMC competitor and pricing validation. Use PASS / PARTIAL / NOT RUN / BLOCKED; absence of evidence is not PASS.
 
+### Current public-exposure evidence register — 24 December 2026
+
+| Control / observation | Evidence | Status |
+|---|---|---|
+| Repository visibility | GitHub repository metadata reports `public`. | **CONFIRMED EXPOSURE** |
+| Branch surface | Paginated branch search returned 201 branch refs (100 + 100 + 1). No bulk deletion or ref mutation performed. | **INVENTORIED; CONTENT SCAN NOT RUN** |
+| Main protection | Prior repository settings audit confirmed `main` is unprotected and required status checks are off. | **FAIL** |
+| Current source identity | On `main` at `85373e2388e75b22d475f34ddfade885c5a7aae5`, `config/society.json` and `README.md` still contain customer-identifying society identity/location. | **CONFIRMED EXPOSURE** |
+| Committee roster history | Commit `16926333abb30e5a84e1a531e8f7b12e029ef509` added source-transcribed committee roster records to `scripts/seed.js`; compare confirms this commit is an ancestor of current `main`. PR #198 removes the records from the current seed source but does not erase history. | **CONFIRMED HISTORICAL EXPOSURE; FORWARD FIX IN REVIEW** |
+| GitHub Pages | Workflow run `51492445488` completed build and deploy from `main` SHA `85373e2388e75b22d475f34ddfade885c5a7aae5`; artifact `17729738499` (`github-pages`, 401,700 bytes) was uploaded and deployed. Build log confirms synthetic resident/sample activity generation. Artifact contents were not independently extracted in this audit; the source configuration used by the build was customer-identifying. | **CONFIRMED PUBLIC DEPLOYMENT FROM AFFECTED SOURCE; CONTENT REVIEW PARTIAL** |
+| Render | Existing workspace inventory shows only the static demo service, with latest observed deploy behind current `main`; no live application service exists in that workspace. | **PARTIAL; DEPLOYMENT RECONCILIATION OPEN** |
+| Full reachable-history scan | No complete all-refs Git history secret/PII scan has been executed. Current-tree CI checks do not satisfy this requirement. | **NOT RUN** |
+| Public copies / forks / caches | No complete inventory of forks, clones, caches or third-party mirrors has been established. | **NOT RUN** |
+| Coordinated privacy remediation | PRs #197 and #198 are draft/unmerged. No Pages/Render republish, repository visibility change or history rewrite has been performed. | **BLOCKED ON REVIEW AND EXPLICIT FOUNDER APPROVAL** |
+
+The current public source and the Pages deployment must be treated as exposed until the source fixes are reviewed, merged with approval, and a coordinated publication/removal plan is executed. A successful build or output-link audit is not proof that no customer identity was included.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
