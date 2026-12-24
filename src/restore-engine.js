@@ -162,6 +162,9 @@ export async function rollbackRestoreComponent(component) {
   const paths = validateComponent(component);
   const targetHash = await fingerprintRestorePath(paths.target);
   const rollbackHash = await fingerprintRestorePath(paths.rollback);
+  if (component.priorExists ? (rollbackHash !== null && rollbackHash !== component.priorSha256) : rollbackHash !== null) {
+    throw new Error('Rollback copy does not match the recorded prior generation; refusing to modify the target.');
+  }
 
   // If prior and candidate bytes are identical, a PREPARED transaction has not
   // installed anything yet. With no rollback copy, preserve the live target as prior.
