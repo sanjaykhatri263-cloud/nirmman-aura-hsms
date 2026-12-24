@@ -281,3 +281,35 @@ test('restore execution and startup recovery refuse to run without the active so
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+
+test('PREPARED recovery preserves live data when prior and candidate fingerprints are identical', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  try {
+    await writeFile(f.specs[0].staged, 'old database');
+    const sameHash = await fingerprintRestorePath(f.specs[0].staged);
+    const components = f.journal.components.map((component) => component.name === 'database'
+      ? { ...component, candidateSha256: sameHash }
+      : component);
+    const journal = createRestoreJournal({
+      transactionId: 'b'.repeat(32),
+      target: f.journal.target,
+      candidate: {
+        backupSha256: '4'.repeat(64),
+        databaseSha256: sameHash,
+        vaultInventorySha256: '5'.repeat(64),
+        configInventorySha256: '6'.repeat(64),
+      },
+      components,
+    });
+    await writeRestoreJournal(journalPath, journal);
+    const result = await recoverRestoreTransaction({ journalPath, processLock: f.processLock });
+    assert.equal(result.phase, 'ROLLED_BACK');
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
+    assert.equal(await readFile(f.specs[0].staged, 'utf8'), 'old database');
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
