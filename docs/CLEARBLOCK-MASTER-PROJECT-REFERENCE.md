@@ -170,13 +170,95 @@ The codebase currently places **49 routes inside `ADVANCED_NAV`** (`src/layout.j
 
 AI-generated code is untrusted until independently reviewed and tested.
 
-## 12. Maintenance & change history
+## 12. Founder-led governance, AI-assisted engineering & quality charter
+
+ClearBlock must be built with the speed and leverage of AI, but governed with the care expected of a system that handles residents, money, records and society decisions. The founder should lead the business without being forced to become a software project manager.
+
+### 12.1 Clear ownership
+
+- **Founder / Product Owner:** Owns the product vision, customer problem, business priorities, affordability, pilot relationships and final business approvals. The founder is not expected to review code line by line; decisions must be presented in plain language with evidence and consequences.
+- **ChatGPT — Command Centre:** Coordinates product strategy, architecture, task prioritisation, acceptance criteria, cross-agent integration, independent challenge, quality tracking and release recommendations. It must distinguish verified facts from assumptions and must never claim work is complete without evidence.
+- **Gemini / Antigravity — Engineering Partner:** Performs repository investigation, implementation, debugging, test creation and independent technical challenge on isolated branches or pull requests. Its own implementation report is not a substitute for independent verification.
+- **GitHub — Source of Truth:** Holds versioned requirements, code, decisions, pull requests, review comments and attributable commit history.
+- **CI and test automation — Repeatable Evidence:** Run the checks defined for each change. A green pipeline proves only the checks actually executed; it does not prove universal security, accounting correctness or production readiness.
+- **Qualified human specialists:** Society CA/accountant, advocate, security professional or other domain expert reviews matters requiring professional judgement. AI output is preparation, not professional sign-off.
+
+### 12.2 Human authority and separation of duties
+
+- No AI agent may approve its own consequential work, approve its own pull request for release, or bypass application permissions, maker-checker controls or society approvals.
+- The founder explicitly approves merges to `main`, production releases, paid services, real customer-data imports or migrations, payments and external notifications.
+- Financial policy, statutory interpretation, legal claims, privacy decisions and security-risk acceptance must be escalated to the appropriate accountable human; do not silently convert an unresolved question into code.
+- Keep implementation, review and release evidence linked to exact commit SHAs. Where practical, use a different agent or human reviewer from the implementer for high-risk changes.
+
+### 12.3 Founder-friendly decision brief
+
+Every material technical issue or proposed change must be explained without assuming software expertise. Use this compact format:
+
+1. **What happened / what is proposed?**
+2. **Why does it matter?**
+3. **Customer or society impact:** who could be affected and how?
+4. **If ignored:** realistic consequence and urgency.
+5. **Recommended action:** options and trade-offs, including cost and delivery impact where known.
+6. **Evidence:** affected workflow, test/review result, exact PR or commit, and any remaining uncertainty.
+7. **Founder decision:** whether approval is required, what exactly is being approved, and what remains outside that approval.
+
+Do not bury a business decision inside technical language. If no founder decision is needed, say so.
+
+### 12.4 Founder control tower — one-screen operating view
+
+Milestone reports and the eventual product control plane should present a concise, decision-oriented dashboard. It should show:
+
+| Area | Founder-facing signal |
+|---|---|
+| Overall delivery | Green / Amber / Red, milestone, completed evidence and next outcome |
+| Customer value | Pilot workflows usable, user feedback, measured friction and unresolved needs |
+| Security & privacy | Open critical/high findings, data-boundary decisions, backup/restore evidence |
+| Financial integrity | Reconciliation status, approval controls, unexplained variances and CA review |
+| Product quality | Test results, regression status, device/UAT findings and known defects |
+| AI partner health | Which agent did what, independent reviewer, evidence quality and unresolved disagreements |
+| Release safety | Exact candidate SHA, CI result, human approvals, rollback readiness and live/deployed status |
+| Founder decisions | Only decisions genuinely requiring the founder, with deadline and consequence |
+
+**Status definitions:** Green = evidence supports the stated gate; Amber = incomplete evidence, contained risk or a decision pending; Red = material blocker, unsafe condition or failed gate. Never use colour to disguise uncertainty. Every status must link to its evidence and owner.
+
+### 12.5 Non-negotiable quality gates
+
+A release candidate must pass the gates relevant to its scope; high-risk changes require all applicable gates below:
+
+1. **Security and privacy:** role, tenant and flat boundaries; authentication/session handling; secret and personal-data hygiene; abuse cases; dependency and deployment configuration review.
+2. **Financial integrity:** precision-safe calculations, immutable/auditable records where required, maker-checker separation, reversal controls and reconciliation with zero unexplained variance at the approved cutoff.
+3. **Workflow correctness:** end-to-end tests for the real user journey, including failure, retry, duplicate, cancellation and recovery paths—not just isolated happy-path functions.
+4. **Usability and accessibility:** Marathi and English, phone and desktop, readable language, keyboard/touch operation, helpful errors and role-based user acceptance testing.
+5. **Reliability and recovery:** backup integrity, isolated restore drill, migration rehearsal, idempotency, observability and a tested rollback/recovery procedure.
+6. **AI trust (when enabled):** source-grounded answers, permission checks enforced by the server, prompt-injection resistance, bounded tools, explicit confirmation for consequential actions, evaluation sets and a safe non-AI fallback.
+7. **Release integrity:** reviewed diff, passing relevant CI, exact SHA recorded, configuration checked, accountable human approval and post-release smoke test. A deployment is not complete until the deployed SHA and critical journeys are verified.
+
+A passing test count is useful but is never, by itself, a release verdict. No known critical/high blocker may be waived silently; any exception requires a named human risk owner, documented rationale, mitigation and expiry.
+
+### 12.6 Continuous improvement loop
+
+Use the same disciplined loop for product, engineering and customer experience:
+
+**Discover → Understand → Prioritise → Specify → Implement → Independently verify → Release with approval → Measure → Learn.**
+
+Prioritise by customer harm avoided, trust gained, workflow value, frequency, delivery effort and operating cost—not by technical novelty or number of features. Prefer a small, complete, measurable workflow over a large collection of impressive but disconnected modules.
+
+### 12.7 Working principles
+
+- The founder should receive meaningful choices, not a stream of technical chores.
+- Be ambitious about speed, but honest about estimates, evidence and remaining risk.
+- Keep the deterministic product useful when AI is unavailable, disabled or not configured.
+- Do not spend money, use paid APIs, alter real customer data, send external communications or deploy production changes without the required explicit approval.
+- Record important decisions and update this charter when the operating model materially changes.
+
+## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
 
 - **v1.0 — 24 December 2026:** Established the master vision, with AI Society Operations Partner capability explicitly elevated as a defining product pillar; captured current foundation, product philosophy, delivery ambition and safety commitments.
 - **v1.1 — 24 December 2026:** Added the ChatGPT Command Centre + Gemini Independent Engineering Partner operating model, GitHub/CI/Render collaboration controls and human approval boundaries.
 - **v1.2 — 24 December 2026:** Added explicit reality and capability status register (single-society SQLite, no LLM runtime today, standalone `accounting-core.js`, open `F10` policy, draft hardening PRs #178–#181, 0 production societies); repositioned around Marathi-first evidence-led operations and handover for 30–200 flat Maharashtra CHS (Pune/PCMC wedge); separated 3–4 week Pilot v1 from 1,530–2,330 h SaaS roadmap with pilot exit gates; added vendor-claim-qualified Mygate/NoBrokerHood/ADDA table; added proposed pilot KPIs and `ADVANCED_NAV` simplification mandate.
+- **v1.2 governance addendum — 24 December 2026:** Added founder-led decision rights, multi-agent responsibility boundaries, plain-language decision briefs, a Green/Amber/Red founder control tower, risk-based release gates and a continuous improvement loop.
 
 ---
 
