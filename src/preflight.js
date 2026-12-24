@@ -28,8 +28,23 @@ export function productionPreflight(config) {
   if (!config.production) add('Set NODE_ENV=production.');
   if (!config.cookieSecure || !/^https:\/\//i.test(config.publicUrl || '')) add('Set HSMS_PUBLIC_URL to the final HTTPS customer URL; secure session cookies depend on it.');
   if (!Buffer.isBuffer(config.masterKey) || config.masterKey.length < 32) add('Set a valid HSMS_MASTER_KEY generated with npm run keygen.');
-  if (String(config.backupPassphrase || '').length < 16) add('Set BACKUP_PASSPHRASE to a strong, separately stored passphrase of at least 16 characters.');
-  if (Buffer.isBuffer(config.masterKey) && config.backupPassphrase && config.masterKey.toString('base64') === config.backupPassphrase) add('Use a backup passphrase different from HSMS_MASTER_KEY.');
+  const passphrase = String(config.backupPassphrase || '').trim();
+  if (passphrase.length < 16) add('Set BACKUP_PASSPHRASE to a strong, separately stored passphrase of at least 16 characters.');
+  if (Buffer.isBuffer(config.masterKey) && config.masterKey.length >= 32 && passphrase) {
+    const candidates = [passphrase];
+    const compact = passphrase.replace(/\\s+/g, '');
+    candidates.push(compact);
+    for (const encoded of [compact, compact.replace(/-/g, '+').replace(/_/g, '/')]) {
+      if (/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) candidates.push(Buffer.from(encoded, 'base64').toString('base64'));
+    }
+    if (/^[A-Fa-f0-9]+$/.test(compact) && compact.length % 2 === 0) candidates.push(Buffer.from(compact, 'hex').toString('base64'));
+    if (candidates.includes(config.masterKey.toString('base64'))
+      || candidates.includes(config.masterKey.toString('base64url'))
+      || candidates.includes(config.masterKey.toString('hex'))
+      || Buffer.from(passphrase, 'utf8').equals(config.masterKey)) {
+      add('Use a backup passphrase different from HSMS_MASTER_KEY.');
+    }
+  }
 
   if (within(config.rootDir, config.dataDir)) add('Move HSMS_DATA_DIR outside the application/source directory onto a persistent, access-controlled volume.');
   if (!config.backupObjectStore?.enabled) add('Configure private S3-compatible off-site backup storage (HTTPS endpoint, bucket, region and dedicated access credentials).');
