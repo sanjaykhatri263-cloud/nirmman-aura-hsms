@@ -374,6 +374,7 @@ Record, with exact evidence and an accountable owner: (1) approved repository vi
 | Control / observation | Evidence | Status |
 |---|---|---|
 | Repository visibility | GitHub repository metadata reports `public`. | **CONFIRMED EXPOSURE** |
+| Public resource identifiers | The public GitHub repository slug and Render static-site name/URL also carry the customer-specific society label. Renaming them requires coordinated Pages, Render, GitHub links and integration review; no rename has been performed. | **CONFIRMED EXPOSURE; TRANSITION PLAN REQUIRED** |
 | Branch surface | Paginated branch search returned 201 branch refs (100 + 100 + 1). No bulk deletion or ref mutation performed. | **INVENTORIED; CONTENT SCAN NOT RUN** |
 | Main protection | Prior repository settings audit confirmed `main` is unprotected and required status checks are off. | **FAIL** |
 | Current source identity | On `main` at `85373e2388e75b22d475f34ddfade885c5a7aae5`, `config/society.json` and `README.md` still contain customer-identifying society identity/location. | **CONFIRMED EXPOSURE** |
