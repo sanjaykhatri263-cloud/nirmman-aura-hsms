@@ -163,3 +163,24 @@ test('journal writer refuses to replace a symbolic-link target', async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('journal reader and writer reject a symlinked parent directory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
+  try {
+    const realDir = join(root, 'real');
+    const linkDir = join(root, 'link-dir');
+    await mkdir(realDir, { mode: 0o700 });
+    await symlink(realDir, linkDir);
+    const realPath = join(realDir, 'restore.json');
+    const linkPath = join(linkDir, 'restore.json');
+    const journal = makeJournal(root);
+    await writeRestoreJournal(realPath, journal);
+    await assert.rejects(() => readRestoreJournal(linkPath), /not a regular directory/);
+    await assert.rejects(() => writeRestoreJournal(join(linkDir, 'new.json'), journal), /not a regular directory/);
+    await assert.rejects(() => readFile(join(realDir, 'new.json')), { code: 'ENOENT' });
+    assert.equal((await readRestoreJournal(realPath)).phase, 'PREPARED');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+

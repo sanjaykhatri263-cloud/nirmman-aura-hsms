@@ -1,5 +1,5 @@
 import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const activeLocks = new WeakMap();
@@ -94,4 +94,13 @@ export function assertProcessLock(processLock, dataDir, configDir) {
   if (!ownership || ownership.path !== expectedPath || typeof configDir !== 'string' || ownership.configPath !== resolve(configDir)) {
     throw new Error('An active society process lock is required before restoring live data.');
   }
+}
+
+/** Return the canonical society directories bound to an active process lock. */
+export function getProcessLockScope(processLock) {
+  const ownership = processLock && activeLocks.get(processLock);
+  if (!ownership) {
+    throw new Error('An active society process lock is required before restoring live data.');
+  }
+  return { dataDir: dirname(ownership.path), configDir: ownership.configPath };
 }

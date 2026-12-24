@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readFile, rename, rm } from 'node:fs/promises';
+import { lstat, open, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export const RESTORE_JOURNAL_VERSION = 1;
+export const RESTORE_JOURNAL_DIRNAME = '.restore-transactions';
 export const RESTORE_PHASES = Object.freeze([
   'PREPARED', 'PRESERVED', 'INSTALLING', 'VERIFYING', 'COMMITTED',
   'CLEANING', 'COMPLETE', 'ROLLING_BACK', 'ROLLED_BACK',
@@ -22,6 +23,7 @@ const NEXT_PHASES = Object.freeze({
 });
 const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[a-f0-9]{32}$/;
+const SAFE_JOURNAL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.json$/;
 const MAX_JOURNAL_BYTES = 64 * 1024;
 const COMPONENT_STATES = ['PENDING', 'PRESERVED', 'INSTALLED', 'RESTORED'];
 
@@ -33,6 +35,152 @@ function hasOnlyKeys(value, allowed) {
 function isIsoDate(value) {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
   try { return new Date(value).toISOString() === value; } catch { return false; }
+}
+
+function assertPrivateOwnedDirectory(info, label) {
+  if (!info.isDirectory()) {
+    throw new Error(`${label} is not a regular directory.`);
+  }
+  if (process.platform !== 'win32') {
+    if (typeof process.getuid === 'function' && info.uid !== process.getuid()) {
+      throw new Error(`${label} must be owned by the current user.`);
+    }
+    if ((info.mode & 0o077) !== 0) {
+      throw new Error(`${label} must be private (no group or other permissions).`);
+    }
+  }
+}
+
+async function openSafeParentDirectory(directory, expectedDir = null) {
+  if (expectedDir && directory !== expectedDir.dirPath) {
+    throw new Error('Restore journal directory does not match the confined transaction directory.');
+  }
+  if (!constants.O_NOFOLLOW) {
+    throw new Error('No-follow file opening is unavailable; refusing to access the restore journal directory.');
+  }
+  if (process.platform !== 'win32' && !constants.O_DIRECTORY) {
+    throw new Error('Directory-only opening is unavailable; refusing to access the restore journal directory.');
+  }
+  let dirHandle;
+  try {
+    const flags = constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_DIRECTORY || 0);
+    dirHandle = await open(directory, flags);
+    const info = await dirHandle.stat();
+    if (!info.isDirectory()) {
+      throw new Error('Restore journal parent directory is not a regular directory.');
+    }
+    const pathInfo = await lstat(directory);
+    if (pathInfo.isSymbolicLink() || !pathInfo.isDirectory()
+      || pathInfo.dev !== info.dev || pathInfo.ino !== info.ino) {
+      throw new Error('Restore journal parent directory changed while opening; refusing to continue.');
+    }
+    if (expectedDir) {
+      assertPrivateOwnedDirectory(info, 'Restore journal directory');
+      if (info.dev !== expectedDir.dev || info.ino !== expectedDir.ino
+        || (process.platform !== 'win32' && info.uid !== expectedDir.uid)) {
+        throw new Error('Restore journal directory changed during the transaction; refusing to continue.');
+      }
+      const canonical = await realpath(directory);
+      if (canonical !== expectedDir.dirPath) {
+        throw new Error('Restore journal directory does not match the confined transaction directory.');
+      }
+    }
+    return { dirHandle, info };
+  } catch (err) {
+    await dirHandle?.close().catch(() => {});
+    if (err.code === 'ELOOP' || err.code === 'ENOTDIR') {
+      throw new Error('Restore journal parent directory is not a regular directory.');
+    }
+    throw err;
+  }
+}
+
+async function assertUnchangedParentDirectory(directory, openedInfo, expectedDir = null) {
+  const pathInfo = await lstat(directory);
+  if (pathInfo.isSymbolicLink() || !pathInfo.isDirectory()
+    || pathInfo.dev !== openedInfo.dev || pathInfo.ino !== openedInfo.ino) {
+    throw new Error('Restore journal directory changed during the transaction; refusing to continue.');
+  }
+  if (expectedDir) {
+    assertPrivateOwnedDirectory(pathInfo, 'Restore journal directory');
+    if (pathInfo.dev !== expectedDir.dev || pathInfo.ino !== expectedDir.ino
+      || (process.platform !== 'win32' && pathInfo.uid !== expectedDir.uid)) {
+      throw new Error('Restore journal directory changed during the transaction; refusing to continue.');
+    }
+    const canonical = await realpath(directory);
+    if (canonical !== expectedDir.dirPath) {
+      throw new Error('Restore journal directory does not match the confined transaction directory.');
+    }
+  }
+}
+
+/**
+ * Enforce that a transaction journal path resides directly inside the dedicated private
+ * `.restore-transactions` directory beneath the locked society data directory.
+ * Returns the confined path and directory identity (dev/ino/uid) so later reads and
+ * writes detect directory substitution.
+ */
+export async function assertRestoreJournalPath(journalPath, dataDir) {
+  if (typeof dataDir !== 'string' || !dataDir || dataDir.includes('\0')) {
+    throw new Error('A valid locked society data directory is required for the restore journal.');
+  }
+  if (typeof journalPath !== 'string' || !journalPath || journalPath.includes('\0')) {
+    throw new Error('Restore journal path must be a non-empty string.');
+  }
+  if (!isAbsolute(journalPath)) {
+    throw new Error('Restore journal path must be an absolute path.');
+  }
+  if (journalPath.split(/[\\/]/).some((segment) => segment === '.' || segment === '..')) {
+    throw new Error('Restore journal path must not contain traversal segments.');
+  }
+  if (resolve(journalPath) !== journalPath) {
+    throw new Error('Restore journal path must be normalized.');
+  }
+
+  const canonicalDataDir = await realpath(resolve(dataDir));
+  const expectedDir = join(canonicalDataDir, RESTORE_JOURNAL_DIRNAME);
+  if (dirname(journalPath) !== expectedDir) {
+    throw new Error(`Restore journal path must be directly inside ${RESTORE_JOURNAL_DIRNAME} under the locked society data directory.`);
+  }
+  const fileName = basename(journalPath);
+  if (!SAFE_JOURNAL_NAME.test(fileName)) {
+    throw new Error('Restore journal filename must be a simple .json file name.');
+  }
+
+  let dirStat;
+  try {
+    dirStat = await lstat(expectedDir);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      throw new Error(`Restore journal directory does not exist: ${RESTORE_JOURNAL_DIRNAME}.`);
+    }
+    throw err;
+  }
+  if (dirStat.isSymbolicLink()) {
+    throw new Error('Restore journal directory must not be a symbolic link.');
+  }
+  assertPrivateOwnedDirectory(dirStat, 'Restore journal directory');
+  const canonicalDir = await realpath(expectedDir);
+  if (canonicalDir !== expectedDir) {
+    throw new Error('Restore journal directory must not traverse symbolic links.');
+  }
+
+  const { dirHandle, info } = await openSafeParentDirectory(expectedDir);
+  try {
+    assertPrivateOwnedDirectory(info, 'Restore journal directory');
+    if (info.dev !== dirStat.dev || info.ino !== dirStat.ino) {
+      throw new Error('Restore journal directory changed while validating; refusing to continue.');
+    }
+    return {
+      journalPath,
+      dirPath: expectedDir,
+      dev: info.dev,
+      ino: info.ino,
+      uid: info.uid,
+    };
+  } finally {
+    await dirHandle.close();
+  }
 }
 
 /** Validate the non-secret, versioned metadata needed to resume or roll back a restore. */
@@ -198,52 +346,73 @@ export function transitionRestoreComponent(journal, name, nextState, now = new D
 
 /**
  * Atomically replace a journal file: write+fsync a private sibling temp file, rename it,
- * then fsync the containing directory. The parent directory must already exist.
+ * then fsync the containing directory. Refuses symlinked parent directories and detects
+ * directory substitution when expectedDir is supplied.
  */
-export async function writeRestoreJournal(journalPath, journal) {
+export async function writeRestoreJournal(journalPath, journal, options = {}) {
   validateRestoreJournal(journal);
   const targetPath = resolve(journalPath);
   const directory = dirname(targetPath);
   const name = basename(targetPath);
-  const info = await lstat(targetPath).catch((err) => {
-    if (err.code === 'ENOENT') return null;
-    throw err;
-  });
-  if (info && (info.isSymbolicLink() || !info.isFile())) {
-    throw new Error('Restore journal path is not a regular file; refusing to replace it.');
-  }
-
+  const expectedDir = options?.expectedDir || null;
+  const { dirHandle, info: dirInfo } = await openSafeParentDirectory(directory, expectedDir);
   const temporaryPath = join(directory, `.${name}.${randomBytes(12).toString('hex')}.tmp`);
   let handle;
   try {
+    const info = await lstat(targetPath).catch((err) => {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    });
+    if (info && (info.isSymbolicLink() || !info.isFile())) {
+      throw new Error('Restore journal path is not a regular file; refusing to replace it.');
+    }
+
     handle = await open(temporaryPath, 'wx', 0o600);
     await handle.writeFile(JSON.stringify(journal));
     await handle.sync();
     await handle.close();
     handle = null;
-    await rename(temporaryPath, targetPath);
-    const directoryHandle = await open(directory, constants.O_RDONLY | (constants.O_DIRECTORY || 0));
-    try {
-      await directoryHandle.sync();
-    } finally {
-      await directoryHandle.close();
+
+    await assertUnchangedParentDirectory(directory, dirInfo, expectedDir);
+    const beforeRename = await lstat(targetPath).catch((err) => {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    });
+    if (beforeRename && (beforeRename.isSymbolicLink() || !beforeRename.isFile())) {
+      throw new Error('Restore journal path is not a regular file; refusing to replace it.');
     }
+
+    await rename(temporaryPath, targetPath);
+    await assertUnchangedParentDirectory(directory, dirInfo, expectedDir);
+    await dirHandle.sync();
   } catch (err) {
     try { await handle?.close(); } catch {}
     try { await rm(temporaryPath, { force: true }); } catch {}
     throw err;
+  } finally {
+    await dirHandle.close();
   }
 }
 
-/** Read a bounded journal without following a symbolic link. */
-export async function readRestoreJournal(journalPath) {
+/** Read a bounded journal without following a symbolic link or symlinked parent directory. */
+export async function readRestoreJournal(journalPath, options = {}) {
   const targetPath = resolve(journalPath);
+  const directory = dirname(targetPath);
+  const expectedDir = options?.expectedDir || null;
   if (!constants.O_NOFOLLOW) throw new Error('No-follow file opening is unavailable; refusing to read the restore journal.');
+  const { dirHandle, info: dirInfo } = await openSafeParentDirectory(directory, expectedDir);
   let handle;
   try {
+    const beforeOpen = await lstat(targetPath);
+    if (beforeOpen.isSymbolicLink() || !beforeOpen.isFile()) {
+      throw new Error('Restore journal is not a regular file.');
+    }
     handle = await open(targetPath, constants.O_RDONLY | constants.O_NOFOLLOW);
     const info = await handle.stat();
-    if (!info.isFile()) throw new Error('Restore journal is not a regular file.');
+    if (!info.isFile() || info.dev !== beforeOpen.dev || info.ino !== beforeOpen.ino) {
+      throw new Error('Restore journal is not a regular file.');
+    }
+    await assertUnchangedParentDirectory(directory, dirInfo, expectedDir);
     if (info.size > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
     const buffer = Buffer.alloc(MAX_JOURNAL_BYTES + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
@@ -256,5 +425,7 @@ export async function readRestoreJournal(journalPath) {
     throw err;
   } finally {
     await handle?.close();
+    await dirHandle.close();
   }
 }
+

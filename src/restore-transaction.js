@@ -1,6 +1,7 @@
 import { lstat } from 'node:fs/promises';
-import { assertProcessLock } from './process-lock.js';
+import { assertProcessLock, getProcessLockScope } from './process-lock.js';
 import {
+  assertRestoreJournalPath,
   readRestoreJournal,
   transitionRestoreComponent,
   transitionRestoreJournal,
@@ -13,14 +14,14 @@ import {
   rollbackRestoreComponent,
 } from './restore-engine.js';
 
-async function save(journalPath, journal) {
-  await writeRestoreJournal(journalPath, journal);
+async function save(confined, journal) {
+  await writeRestoreJournal(confined.journalPath, journal, { expectedDir: confined });
 }
 
-async function rollbackJournal(journalPath, journal, originalError = null) {
+async function rollbackJournal(confined, journal, originalError = null) {
   if (journal.phase !== 'ROLLING_BACK' && journal.phase !== 'ROLLED_BACK') {
     journal = transitionRestoreJournal(journal, 'ROLLING_BACK');
-    await save(journalPath, journal);
+    await save(confined, journal);
   }
   const failures = [];
   for (const component of [...journal.components].reverse()) {
@@ -29,7 +30,7 @@ async function rollbackJournal(journalPath, journal, originalError = null) {
       const current = journal.components.find((item) => item.name === component.name);
       if (current.state !== 'RESTORED') {
         journal = transitionRestoreComponent(journal, component.name, 'RESTORED');
-        await save(journalPath, journal);
+        await save(confined, journal);
       }
     } catch (error) {
       failures.push(new Error(`Could not safely roll back ${component.name}: ${error.message}`, { cause: error }));
@@ -38,19 +39,19 @@ async function rollbackJournal(journalPath, journal, originalError = null) {
   }
   if (failures.length) {
     if (originalError) failures.unshift(originalError);
-    throw new AggregateError(failures, `Restore rollback is incomplete. Preserve all files and inspect journal: ${journalPath}`);
+    throw new AggregateError(failures, `Restore rollback is incomplete. Preserve all files and inspect journal: ${confined.journalPath}`);
   }
   if (journal.phase !== 'ROLLED_BACK') {
     journal = transitionRestoreJournal(journal, 'ROLLED_BACK');
-    await save(journalPath, journal);
+    await save(confined, journal);
   }
   return journal;
 }
 
-async function finishCommittedJournal(journalPath, journal) {
+async function finishCommittedJournal(confined, journal) {
   if (journal.phase === 'COMMITTED') {
     journal = transitionRestoreJournal(journal, 'CLEANING');
-    await save(journalPath, journal);
+    await save(confined, journal);
   }
   if (journal.phase !== 'CLEANING') {
     throw new Error(`Cannot clean restore transaction in phase ${journal.phase}.`);
@@ -59,7 +60,7 @@ async function finishCommittedJournal(journalPath, journal) {
     await cleanupRestoreComponent(component);
   }
   journal = transitionRestoreJournal(journal, 'COMPLETE');
-  await save(journalPath, journal);
+  await save(confined, journal);
   return journal;
 }
 
@@ -74,43 +75,45 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
   }
   let journal = initialJournal;
   assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
-  const existing = await lstat(journalPath).catch((error) => {
+  const confined = await assertRestoreJournalPath(journalPath, journal.target.dataDir);
+  const existing = await lstat(confined.journalPath).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
   if (existing) throw new Error('A restore journal already exists at this path; refusing to overwrite recovery evidence.');
-  await save(journalPath, journal);
+  await save(confined, journal);
 
   try {
     journal = transitionRestoreJournal(journal, 'PRESERVED');
-    await save(journalPath, journal);
+    await save(confined, journal);
     for (const component of journal.components) {
       await preserveRestoreComponent(component);
       journal = transitionRestoreComponent(journal, component.name, 'PRESERVED');
-      await save(journalPath, journal);
+      await save(confined, journal);
     }
 
     journal = transitionRestoreJournal(journal, 'INSTALLING');
-    await save(journalPath, journal);
+    await save(confined, journal);
     for (const component of journal.components) {
       await installRestoreComponent(component);
       journal = transitionRestoreComponent(journal, component.name, 'INSTALLED');
-      await save(journalPath, journal);
+      await save(confined, journal);
     }
 
     journal = transitionRestoreJournal(journal, 'VERIFYING');
-    await save(journalPath, journal);
+    await save(confined, journal);
     await verifyCandidate({ journal });
 
     // COMMITTED is the point of no return. Cleanup failures are resumed, never rolled back.
-    journal = transitionRestoreJournal(journal, 'COMMITTED');
-    await save(journalPath, journal);
-    return await finishCommittedJournal(journalPath, journal);
+    const committed = transitionRestoreJournal(journal, 'COMMITTED');
+    await save(confined, committed);
+    journal = committed;
+    return await finishCommittedJournal(confined, journal);
   } catch (error) {
     if (['COMMITTED', 'CLEANING', 'COMPLETE'].includes(journal.phase)) {
-      throw new Error(`Restore is committed but cleanup needs recovery. Journal: ${journalPath}. ${error.message}`, { cause: error });
+      throw new Error(`Restore is committed but cleanup needs recovery. Journal: ${confined.journalPath}. ${error.message}`, { cause: error });
     }
-    await rollbackJournal(journalPath, journal, error);
+    await rollbackJournal(confined, journal, error);
     throw error;
   }
 }
@@ -121,15 +124,17 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
  * resume cleanup; they are never rolled back.
  */
 export async function recoverRestoreTransaction({ journalPath, processLock }) {
-  const journal = await readRestoreJournal(journalPath);
+  const lockedScope = getProcessLockScope(processLock);
+  const confined = await assertRestoreJournalPath(journalPath, lockedScope.dataDir);
+  const journal = await readRestoreJournal(confined.journalPath, { expectedDir: confined });
   assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
   if (journal.phase === 'COMPLETE' || journal.phase === 'ROLLED_BACK') {
     return { phase: journal.phase, transactionId: journal.transactionId, recovered: false };
   }
   if (journal.phase === 'COMMITTED' || journal.phase === 'CLEANING') {
-    const completed = await finishCommittedJournal(journalPath, journal);
+    const completed = await finishCommittedJournal(confined, journal);
     return { phase: completed.phase, transactionId: completed.transactionId, recovered: true };
   }
-  const rolledBack = await rollbackJournal(journalPath, journal);
+  const rolledBack = await rollbackJournal(confined, journal);
   return { phase: rolledBack.phase, transactionId: rolledBack.transactionId, recovered: true };
 }

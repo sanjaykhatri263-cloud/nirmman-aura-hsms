@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRestoreJournal, readRestoreJournal, transitionRestoreJournal, transitionRestoreComponent, writeRestoreJournal } from '../src/restore-journal.js';
+import { assertRestoreJournalPath, createRestoreJournal, readRestoreJournal, transitionRestoreJournal, transitionRestoreComponent, writeRestoreJournal } from '../src/restore-journal.js';
 import { fingerprintRestorePath } from '../src/restore-engine.js';
 import { executeRestoreTransaction, recoverRestoreTransaction } from '../src/restore-transaction.js';
 import { acquireProcessLock } from '../src/process-lock.js';
@@ -330,3 +330,159 @@ test('rollback refuses an unknown rollback copy before touching the live target'
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test('journal path confinement accepts only private direct .restore-transactions .json paths', async () => {
+  const f = await fixture();
+  try {
+    const valid = join(f.journalDir, 'tx-01_recovery.json');
+    const confined = await assertRestoreJournalPath(valid, f.data);
+    assert.equal(confined.journalPath, valid);
+    assert.equal(confined.dirPath, f.journalDir);
+    assert.equal(typeof confined.dev, 'number');
+    assert.equal(typeof confined.ino, 'number');
+
+    const badFilenames = [
+      join(f.journalDir, '.hidden.json'),
+      join(f.journalDir, 'transaction.txt'),
+      join(f.journalDir, 'transaction.json.tmp'),
+      join(f.journalDir, 'sub', 'transaction.json'),
+    ];
+    for (const bad of badFilenames) {
+      await assert.rejects(() => executeRestoreTransaction({
+        journalPath: bad, journal: f.journal, processLock: f.processLock, verifyCandidate: async () => {},
+      }), /restore journal/i);
+      await assert.rejects(() => recoverRestoreTransaction({
+        journalPath: bad, processLock: f.processLock,
+      }), /restore journal/i);
+    }
+
+    if (process.platform !== 'win32') {
+      await chmod(f.journalDir, 0o755);
+      await assert.rejects(() => executeRestoreTransaction({
+        journalPath: valid, journal: f.journal, processLock: f.processLock, verifyCandidate: async () => {},
+      }), /private/i);
+      await assert.rejects(() => recoverRestoreTransaction({
+        journalPath: valid, processLock: f.processLock,
+      }), /private/i);
+    }
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('transaction execution and recovery reject traversal and out-of-root journal paths', async () => {
+  const f = await fixture();
+  try {
+    const outsidePath = join(f.root, 'outside.json');
+    const configPath = join(f.config, 'transaction.json');
+    const dataRootPath = join(f.data, 'transaction.json');
+    const traversalFromJournalDir = `${f.journalDir}/../outside.json`;
+    const dotSegmentPath = `${f.journalDir}/./transaction.json`;
+    await writeRestoreJournal(outsidePath, f.journal);
+
+    const rejected = [
+      '../outside.json',
+      traversalFromJournalDir,
+      dotSegmentPath,
+      outsidePath,
+      configPath,
+      dataRootPath,
+    ];
+    for (const badPath of rejected) {
+      await assert.rejects(() => executeRestoreTransaction({
+        journalPath: badPath, journal: f.journal, processLock: f.processLock, verifyCandidate: async () => {},
+      }), /restore journal/i);
+      await assert.rejects(() => recoverRestoreTransaction({
+        journalPath: badPath, processLock: f.processLock,
+      }), /restore journal/i);
+    }
+    assert.equal((await readRestoreJournal(outsidePath)).phase, 'PREPARED');
+    await assert.rejects(() => readFile(configPath), { code: 'ENOENT' });
+    await assert.rejects(() => readFile(dataRootPath), { code: 'ENOENT' });
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('transaction execution and recovery reject a symlinked .restore-transactions directory', async () => {
+  const f = await fixture();
+  try {
+    const outsideDir = join(f.root, 'outside-journals');
+    await mkdir(outsideDir, { mode: 0o700 });
+    const outsideJournal = join(outsideDir, 'transaction.json');
+    await writeRestoreJournal(outsideJournal, f.journal);
+    await rm(f.journalDir, { recursive: true, force: true });
+    await symlink(outsideDir, f.journalDir);
+
+    const symlinkedPath = join(f.journalDir, 'transaction.json');
+    const symlinkedNewPath = join(f.journalDir, 'created.json');
+    await assert.rejects(() => executeRestoreTransaction({
+      journalPath: symlinkedNewPath, journal: f.journal, processLock: f.processLock, verifyCandidate: async () => {},
+    }), /symbolic link/i);
+    await assert.rejects(() => recoverRestoreTransaction({
+      journalPath: symlinkedPath, processLock: f.processLock,
+    }), /symbolic link/i);
+    await assert.rejects(() => readFile(join(outsideDir, 'created.json')), { code: 'ENOENT' });
+    assert.equal((await readRestoreJournal(outsideJournal)).phase, 'PREPARED');
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('transaction execution fails closed if .restore-transactions is substituted mid-transaction', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  const originalSavedDir = join(f.root, 'original-journal-dir');
+  try {
+    await assert.rejects(() => executeRestoreTransaction({
+      journalPath,
+      journal: f.journal,
+      processLock: f.processLock,
+      verifyCandidate: async () => {
+        // Substitute the validated directory with a new private directory having a different inode.
+        await rename(f.journalDir, originalSavedDir);
+        await mkdir(f.journalDir, { mode: 0o700 });
+      },
+    }), /directory changed/i);
+    // Neither COMMITTED nor ROLLING_BACK should be written into the substituted directory.
+    await assert.rejects(() => readFile(join(f.journalDir, 'transaction.json')), { code: 'ENOENT' });
+    assert.equal((await readRestoreJournal(join(originalSavedDir, 'transaction.json'))).phase, 'VERIFYING');
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('recovery refuses a missing .restore-transactions directory and a cross-society journal', async () => {
+  const f = await fixture();
+  const other = await fixture();
+  try {
+    const copiedJournalPath = join(f.journalDir, 'other.json');
+    await writeRestoreJournal(copiedJournalPath, other.journal);
+    await assert.rejects(() => recoverRestoreTransaction({
+      journalPath: copiedJournalPath, processLock: f.processLock,
+    }), /active society process lock is required/i);
+
+    await rm(f.journalDir, { recursive: true, force: true });
+    await assert.rejects(() => executeRestoreTransaction({
+      journalPath: join(f.journalDir, 'transaction.json'),
+      journal: f.journal,
+      processLock: f.processLock,
+      verifyCandidate: async () => {},
+    }), /does not exist/i);
+    await assert.rejects(() => recoverRestoreTransaction({
+      journalPath: join(f.journalDir, 'transaction.json'),
+      processLock: f.processLock,
+    }), /does not exist/i);
+  } finally {
+    other.processLock.release();
+    f.processLock.release();
+    await rm(other.root, { recursive: true, force: true });
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
