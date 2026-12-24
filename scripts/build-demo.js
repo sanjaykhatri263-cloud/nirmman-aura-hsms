@@ -23,6 +23,7 @@ import { generateMasterKey } from '../src/crypto.js';
 import { many, one, run } from '../src/db.js';
 import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
+import { assertPublicSafeSocietyConfig } from '../src/demo-config.js';
 import { AGREEMENT_LINES, makePdf } from '../tests/helpers.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -45,14 +46,6 @@ document.addEventListener('submit', function (event) {
 
 function must(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function assertPublicSafeSocietyConfig(society) {
-  must(society.name === 'Sample Housing Society', 'Not publishing: public demo requires the synthetic society name in config/society.json.');
-  must(society.address === 'Sample location, India', 'Not publishing: public demo requires the synthetic sample address in config/society.json.');
-  for (const field of ['registration_no', 'gstin', 'pan', 'upi_id', 'email', 'phone']) {
-    must(!society[field], `Not publishing: config/society.json contains a non-empty customer identity field: ${field}.`);
-  }
 }
 
 
