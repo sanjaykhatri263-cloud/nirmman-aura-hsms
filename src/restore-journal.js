@@ -1,0 +1,152 @@
+import { randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
+import { lstat, open, readFile, rename, rm } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+
+export const RESTORE_JOURNAL_VERSION = 1;
+export const RESTORE_PHASES = Object.freeze([
+  'PREPARED',
+  'PRESERVED',
+  'INSTALLING',
+  'VERIFYING',
+  'COMMITTED',
+  'CLEANING',
+  'COMPLETE',
+  'ROLLING_BACK',
+  'ROLLED_BACK',
+]);
+
+const NEXT_PHASES = Object.freeze({
+  PREPARED: ['PRESERVED', 'ROLLING_BACK'],
+  PRESERVED: ['INSTALLING', 'ROLLING_BACK'],
+  INSTALLING: ['VERIFYING', 'ROLLING_BACK'],
+  VERIFYING: ['COMMITTED', 'ROLLING_BACK'],
+  COMMITTED: ['CLEANING'],
+  CLEANING: ['COMPLETE'],
+  COMPLETE: [],
+  ROLLING_BACK: ['ROLLED_BACK'],
+  ROLLED_BACK: [],
+});
+const HASH = /^[a-f0-9]{64}$/;
+const ID = /^[a-f0-9]{32}$/;
+const MAX_JOURNAL_BYTES = 64 * 1024;
+
+function isIsoDate(value) {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
+  try { return new Date(value).toISOString() === value; } catch { return false; }
+}
+
+/** Validate the non-secret, versioned metadata needed to resume or roll back a restore. */
+export function validateRestoreJournal(journal) {
+  if (!journal || typeof journal !== 'object' || Array.isArray(journal)) {
+    throw new Error('Restore journal must be an object.');
+  }
+  if (journal.version !== RESTORE_JOURNAL_VERSION) throw new Error('Unsupported restore journal version.');
+  if (typeof journal.transactionId !== 'string' || !ID.test(journal.transactionId)) {
+    throw new Error('Restore journal transaction ID is invalid.');
+  }
+  if (!RESTORE_PHASES.includes(journal.phase)) throw new Error('Restore journal phase is invalid.');
+  if (!isIsoDate(journal.createdAt) || !isIsoDate(journal.updatedAt) || journal.updatedAt < journal.createdAt) {
+    throw new Error('Restore journal timestamps are invalid.');
+  }
+  const target = journal.target;
+  if (!target || typeof target !== 'object' || !isAbsolute(target.dataDir) || !isAbsolute(target.configDir)) {
+    throw new Error('Restore journal target paths must be absolute.');
+  }
+  const candidate = journal.candidate;
+  if (!candidate || typeof candidate !== 'object'
+    || !HASH.test(candidate.backupSha256 || '')
+    || !HASH.test(candidate.databaseSha256 || '')
+    || !HASH.test(candidate.vaultInventorySha256 || '')
+    || !HASH.test(candidate.configInventorySha256 || '')) {
+    throw new Error('Restore journal candidate fingerprints are invalid.');
+  }
+  return journal;
+}
+
+/**
+ * Create the initial PREPARED record. Fingerprints are hashes only; never put secrets or
+ * document contents in a restore journal.
+ */
+export function createRestoreJournal({ transactionId = randomBytes(16).toString('hex'), target, candidate, now = new Date() }) {
+  const timestamp = now.toISOString();
+  return validateRestoreJournal({
+    version: RESTORE_JOURNAL_VERSION,
+    transactionId,
+    phase: 'PREPARED',
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    target: { dataDir: resolve(target?.dataDir || ''), configDir: resolve(target?.configDir || '') },
+    candidate: {
+      backupSha256: candidate?.backupSha256,
+      databaseSha256: candidate?.databaseSha256,
+      vaultInventorySha256: candidate?.vaultInventorySha256,
+      configInventorySha256: candidate?.configInventorySha256,
+    },
+  });
+}
+
+/** Return a new journal at the next permitted phase; never mutate the caller's record. */
+export function transitionRestoreJournal(journal, nextPhase, now = new Date()) {
+  validateRestoreJournal(journal);
+  if (!NEXT_PHASES[journal.phase]?.includes(nextPhase)) {
+    throw new Error(`Invalid restore journal transition: ${journal.phase} -> ${nextPhase}.`);
+  }
+  const updatedAt = now.toISOString();
+  if (updatedAt < journal.updatedAt) throw new Error('Restore journal time cannot move backwards.');
+  return validateRestoreJournal({ ...journal, phase: nextPhase, updatedAt });
+}
+
+/**
+ * Atomically replace a journal file: write+fsync a private sibling temp file, rename it,
+ * then fsync the containing directory. The parent directory must already exist.
+ */
+export async function writeRestoreJournal(journalPath, journal) {
+  validateRestoreJournal(journal);
+  const targetPath = resolve(journalPath);
+  const directory = dirname(targetPath);
+  const name = basename(targetPath);
+  const info = await lstat(targetPath).catch((err) => {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  });
+  if (info && (info.isSymbolicLink() || !info.isFile())) {
+    throw new Error('Restore journal path is not a regular file; refusing to replace it.');
+  }
+
+  const temporaryPath = join(directory, `.${name}.${randomBytes(12).toString('hex')}.tmp`);
+  let handle;
+  try {
+    handle = await open(temporaryPath, 'wx', 0o600);
+    await handle.writeFile(JSON.stringify(journal));
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await rename(temporaryPath, targetPath);
+    const directoryHandle = await open(directory, constants.O_RDONLY | (constants.O_DIRECTORY || 0));
+    try {
+      await directoryHandle.sync();
+    } finally {
+      await directoryHandle.close();
+    }
+  } catch (err) {
+    try { await handle?.close(); } catch {}
+    try { await rm(temporaryPath, { force: true }); } catch {}
+    throw err;
+  }
+}
+
+/** Read a bounded journal without following a symbolic link. */
+export async function readRestoreJournal(journalPath) {
+  const targetPath = resolve(journalPath);
+  const info = await lstat(targetPath);
+  if (info.isSymbolicLink() || !info.isFile()) throw new Error('Restore journal is not a regular file.');
+  if (info.size > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
+  let parsed;
+  try {
+    parsed = JSON.parse(await readFile(targetPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`Restore journal is unreadable or malformed: ${err.message}`);
+  }
+  return validateRestoreJournal(parsed);
+}
