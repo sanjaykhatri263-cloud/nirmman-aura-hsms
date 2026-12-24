@@ -77,6 +77,14 @@ describe('installable app delivery', () => {
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-security-policy'), /worker-src 'self'/);
     assert.match(response.headers.get('content-security-policy'), /manifest-src 'self'/);
-    assert.match(await response.text(), /manifest\.webmanifest/);
+    const page = await response.text();
+    assert.match(page, /manifest\\.webmanifest/);
+    assert.match(page, /data-pwa-install/);
+    assert.match(page, /data-ios-install-hint/);
+    const clientScript = await fetch(`${base}/static/app.js`);
+    assert.equal(clientScript.status, 200);
+    const clientCode = await clientScript.text();
+    assert.match(clientCode, /beforeinstallprompt/);
+    assert.match(clientCode, /navigator\\.serviceWorker\\.register/);
   });
 });
