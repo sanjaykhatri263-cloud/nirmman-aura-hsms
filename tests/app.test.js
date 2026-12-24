@@ -554,7 +554,7 @@ describe('society app', () => {
     assert.equal(assigned.status, 303);
     assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 1);
-    const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email = 'secretary@example.invalid'").id;
+    const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id;
     const reassignPage = await chair.get('/admin/requests');
     const reassigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(reassignPage.text), assignee_user_id: String(secretaryId) });
     assert.equal(reassigned.status, 303);
