@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
 import { appendAudit, verifyAuditChain } from '../src/audit.js';
 import { applyRetention, createBackup, FORMAT_MAGIC, listBackups, restoreBackup, verifyBackup } from '../src/backup.js';
-import { encryptBuffer, sha256Hex } from '../src/crypto.js';
+import { encryptBuffer, keyFingerprint, sha256Hex } from '../src/crypto.js';
 import { tarEnd, tarEntry } from '../src/tar.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
@@ -23,6 +23,7 @@ async function liveSociety(dir) {
   const vaultDir = join(dir, 'vault');
   await mkdir(vaultDir, { recursive: true });
   const vaultKey = randomBytes(32);
+  db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('key_fingerprint', keyFingerprint(vaultKey));
   await writeFile(join(vaultDir, 'sample.bin'), encryptBuffer(vaultKey, Buffer.from('secret document bytes')));
   const configDir = join(dir, 'config');
   await mkdir(configDir, { recursive: true });
@@ -42,7 +43,7 @@ function sealRaw(tar, passphrase) {
 
 test('backup is sealed, verifies, and restores into a fresh folder with identical data', async () => {
   const src = await makeTempDir();
-  const { db, vaultDir, configDir } = await liveSociety(src);
+  const { db, vaultDir, configDir, vaultKey } = await liveSociety(src);
   try {
     const backupDir = join(src, 'backups');
     const out = await createBackup({
@@ -74,6 +75,7 @@ test('backup is sealed, verifies, and restores into a fresh folder with identica
     const restored = await restoreBackup({
       file: out.file,
       passphrase: PASS,
+      masterKey: vaultKey,
       dataDir: dst,
       vaultDir: join(dst, 'vault'),
       dbPath,
@@ -211,11 +213,54 @@ test('restore refuses a backup that fails verification and leaves the live datab
     const dbPath = join(dst, 'hsms.db');
     await writeFile(dbPath, 'LIVE DATA THAT MUST SURVIVE');
     await assert.rejects(
-      restoreBackup({ file: out.file, passphrase: 'wrong wrong wrong', dataDir: dst, vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config') }),
+      restoreBackup({ file: out.file, passphrase: 'wrong wrong wrong', masterKey: vaultKey, dataDir: dst, vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config') }),
       /failed verification/,
     );
     assert.equal(await readFile(dbPath, 'utf8'), 'LIVE DATA THAT MUST SURVIVE');
     assert.equal((await readdir(dst)).filter((n) => n.startsWith('.restore-')).length, 0, 'no staging folder left behind');
+  } finally {
+    db.close();
+    await rm(src, { recursive: true, force: true });
+    await rm(dst, { recursive: true, force: true });
+  }
+});
+
+
+test('restore refuses a mismatched or missing master key before changing live database, vault or config', async () => {
+  const src = await makeTempDir();
+  const { db, vaultDir, configDir, vaultKey } = await liveSociety(src);
+  const dst = await makeTempDir();
+  try {
+    const out = await createBackup({ db, vaultDir, configDir, backupDir: join(src, 'b'), passphrase: PASS });
+    const dbPath = join(dst, 'hsms.db');
+    const liveDbBytes = Buffer.from('LIVE DATABASE MUST SURVIVE');
+    const liveVaultBytes = Buffer.from('LIVE VAULT MUST SURVIVE');
+    const liveConfigBytes = Buffer.from('LIVE CONFIG MUST SURVIVE');
+    await writeFile(dbPath, liveDbBytes);
+    await mkdir(join(dst, 'vault'), { recursive: true });
+    await writeFile(join(dst, 'vault', 'live.bin'), liveVaultBytes);
+    await mkdir(join(dst, 'config'), { recursive: true });
+    await writeFile(join(dst, 'config', 'live.json'), liveConfigBytes);
+
+    await assert.rejects(
+      restoreBackup({
+        file: out.file, passphrase: PASS, masterKey: randomBytes(32), dataDir: dst,
+        vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config'),
+      }),
+      /does not match this backup/,
+    );
+    assert.deepEqual(await readFile(dbPath), liveDbBytes);
+    assert.deepEqual(await readFile(join(dst, 'vault', 'live.bin')), liveVaultBytes);
+    assert.deepEqual(await readFile(join(dst, 'config', 'live.json')), liveConfigBytes);
+
+    await assert.rejects(
+      restoreBackup({
+        file: out.file, passphrase: PASS, dataDir: dst,
+        vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config'),
+      }),
+      /HSMS_MASTER_KEY is required/,
+    );
+    assert.deepEqual(await readFile(dbPath), liveDbBytes);
   } finally {
     db.close();
     await rm(src, { recursive: true, force: true });
@@ -234,6 +279,7 @@ test('restore over a live database first writes a verified pre-restore backup', 
     const restored = await restoreBackup({
       file: out.file,
       passphrase: PASS,
+      masterKey: vaultKey,
       dataDir: dst,
       vaultDir: join(dst, 'vault'),
       dbPath,
