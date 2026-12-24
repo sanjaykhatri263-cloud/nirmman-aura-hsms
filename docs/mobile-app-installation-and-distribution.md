@@ -49,8 +49,8 @@ Do not publish an APK from an unknown source or ask residents to enable Android 
 
 1. Confirm the production hostname and HTTPS origin; the public static demo is never the live application and must not be used for real member records.
 2. Confirm ClearBlock brand/icon assets and Nirmman Aura tenant naming.
-3. Implemented in PR #199: standalone manifest, existing ClearBlock SVG launcher mark, root-scoped service worker, Android install-prompt affordance and iOS Safari Add to Home Screen hint. Final icon-size/platform validation remains open.
-4. Added automated tests in PR #199 for manifest response/MIME type, root service-worker scope, public-static cache allow-list and CSP. Additional browser-level tests for sign-out/account switching and install-prompt feature detection remain open.
+3. Implemented in PR #199: standalone manifest, dedicated 192×192 and 512×512 SVG launcher assets, root-scoped service worker, Android install-prompt affordance and iOS Safari Add to Home Screen hint. Native iOS PNG icon and device-level validation remain open.
+4. Added automated tests in PR #199 for manifest response/MIME type, launcher icon dimensions/routes, root service-worker scope, public-static cache allow-list, install UI hooks and CSP. Browser-level tests for sign-out/account switching and real install-prompt behaviour remain open.
 5. Run full application tests, security checks, public-demo build/audit and dependency/build checks.
 6. Perform manual Android Chrome and iOS Safari installation tests, then verify installed launch, sign-in, OTP, file upload/download, navigation, sign-out and account switching.
 7. Complete privacy policy, terms, support contact, app-store metadata, screenshots, age/content declarations, data-safety/privacy disclosures and developer-account ownership.
