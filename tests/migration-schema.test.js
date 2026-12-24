@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v47 adds member-safe request history and preserves existing records',()=>{
+test('schema v48 adds member-safe request history and preserves existing records',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -16,7 +16,7 @@ test('schema v47 adds member-safe request history and preserves existing records
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,47);
+  assert.equal(one(db,'PRAGMA user_version').user_version,48);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(db.prepare('PRAGMA table_info(procurement_requests)').all().some(column=>column.name==='resolution_id'));
   assert.ok(db.prepare('PRAGMA index_list(procurement_requests)').all().some(index=>index.name==='procurement_requests_resolution_idx'));
@@ -67,9 +67,23 @@ test('schema v47 adds member-safe request history and preserves existing records
   assert.equal(one(db, 'SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ?', legacyRequest).n, 0, 'migration must not fabricate historical request events');
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,47);
+  assert.equal(one(db,'PRAGMA user_version').user_version,48);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-MEMBER'").entity,'MEMBERS');
+});
+
+
+test('schema v48 composes after the reserved v47 security migration and is idempotent', () => {
+  db = openDatabase(':memory:');
+  db.exec('PRAGMA user_version = 47');
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index => index.name === 'member_request_events_history_idx'));
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_update'").get());
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.equal(one(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='member_request_events'").n, 1);
 });
