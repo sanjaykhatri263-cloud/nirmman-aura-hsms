@@ -1889,18 +1889,19 @@ describe('society app', () => {
 
   test('migration CSV template downloads work for canonical and India-register profiles', async () => {
     const cases = [
-      ['/admin/migration/template?entity=FLATS', 'wing,number,floor,carpet_sqft,occupancy'],
-      ['/admin/migration/template?entity=FLATS&profile=india_register', 'building,flat_no,floor_no,carpet_area_sqft,occupancy_status'],
-      ['/admin/migration/template?entity=MEMBERS', 'wing,number,name,email,phone,relation'],
-      ['/admin/migration/template?entity=VENDORS', 'name,category,contact_person,phone,email,notes'],
-      ['/admin/migration/template?entity=ASSETS', 'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes'],
+      ['/admin/migration/template?entity=FLATS', 'wing,number,floor,carpet_sqft,occupancy', 'A,101,1,650,OWNER_OCCUPIED'],
+      ['/admin/migration/template?entity=FLATS&profile=india_register', 'building,flat_no,floor_no,carpet_area_sqft,occupancy_status', 'A,101,1,650,OWNER_OCCUPIED'],
+      ['/admin/migration/template?entity=MEMBERS', 'wing,number,name,email,phone,relation', 'Demo Member'],
+      ['/admin/migration/template?entity=VENDORS', 'name,category,contact_person,phone,email,notes', 'Demo Lift Services'],
+      ['/admin/migration/template?entity=ASSETS', 'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes', 'Demo Fire Pump'],
     ];
-    for (const [path, expectedHeader] of cases) {
+    for (const [path, expectedHeader, expectedSample] of cases) {
       const response = await chair.get(path);
       assert.equal(response.status, 200, path);
       assert.match(response.headers.get('content-type') || '', /text\/csv/i, path);
       assert.ok(response.text.includes(expectedHeader), path + ' should contain the expected CSV header');
-      assert.ok(response.text.includes('Sample only') || response.text.includes('Demo'), path + ' should contain a safe sample row');
+      assert.ok(response.text.includes(expectedSample), path + ' should contain the expected sample row');
+      assert.ok(response.raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), path + ' should include a UTF-8 BOM');
     }
   });
 
