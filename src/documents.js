@@ -158,10 +158,9 @@ export async function readDocument({ db, vault, documentId, version }) {
 export function documentCompleteness(db, flatId, relation = 'OWNER', userId = null) {
   let rows;
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
-    rows = many(db, `SELECT d.doc_type, d.status FROM documents d
-      LEFT JOIN users uploader ON uploader.id = d.uploaded_by
-      WHERE d.flat_id = ? AND d.scope = 'FLAT' AND d.status != 'REJECTED'
-        AND (uploader.relation IS NULL OR uploader.relation NOT IN ('TENANT','FAMILY'))`, flatId);
+    rows = many(db, `SELECT doc_type, status FROM documents
+      WHERE flat_id = ? AND scope = 'FLAT' AND status != 'REJECTED'
+        AND COALESCE(uploader_relation_at_upload, '') NOT IN ('TENANT','FAMILY')`, flatId);
   } else {
     rows = many(db, `SELECT doc_type, status FROM documents
       WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ? AND status != 'REJECTED'`, flatId, userId ?? -1);
