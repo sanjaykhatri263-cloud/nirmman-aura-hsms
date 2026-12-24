@@ -37,6 +37,21 @@ test('login-code notifications deliver the code but never persist it in SQLite',
     const stored = one(db, 'SELECT body FROM notifications WHERE idempotency_key = ?', 'new-otp');
     assert.doesNotMatch(stored.body, new RegExp(code));
     assert.match(stored.body, /intentionally not retained/);
+
+    run(db, `INSERT INTO notifications
+      (idempotency_key, channel, recipient, template, body, status, error, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    'otp:legacy-other-template', 'sms', '9999999999', 'legacy_template',
+    'OTP 777888', 'FAILED', 'echoed 777888', new Date().toISOString());
+    migrate(db);
+    const prefixedLegacy = one(db, 'SELECT body, error FROM notifications WHERE idempotency_key = ?', 'otp:legacy-other-template');
+    assert.doesNotMatch(prefixedLegacy.body, /777888/);
+    assert.equal(prefixedLegacy.error, null);
+
+    const logs = [];
+    const consoleNotifier = createNotifier({ db, provider: 'console', dryRun: false, logger: { log: (line) => logs.push(line) } });
+    await consoleNotifier.send({ key: 'console-otp', channel: 'sms', to: '9999999999', template: 'login_code', body: 'Your code is 112233', transactional: true });
+    assert.doesNotMatch(logs.join(' '), /112233/);
   } finally {
     db.close();
   }
