@@ -109,6 +109,6 @@ test('built-in PDF reader enforces an aggregate inflation budget across streams'
 test('migration correction and warning reports use the shared formula-safe CSV encoder', () => {
   const correction = buildCorrectionReport([{ row: 2, code: 'BAD', message: '   =1+1' }]);
   const warning = buildWarningReport([{ row: 3, code: 'WARN', message: '\n=1+1' }]);
-  assert.match(correction, /'   =1\\+1/);
-  assert.match(warning, /'\n=1\\+1/);
+  assert.match(correction, /'   =1\+1/);
+  assert.match(warning, /'\n=1\+1/);
 });
