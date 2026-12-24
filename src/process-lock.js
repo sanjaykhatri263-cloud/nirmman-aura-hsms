@@ -17,7 +17,8 @@ function isContention(err) {
  * @param {string} dataDir Stable, environment-derived society data directory.
  * @returns {{ path: string, release: () => void }}
  */
-export function acquireProcessLock(dataDir) {
+export function acquireProcessLock(dataDir, configDir) {
+  if (typeof configDir !== 'string' || !configDir) throw new Error('A stable society config directory is required when acquiring the process lock.');
   mkdirSync(resolve(dataDir), { recursive: true, mode: 0o700 });
   const canonicalDir = realpathSync(resolve(dataDir));
   // Do not chmod an existing society data directory: changing its permissions can break
@@ -82,14 +83,15 @@ export function acquireProcessLock(dataDir) {
       if (closeError) throw closeError;
     },
   };
-  activeLocks.set(handle, path);
+  activeLocks.set(handle, { path, configPath: resolve(configDir) });
   return handle;
 }
 
 /** Ensure a caller holds a live lock for this exact society data directory. */
-export function assertProcessLock(processLock, dataDir) {
+export function assertProcessLock(processLock, dataDir, configDir) {
   const expectedPath = join(realpathSync(resolve(dataDir)), '.hsms-process-lock.sqlite');
-  if (!processLock || activeLocks.get(processLock) !== expectedPath) {
+  const ownership = processLock && activeLocks.get(processLock);
+  if (!ownership || ownership.path !== expectedPath || typeof configDir !== 'string' || ownership.configPath !== resolve(configDir)) {
     throw new Error('An active society process lock is required before restoring live data.');
   }
 }
