@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { deflateSync } from 'node:zlib';
+import { csvCell } from '../src/pages/common.js';
+import { extractBuiltinPdfText } from '../src/textEngines.js';
 import { test } from 'node:test';
 import { createNotifier } from '../src/notify.js';
 import { buildCsvTemplate } from '../src/migration.js';
@@ -45,4 +48,30 @@ test('migration CSV templates contain a UTF-8 BOM and real CRLF row separators',
   assert.equal(text.split('\r\n').length, 2);
   assert.doesNotMatch(text, /\\r\\n/, 'the file must not contain literal escape sequences');
   assert.doesNotMatch(text, /\\uFEFF/, 'the file must not contain a literal BOM escape');
+});
+
+test('shared CSV encoder neutralises formula-like text, including leading whitespace', () => {
+  assert.equal(csvCell('=1+1'), "'=1+1");
+  assert.equal(csvCell('   =HYPERLINK("https://example.invalid")'), "'   =HYPERLINK(""https://example.invalid"")");
+  assert.equal(csvCell('\t=1+1'), "'\t=1+1");
+  assert.equal(csvCell('-not a numeric value'), "'-not a numeric value");
+  assert.equal(csvCell(-125), '-125', 'numeric values retain their numeric representation');
+  assert.equal(csvCell('Lift, maintenance'), '"Lift, maintenance"');
+});
+
+test('built-in PDF reader skips compressed streams that exceed the decompression ceiling', () => {
+  const payload = Buffer.from('BT (This text must not be expanded without a limit) Tj ET');
+  const normal = Buffer.concat([
+    Buffer.from('%PDF-1.4\n<< /Filter /FlateDecode >>\nstream\n'),
+    deflateSync(payload),
+    Buffer.from('\nendstream\n%%EOF'),
+  ]);
+  assert.match(extractBuiltinPdfText(normal), /This text must not be expanded/);
+
+  const bomb = Buffer.concat([
+    Buffer.from('%PDF-1.4\n<< /Filter /FlateDecode >>\nstream\n'),
+    deflateSync(Buffer.from('A'.repeat(3 * 1024 * 1024))),
+    Buffer.from('\nendstream\n%%EOF'),
+  ]);
+  assert.equal(extractBuiltinPdfText(bomb), '');
 });
