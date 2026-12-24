@@ -36,6 +36,20 @@ test('production preflight detects a backup passphrase that reuses the master ke
   assert.ok(result.blockers.some((item) => item.includes('Use a backup passphrase different from HSMS_MASTER_KEY')));
 });
 
+test('production preflight rejects equivalent master-key encodings and whitespace-only passphrases', () => {
+  const key = Buffer.alloc(32, 7);
+  for (const encoded of [key.toString('base64').replace(/=+$/, ''), key.toString('base64url'), key.toString('hex'), ` ${key.toString('base64')} `]) {
+    const config = readyConfig();
+    config.backupPassphrase = encoded;
+    const result = productionPreflight(config);
+    assert.equal(result.ready, false, `rejected reused key encoding: ${encoded.slice(0, 12)}`);
+    assert.ok(result.blockers.some((item) => item.includes('different from HSMS_MASTER_KEY')));
+  }
+  const spaces = readyConfig();
+  spaces.backupPassphrase = '                ';
+  assert.equal(productionPreflight(spaces).ready, false);
+});
+
 test('production preflight blocks insecure URL, in-repository data, missing off-site backup and weak secrets', () => {
   const config = readyConfig();
   config.publicUrl = 'http://society.example.org';
