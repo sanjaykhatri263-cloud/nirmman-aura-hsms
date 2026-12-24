@@ -663,6 +663,8 @@ function acknowledgeNotice(r) {
 }
 
 function requestEventTimeline(events, legacyNote, legacyUpdatedAt) {
+  const latestProgress = [...events].reverse().find((event) => event.event_type === 'PROGRESS_UPDATED');
+  const showLegacyNote = Boolean(legacyNote && (!latestProgress || latestProgress.member_message !== legacyNote));
   const labels = {
     REQUEST_RECEIVED: 'Request received',
     OWNER_ASSIGNED: 'Office owner assigned',
@@ -678,7 +680,12 @@ function requestEventTimeline(events, legacyNote, legacyUpdatedAt) {
         <p>${event.member_message}</p>
         <small class="muted">${fmtDateTime(event.created_at)}</small>
       </li>`)}
-    </ol>`;
+    </ol>${showLegacyNote ? html`<div class="request-progress-legacy">
+      <strong>Latest saved update</strong>
+      <p>${legacyNote}</p>
+      ${legacyUpdatedAt ? html`<small class="muted">Updated ${fmtDateTime(legacyUpdatedAt)}</small>` : ''}
+      <p class="muted">This saved update is retained from before the recorded event history.</p>
+    </div>` : ''}`;
   }
   if (legacyNote) {
     return html`<div class="request-progress-legacy">
