@@ -107,6 +107,7 @@ test('restore CLI acquires the lock before reading mutable society configuration
     const [code] = await once(child, 'exit');
     assert.notEqual(code, 0);
     assert.match(stderr, /society\.json|ENOENT/);
+    assert.equal(existsSync(join(dataDir, '.hsms-process-lock.sqlite')), true, 'lock DB must exist before config parsing fails');
     const lock = acquireProcessLock(dataDir);
     lock.release();
   } finally {
