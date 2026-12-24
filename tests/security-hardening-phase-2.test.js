@@ -115,7 +115,7 @@ test('legacy OTP rows containing both digits and "intentionally not retained" ar
 test('migrate fails safely when WAL truncation is blocked by a concurrent reader and clears once released', async () => {
   const dir = await makeTempDir('clearblock-wal-busy-');
   const dbPath = join(dir, 'hsms.db');
-  const writer = openDatabase(dbPath);
+  let writer = openDatabase(dbPath);
   const reader = openDatabase(dbPath);
   try {
     migrate(writer);
@@ -323,28 +323,33 @@ test('WAL checkpoint recovery runs after a busy failure even when the retry scru
     const walWhileBusy = existsSync(walPath) ? readFileSync(walPath) : Buffer.alloc(0);
     assert.equal(walWhileBusy.includes(Buffer.from('774411')), true, 'WAL still retains pre-scrub OTP bytes while busy');
 
-    // 4. Release the reader without closing writer (no SQLite auto-checkpoint on close).
-    reader.exec('ROLLBACK;');
+    // 4. Close the original writer while the reader still holds its WAL snapshot.
+    // This simulates the application process stopping after the failed checkpoint.
+    writer.close();
 
-    // 5. Re-run migrate() WITHOUT inserting another OTP (scrub changes zero rows).
+    // 5. Release the reader, then open a fresh writer connection to the same database.
+    reader.exec('ROLLBACK;');
+    writer = openDatabase(dbPath);
+
+    // 6. Retry startup migration WITHOUT inserting another OTP (scrub changes zero rows).
     migrate(writer);
 
-    // 6. Confirm recovery cleared the pending marker and kept verified=1.
+    // 7. Confirm recovery cleared the pending marker and kept verified=1.
     assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_pending'), null);
     assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_verified_v1'), '1');
 
-    // 7. Verify OTP bytes are gone from both main DB and WAL.
+    // 8. Verify OTP bytes are gone from both main DB and WAL.
     const dbBytes = readFileSync(dbPath);
     const walAfter = existsSync(walPath) ? readFileSync(walPath) : Buffer.alloc(0);
     assert.equal(dbBytes.includes(Buffer.from('774411')), false, 'main DB must not contain scrubbed OTP bytes');
     assert.equal(walAfter.includes(Buffer.from('774411')), false, 'WAL must not contain scrubbed OTP bytes after recovery');
 
-    // 8. Verify an ordinary subsequent startup/migration remains successful and idempotent.
+    // 9. Verify an ordinary subsequent startup/migration remains successful and idempotent.
     migrate(writer);
     assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_pending'), null);
     assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_verified_v1'), '1');
 
-    // 9. Verify upgrade from a prior state without otp_wal_checkpoint_verified_v1 also recovers.
+    // 10. Verify upgrade from a prior state without otp_wal_checkpoint_verified_v1 also recovers.
     run(writer, "DELETE FROM meta WHERE key = 'migration:otp_wal_checkpoint_verified_v1'");
     reader.exec('BEGIN; SELECT id FROM notifications LIMIT 1;');
     assert.throws(() => migrate(writer), /WAL truncation could not complete.*busy=1/);
