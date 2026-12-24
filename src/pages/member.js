@@ -56,7 +56,7 @@ function flatDocumentsVisibleTo(r, flatId) {
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
     return many(r.c.db, `SELECT d.* FROM documents d
       WHERE d.flat_id = ?
-        AND NOT (d.doc_type = 'LEASE_AGREEMENT' AND EXISTS (
+        AND NOT EXISTS (
           SELECT 1 FROM users uploader
           WHERE uploader.id = d.uploaded_by AND uploader.relation IN ('TENANT','FAMILY')
         ))
@@ -75,7 +75,7 @@ function readableDocument(r, id) {
   const ownFlat = doc !== null && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
   const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
   const ownerDocument = ownFlat && ownerOrCoOwner
-    && !(doc.doc_type === 'LEASE_AGREEMENT' && ['TENANT', 'FAMILY'].includes(doc.uploader_relation));
+    && !['TENANT', 'FAMILY'].includes(doc.uploader_relation);
   const personalDocument = ownFlat && doc.uploaded_by === r.user.id;
   if (!doc || (!shared && !ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
