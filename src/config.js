@@ -6,11 +6,6 @@ import { deriveSubkey, parseMasterKey } from './crypto.js';
 export const APP_VERSION = '1.0.0';
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-/**
- * Reads configuration from environment variables and the two JSON files in config/.
- * Secrets come only from the environment. They are never written to disk or to logs.
- * @param {Record<string, string|undefined>} [env]
- */
 /** Stable path bootstrap: intentionally does not read mutable society/rules JSON. */
 export function resolveConfigPaths(env = process.env) {
   return {
