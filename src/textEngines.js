@@ -131,8 +131,12 @@ export function extractBuiltinPdfText(buffer) {
         // A failed/oversized compressed stream exhausts the aggregate budget; stop scanning it.
         inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
       }
-    } else {
+    } else if (raw.length <= MAX_PDF_STREAM_BYTES
+      && raw.length <= MAX_TOTAL_INFLATED_BYTES - inflatedBytes) {
       content = raw.toString('latin1');
+      inflatedBytes += raw.length;
+    } else {
+      inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
     }
     if (content) {
       for (const line of textOperators(content)) {
