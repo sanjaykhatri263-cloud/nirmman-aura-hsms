@@ -729,6 +729,10 @@ async function main() {
   let app = null;
   let server = null;
   try {
+    // Fail closed before seeding or producing any public-demo artifacts.
+    const config = loadConfig(env);
+    assertPublicSafeSocietyConfig(config.society);
+
     const seeded = spawnSync(
       process.execPath,
       ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--no-source-roster', '--chairman-name', CHAIRMAN.name, '--chairman-contact', CHAIRMAN.contact],
@@ -736,8 +740,7 @@ async function main() {
     );
     must(seeded.status === 0, `Seeding the sample society failed: ${seeded.stderr.trim()}`);
 
-    app = createApp(loadConfig(env));
-    assertPublicSafeSocietyConfig(app.c.config.society);
+    app = createApp(config);
     server = createServer(app.handler);
     await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
     const base = `http://127.0.0.1:${server.address().port}`;
