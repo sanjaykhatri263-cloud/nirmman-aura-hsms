@@ -188,3 +188,19 @@ This work is not complete because ordinary restore tests pass. It is complete on
 - an independent reviewer challenges the state machine, path handling, lock protocol and durability guarantees.
 
 **Release status:** failure-atomic restore remains a critical release blocker until these criteria are demonstrated. This document itself is a design aid, not an implementation or operational restore certification.
+
+
+## 11. Source-review findings to carry into implementation
+
+A focused source review of the parent implementation confirms these additional constraints. These are code-level observations, not hypothetical design preferences:
+
+1. **The restore CLI does not acquire a lock.** `scripts/restore.js` reads `config.lockPath`, parses a PID and refuses only if that PID appears alive. It then proceeds without creating or holding an exclusive lock. A server can start after this check and race the restore.
+2. **The server lock acquisition is also check-then-write.** `src/server.js` reads the PID file, checks liveness, and then uses `writeFileSync` without exclusive creation or an OS-level lock. Two server processes can both pass the check and overwrite the same lock file. PID reuse and stale-file handling are additional concerns.
+3. **The current startup order is earlier than the lock.** `src/server.js` calls `loadConfig()` before acquiring the lock. `loadConfig()` reads `society.json` and `rules.json`; recovery therefore cannot simply be inserted after the existing call and still meet the pre-configuration recovery requirement.
+4. **Environment-derived paths need a small bootstrap layer.** The recovery/lock bootstrap must derive only the stable data/config directory paths from environment variables and defaults, without parsing mutable society JSON. It must validate canonical paths and ensure the journal and lock are bound to the intended society data directory before any mutation.
+5. **The current safety backup is not rollback.** `restoreBackup()` creates a pre-restore backup by opening the live SQLite database and reading the live vault/config. It is a useful recovery artifact, but it does not automatically return the live installation to its previous generation after a partial cutover. The new transaction must preserve and verify rollback material before the first live mutation.
+6. **Lock lifetime and ownership must be explicit.** The server must hold its exclusive ownership for the entire period in which it has an open database. The restore CLI must hold the same exclusion from before inspecting mutable live state until commit/rollback and cleanup reach a safe journalled point. Release must prove ownership (for example, by an OS lock handle or an unguessable owner token) and must not unlink a successor's lock.
+7. **Avoid a self-deadlock during startup recovery.** If startup acquires the exclusive lock and then calls recovery, recovery must accept the already-held lock context rather than trying to acquire the same lock again. Conversely, no public helper should silently skip locking when called without a validated owner context.
+
+Implementation must add regression tests that demonstrate: two simultaneous server starts cannot both acquire ownership; restore and server startup cannot overlap; a restore attempt cannot slip between stale-PID inspection and lock acquisition; and lock release by an old process cannot remove a newer owner's lock. These are mandatory acceptance tests, not optional hardening.
+
