@@ -543,9 +543,12 @@ describe('society app', () => {
     const auditorPage = await auditor.get('/admin/requests');
     const deniedAssign = await auditor.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(auditorPage.text), assignee_user_id: String(chairId) });
     assert.equal(deniedAssign.status, 403);
+    const deniedProgress = await auditor.post(`/admin/requests/${request.id}/update`, { _csrf: csrfOf(auditorPage.text), progress_note: 'Unauthorised update must not be recorded.' });
+    assert.equal(deniedProgress.status, 403);
     const deniedResolve = await auditor.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(auditorPage.text) });
     assert.equal(deniedResolve.status, 403);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 0);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'PROGRESS_UPDATED'", request.id).n, 0);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'RESOLVED'", request.id).n, 0);
     const assigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(page.text), assignee_user_id: String(chairId) });
     assert.equal(assigned.status, 303);
@@ -560,6 +563,11 @@ describe('society app', () => {
     const sameOwner = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(sameOwnerPage.text), assignee_user_id: String(secretaryId) });
     assert.equal(sameOwner.status, 303);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 2);
+    const returnOwnerPage = await chair.get('/admin/requests');
+    const returnOwner = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(returnOwnerPage.text), assignee_user_id: String(chairId) });
+    assert.equal(returnOwner.status, 303);
+    assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 3);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_ASSIGNED' AND entity_id = ?", String(request.id)));
     const personalQueue = await chair.get('/admin/my-work');
     assert.match(personalQueue.text, /The carpet area on my flat record looks wrong/);
@@ -577,6 +585,7 @@ describe('society app', () => {
     const feedbackPage = await member.get('/me/requests');
     assert.match(feedbackPage.text, /How was the resolution/);
     const otherMemberPage = await b101.get('/me/requests');
+    assert.doesNotMatch(otherMemberPage.text, /The carpet area on my flat record looks wrong/);
     const otherMemberFeedback = await b101.post(`/me/requests/${request.id}/feedback`, {
       _csrf: csrfOf(otherMemberPage.text), rating: '5', comment: 'Not my request.',
     });
