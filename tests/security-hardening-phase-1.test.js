@@ -5,8 +5,9 @@ import { extractBuiltinPdfText } from '../src/textEngines.js';
 import { test } from 'node:test';
 import { createNotifier } from '../src/notify.js';
 import { buildCsvTemplate } from '../src/migration.js';
-import { run, one } from '../src/db.js';
+import { run, one, migrate } from '../src/db.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
+import { buildCorrectionReport, buildWarningReport } from '../src/migration-core.js';
 
 test('login-code notifications deliver the code but never persist it in SQLite', async () => {
   const dir = await makeTempDir('clearblock-otp-redaction-');
@@ -19,6 +20,7 @@ test('login-code notifications deliver the code but never persist it in SQLite',
     'legacy-otp', 'sms', '9999999999', 'login_code',
     'Your login code is 123456. It expires in 10 minutes.', 'FAILED', 'provider echoed 123456', new Date().toISOString());
 
+    migrate(db); // legacy cleanup belongs to the database migration, not notifier construction
     const notifier = createNotifier({ db, provider: 'memory', dryRun: false });
     const legacy = one(db, 'SELECT body FROM notifications WHERE idempotency_key = ?', 'legacy-otp');
     assert.doesNotMatch(legacy.body, /123456/);
@@ -74,4 +76,11 @@ test('built-in PDF reader skips compressed streams that exceed the decompression
     Buffer.from('\nendstream\n%%EOF'),
   ]);
   assert.equal(extractBuiltinPdfText(bomb), '');
+});
+
+test('migration correction and warning reports use the shared formula-safe CSV encoder', () => {
+  const correction = buildCorrectionReport([{ row: 2, code: 'BAD', message: '   =1+1' }]);
+  const warning = buildWarningReport([{ row: 3, code: 'WARN', message: '\\n=1+1' }]);
+  assert.match(correction, /'   =1\\+1/);
+  assert.match(warning, /'\\n=1\\+1/);
 });
