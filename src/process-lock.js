@@ -136,8 +136,8 @@ export function assertProcessLock(processLock, dataDir, configDir) {
   let requested;
   try {
     requested = inspectConfigDirectory(configDir);
-  } catch (error) {
-    throw new Error(`The requested society config directory is not safe: ${error.message}`, { cause: error });
+  } catch {
+    throw new Error('An active society process lock is required before restoring live data.');
   }
   if (requested.canonicalPath !== ownership.configPath
     || requested.dev !== ownership.configDev || requested.ino !== ownership.configIno) {
