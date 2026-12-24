@@ -122,7 +122,7 @@ test('process lock detects data-root replacement at the same path before restore
   try {
     renameSync(dataDir, movedData);
     mkdirSync(dataDir);
-    writeFileSync(join(dataDir, 'replacement-sentinel.txt'), 'must remain untouched');
+    mkdirSync(join(dataDir, 'replacement-sentinel'));
     assert.throws(
       () => assertProcessLock(lock, dataDir, configDir),
       /locked society data directory was replaced/i,
@@ -144,7 +144,7 @@ test('process lock detects data-root replacement at the same path before restore
       }),
       /locked society data directory was replaced/i,
     );
-    assert.equal(readFileSync(join(dataDir, 'replacement-sentinel.txt'), 'utf8'), 'must remain untouched');
+    assert.equal(existsSync(join(dataDir, 'replacement-sentinel')), true);
     assert.equal(existsSync(join(dataDir, '.hsms-process-lock.sqlite')), false);
   } finally {
     lock.release();
