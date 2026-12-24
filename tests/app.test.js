@@ -443,6 +443,49 @@ describe('society app', () => {
     assert.equal((await member.get(`/me/documents/${otherDocId}/file/1`)).status, 404);
   });
 
+  test('tenant document access and personal export respect the flat relationship boundary', async () => {
+    const flat = one(app.c.db, "SELECT flat_id FROM users WHERE email='demo.member@example.invalid'").flat_id;
+    run(app.c.db,
+      "INSERT INTO users (name,email,role,relation,flat_id,active,created_at) VALUES ('A-304 Tenant','tenant.a304@example.invalid','MEMBER','TENANT',?,1,?)",
+      flat, new Date().toISOString(),
+    );
+    const tenant = makeClient();
+    assert.equal(await signIn(tenant, 'tenant.a304@example.invalid'), '/me');
+
+    let tenantDocs = await tenant.get('/me/documents');
+    assert.equal(tenantDocs.status, 200);
+    assert.doesNotMatch(tenantDocs.text, new RegExp(`/me/documents/${docId}(?:["?])`));
+    assert.equal((await tenant.get(`/me/documents/${docId}`)).status, 404);
+    assert.equal((await tenant.get(`/me/documents/${docId}/file/1`)).status, 404);
+
+    const form = new FormData();
+    form.append('_csrf', csrfOf(tenantDocs.text));
+    form.append('doc_type', 'LEASE_AGREEMENT');
+    form.append('title', 'Tenant private lease record');
+    form.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'tenant-lease.pdf');
+    const uploaded = await tenant.upload('/me/documents', form);
+    assert.equal(uploaded.status, 303);
+    const tenantDocId = Number(/^\/me\/documents\/(\d+)\/review$/.exec(uploaded.location)?.[1]);
+    assert.ok(tenantDocId > 0);
+
+    tenantDocs = await tenant.get('/me/documents');
+    assert.match(tenantDocs.text, /Tenant private lease record/);
+    const ownerDocs = await member.get('/me/documents');
+    assert.doesNotMatch(ownerDocs.text, /Tenant private lease record/);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}`)).status, 404);
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}`)).status, 200);
+
+    const tenantExport = JSON.parse((await tenant.get('/me/export.json')).text);
+    assert.deepEqual(tenantExport.bills, []);
+    assert.deepEqual(tenantExport.payments, []);
+    assert.deepEqual(tenantExport.deposits, []);
+    assert.deepEqual(tenantExport.documents.map((d) => d.id), [tenantDocId]);
+
+    const ownerExport = JSON.parse((await member.get('/me/export.json')).text);
+    assert.ok(ownerExport.documents.some((d) => d.id === docId));
+    assert.ok(!ownerExport.documents.some((d) => d.id === tenantDocId));
+  });
+
   test("a member cannot see or decide another flat's Gate alert", async () => {
     const actorId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
     const created = run(app.c.db,
