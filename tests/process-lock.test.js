@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -108,6 +109,52 @@ test('restore CLI acquires the lock before reading mutable society configuration
     const lock = acquireProcessLock(dataDir);
     lock.release();
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('two processes racing to create the lock database cannot both become owners', async () => {
+  const dir = await makeTempDir();
+  const moduleUrl = new URL('../src/process-lock.js', import.meta.url).href;
+  const source = `import { acquireProcessLock } from ${JSON.stringify(moduleUrl)};
+process.stdout.write('READY\\n');
+process.stdin.once('data', () => {
+  try {
+    acquireProcessLock(${JSON.stringify(dir)});
+    console.log('ACQUIRED');
+    process.stdin.resume();
+  } catch {
+    console.log('BLOCKED');
+    process.exit(0);
+  }
+});`;
+  const children = [0, 1].map(() => spawn(process.execPath, ['--input-type=module', '-e', source], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }));
+  const readers = children.map((child) => createInterface({ input: child.stdout }));
+  try {
+    await Promise.all(readers.map((reader) => new Promise((resolve, reject) => {
+      reader.once('line', (line) => line === 'READY' ? resolve() : reject(new Error(`unexpected child line: ${line}`)));
+    })));
+    children.forEach((child) => child.stdin.write('go\\n'));
+    const outcomes = await Promise.all(readers.map((reader) => new Promise((resolve) => {
+      reader.once('line', resolve);
+    })));
+    assert.equal(outcomes.filter((line) => line === 'ACQUIRED').length, 1, outcomes.join(', '));
+    assert.equal(outcomes.filter((line) => line === 'BLOCKED').length, 1, outcomes.join(', '));
+    const owner = children[outcomes.indexOf('ACQUIRED')];
+    owner.kill('SIGKILL');
+    await once(owner, 'exit');
+    const recovered = acquireProcessLock(dir);
+    recovered.release();
+  } finally {
+    for (const child of children) {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL');
+        await once(child, 'exit');
+      }
+    }
+    readers.forEach((reader) => reader.close());
     await rm(dir, { recursive: true, force: true });
   }
 });
