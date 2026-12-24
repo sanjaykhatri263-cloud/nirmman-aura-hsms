@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { chmod, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { deflateSync } from 'node:zlib';
-import { migrate, one, openDatabase, run, SCHEMA_VERSION } from '../src/db.js';
+import { getMeta, migrate, one, openDatabase, run, SCHEMA_VERSION } from '../src/db.js';
 import { capture, extractBuiltinPdfText, textOperators } from '../src/textEngines.js';
 import { makeTempDir } from './helpers.js';
 
@@ -284,6 +285,75 @@ process.stdout.write('A'.repeat(3 * 1024 * 1024));
     assert.match(parsed.warnings.join(' '), /exceeded the safety limit/i);
     assert.doesNotMatch(parsed.warnings.join(' '), /No text layer found/i);
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('WAL checkpoint recovery runs after a busy failure even when the retry scrubs zero new OTP rows', async () => {
+  const dir = await makeTempDir('clearblock-wal-recovery-');
+  const dbPath = join(dir, 'hsms.db');
+  const walPath = `${dbPath}-wal`;
+  const writer = openDatabase(dbPath);
+  const reader = openDatabase(dbPath);
+  try {
+    migrate(writer);
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_verified_v1'), '1');
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_pending'), null);
+
+    // 1. Insert a legacy OTP notification.
+    run(writer, `INSERT INTO notifications
+      (idempotency_key, channel, recipient, template, body, status, error, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    'otp:wal-recovery-gap', 'sms', '9999999999', 'login_code',
+    'Your code is 774411', 'SENT', null, '2026-01-01T00:00:00.000Z');
+
+    // 2. Hold a concurrent read snapshot so WAL truncation reports busy=1.
+    reader.exec('BEGIN; SELECT id FROM notifications LIMIT 1;');
+
+    // 3. Confirm checkpoint failure is detected, row is scrubbed, pending marker persists, and WAL still holds OTP bytes.
+    assert.throws(
+      () => migrate(writer),
+      /WAL truncation could not complete.*busy=1/,
+    );
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_pending'), '1');
+    assert.doesNotMatch(
+      one(writer, 'SELECT body FROM notifications WHERE idempotency_key = ?', 'otp:wal-recovery-gap').body,
+      /774411/,
+    );
+    const walWhileBusy = existsSync(walPath) ? readFileSync(walPath) : Buffer.alloc(0);
+    assert.equal(walWhileBusy.includes(Buffer.from('774411')), true, 'WAL still retains pre-scrub OTP bytes while busy');
+
+    // 4. Release the reader without closing writer (no SQLite auto-checkpoint on close).
+    reader.exec('ROLLBACK;');
+
+    // 5. Re-run migrate() WITHOUT inserting another OTP (scrub changes zero rows).
+    migrate(writer);
+
+    // 6. Confirm recovery cleared the pending marker and kept verified=1.
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_pending'), null);
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_verified_v1'), '1');
+
+    // 7. Verify OTP bytes are gone from both main DB and WAL.
+    const dbBytes = readFileSync(dbPath);
+    const walAfter = existsSync(walPath) ? readFileSync(walPath) : Buffer.alloc(0);
+    assert.equal(dbBytes.includes(Buffer.from('774411')), false, 'main DB must not contain scrubbed OTP bytes');
+    assert.equal(walAfter.includes(Buffer.from('774411')), false, 'WAL must not contain scrubbed OTP bytes after recovery');
+
+    // 8. Verify an ordinary subsequent startup/migration remains successful and idempotent.
+    migrate(writer);
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_pending'), null);
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_verified_v1'), '1');
+
+    // 9. Verify upgrade from a prior state without otp_wal_checkpoint_verified_v1 also recovers.
+    run(writer, "DELETE FROM meta WHERE key = 'migration:otp_wal_checkpoint_verified_v1'");
+    reader.exec('BEGIN; SELECT id FROM notifications LIMIT 1;');
+    assert.throws(() => migrate(writer), /WAL truncation could not complete.*busy=1/);
+    reader.exec('ROLLBACK;');
+    migrate(writer);
+    assert.equal(getMeta(writer, 'migration:otp_wal_checkpoint_verified_v1'), '1');
+  } finally {
+    reader.close();
+    writer.close();
     await rm(dir, { recursive: true, force: true });
   }
 });

@@ -1072,18 +1072,37 @@ export function migrate(db) {
   }
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
+  // Persist the pending-checkpoint marker in the same transaction as the scrub so an
+  // interrupted startup or a busy reader forces WAL truncation on the next startup even when
+  // the retry scrubs zero new rows.
+  const otpWalPendingKey = 'migration:otp_wal_checkpoint_pending';
+  const otpWalVerifiedKey = 'migration:otp_wal_checkpoint_verified_v1';
   const redactedLoginBody = 'One-time login code sent. The code is intentionally not retained.';
-  const otpCleanup = run(
-    db,
-    `UPDATE notifications
-       SET body = ?, error = NULL
-     WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
-       AND (body != ? OR error IS NOT NULL)`,
-    redactedLoginBody,
-    redactedLoginBody,
-  );
-  if (otpCleanup.changes > 0) {
+  let scrubbedRows = 0;
+  transaction(db, () => {
+    const otpCleanup = run(
+      db,
+      `UPDATE notifications
+         SET body = ?, error = NULL
+       WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
+         AND (body != ? OR error IS NOT NULL)`,
+      redactedLoginBody,
+      redactedLoginBody,
+    );
+    scrubbedRows = otpCleanup.changes;
+    if (scrubbedRows > 0) {
+      setMeta(db, otpWalPendingKey, '1');
+    }
+  });
+  const needsWalRecovery = scrubbedRows > 0
+    || getMeta(db, otpWalPendingKey) === '1'
+    || getMeta(db, otpWalVerifiedKey) !== '1';
+  if (needsWalRecovery) {
     checkpointWalTruncate(db);
+    transaction(db, () => {
+      run(db, 'DELETE FROM meta WHERE key = ?', otpWalPendingKey);
+      setMeta(db, otpWalVerifiedKey, '1');
+    });
   }
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
