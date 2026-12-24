@@ -39,8 +39,8 @@ export function createNotifier({
 
   // Remove codes written by earlier versions before this notifier is used. This also
   // protects future backups made from the upgraded database.
-  run(db, "UPDATE notifications SET body = ?, error = NULL WHERE template = 'login_code' AND body <> ?",
-    redactedLoginBody, redactedLoginBody);
+  run(db, "UPDATE notifications SET body = ?, error = NULL WHERE template = 'login_code'",
+    redactedLoginBody);
 
   async function dispatch(msg) {
     if (provider === 'memory') {
@@ -92,7 +92,9 @@ export function createNotifier({
         status = 'SENT';
       } catch (err) {
         status = 'FAILED';
-        error = err.message;
+        error = msg.template === 'login_code'
+          ? 'Delivery failed; the login code was not retained.'
+          : err.message;
       }
     }
     run(
