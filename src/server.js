@@ -1,68 +1,41 @@
 #!/usr/bin/env node
 /**
- * Starts the society server: one process per society database.
- * A lock file stops a second copy from starting against the same data. It is removed on a clean
- * shutdown, and a lock left by a dead process is replaced.
+ * Starts one society server while holding an OS-released SQLite process lock.
+ * The lock is acquired from stable environment-derived paths before mutable society config
+ * is read, and remains held until the application database has closed.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
-import { APP_VERSION, loadConfig, requireMasterKey } from './config.js';
+import { APP_VERSION, loadConfig, requireMasterKey, resolveConfigPaths } from './config.js';
+import { acquireProcessLock } from './process-lock.js';
 import { startScheduler } from './scheduler.js';
 
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err.code === 'EPERM';
-  }
-}
-
-function acquireLock(path) {
-  let existing = 0;
-  try {
-    existing = Number(readFileSync(path, 'utf8').trim());
-  } catch {
-    existing = 0;
-  }
-  if (existing && existing !== process.pid && isAlive(existing)) {
-    throw new Error(`Another copy of the server is already running (process ${existing}). Stop it first.`);
-  }
-  writeFileSync(path, `${process.pid}\n`, { mode: 0o600 });
-}
-
-function releaseLock(path) {
-  try {
-    if (readFileSync(path, 'utf8').trim() === String(process.pid)) rmSync(path, { force: true });
-  } catch {
-    // The lock is already gone.
-  }
-}
-
 function main() {
-  const config = loadConfig();
-  // Checked before anything is written to disk, so a missing key changes nothing.
-  requireMasterKey(config);
-
-  if (config.production) {
-    if (config.notify.provider === 'console') {
-      throw new Error(
-        'NOTIFY_PROVIDER is "console" in production. Login codes would be written to the log. Set NOTIFY_PROVIDER to resend or webhook.',
-      );
-    }
-    if (config.notify.dryRun) console.warn('NOTIFY_DRY_RUN is on: reminders and notices are logged, not sent.');
-    if (!config.cookieSecure) console.warn('HSMS_PUBLIC_URL does not use https, so session cookies are not marked Secure.');
-  }
-  if (!config.backupPassphrase) console.warn('BACKUP_PASSPHRASE is not set. Backups will not run until it is.');
-
-  mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
-  acquireLock(config.lockPath);
+  // This bootstrap reads only environment variables/defaults, never society.json or rules.json.
+  const bootstrap = resolveConfigPaths();
+  const processLock = acquireProcessLock(bootstrap.dataDir);
+  let config;
   let app;
   try {
+    config = loadConfig();
+    // Checked before application directories or database are opened.
+    requireMasterKey(config);
+
+    if (config.production) {
+      if (config.notify.provider === 'console') {
+        throw new Error(
+          'NOTIFY_PROVIDER is "console" in production. Login codes would be written to the log. Set NOTIFY_PROVIDER to resend or webhook.',
+        );
+      }
+      if (config.notify.dryRun) console.warn('NOTIFY_DRY_RUN is on: reminders and notices are logged, not sent.');
+      if (!config.cookieSecure) console.warn('HSMS_PUBLIC_URL does not use https, so session cookies are not marked Secure.');
+    }
+    if (!config.backupPassphrase) console.warn('BACKUP_PASSPHRASE is not set. Backups will not run until it is.');
+
     app = createApp(config);
   } catch (err) {
-    releaseLock(config.lockPath);
+    try { app?.close(); } catch {}
+    processLock.release();
     throw err;
   }
 
@@ -79,18 +52,21 @@ function main() {
   const scheduler = startScheduler(app.c);
 
   let closing = false;
+  let finished = false;
   const shutdown = (signal) => {
     if (closing) return;
     closing = true;
     console.log(`${signal} received. Stopping.`);
     scheduler.stop();
     const finish = (code) => {
+      if (finished) return;
+      finished = true;
       try {
         app.close();
       } catch {
         // The database may already be closed.
       }
-      releaseLock(config.lockPath);
+      processLock.release();
       process.exit(code);
     };
     server.close(() => finish(0));
