@@ -8,6 +8,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acquireProcessLock } from '../src/process-lock.js';
+import { restoreBackup } from '../src/backup.js';
 import { makeTempDir } from './helpers.js';
 
 test('process lock excludes a second owner and can be reacquired after release', async () => {
@@ -159,6 +160,26 @@ process.stdin.once('data', () => {
       }
     }
     readers.forEach((reader) => reader.close());
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('restore engine refuses direct calls without a validated active process lock', async () => {
+  const dir = await makeTempDir();
+  try {
+    await assert.rejects(
+      () => restoreBackup({
+        file: join(dir, 'missing.hsmsbak'),
+        passphrase: 'not-used',
+        masterKey: null,
+        dataDir: dir,
+        vaultDir: join(dir, 'vault'),
+        dbPath: join(dir, 'hsms.db'),
+      }),
+      /active society process lock is required/,
+    );
+    assert.equal(existsSync(join(dir, '.hsms-process-lock.sqlite')), false);
+  } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
