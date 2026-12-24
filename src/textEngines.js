@@ -117,7 +117,7 @@ export function extractBuiltinPdfText(buffer) {
     const objectStart = Math.max(latin.lastIndexOf('endobj', idx), latin.lastIndexOf('endstream', idx));
     const dictionaryStart = latin.lastIndexOf('<<', idx);
     const streamHeader = dictionaryStart > objectStart ? latin.slice(dictionaryStart, idx) : '';
-    const compressed = /\\/Filter\\b[\\s\\S]*?\\/FlateDecode\\b/.test(streamHeader);
+    const compressed = /\/Filter\b[\s\S]*?\/FlateDecode\b/.test(streamHeader);
     let content = '';
     if (compressed) {
       try {
