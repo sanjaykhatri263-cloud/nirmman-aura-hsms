@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createRestoreJournal, readRestoreJournal, transitionRestoreJournal, transitionRestoreComponent, writeRestoreJournal } from '../src/restore-journal.js';
 import { fingerprintRestorePath } from '../src/restore-engine.js';
 import { executeRestoreTransaction, recoverRestoreTransaction } from '../src/restore-transaction.js';
+import { acquireProcessLock } from '../src/process-lock.js';
 import { cleanupRestoreComponent, installRestoreComponent, preserveRestoreComponent, rollbackRestoreComponent } from '../src/restore-engine.js';
 
 async function fixture() {
@@ -15,6 +16,7 @@ async function fixture() {
   const journalDir = join(data, '.restore-transactions');
   await mkdir(data, { recursive: true });
   await mkdir(config, { recursive: true });
+  const processLock = acquireProcessLock(data, config);
   await mkdir(journalDir, { recursive: true, mode: 0o700 });
   const specs = [
     { name: 'database', target: join(data, 'hsms.db'), staged: join(data, '.hsms.db.candidate'), rollback: join(data, '.hsms.db.rollback'), prior: 'old database', candidate: 'new database' },
@@ -40,7 +42,7 @@ async function fixture() {
     },
     components,
   });
-  return { root, data, config, journalDir, journal, specs };
+  return { root, data, config, journalDir, journal, specs, processLock };
 }
 
 test('transaction runner durably journals each stage and completes after verification', async () => {
@@ -48,7 +50,7 @@ test('transaction runner durably journals each stage and completes after verific
   const journalPath = join(f.journalDir, 'transaction.json');
   try {
     const result = await executeRestoreTransaction({
-      journalPath, journal: f.journal,
+      journalPath, journal: f.journal, processLock: f.processLock,
       verifyCandidate: async ({ journal }) => {
         assert.equal(journal.phase, 'VERIFYING');
         assert.equal(await readFile(f.specs[0].target, 'utf8'), 'new database');
@@ -61,6 +63,7 @@ test('transaction runner durably journals each stage and completes after verific
       await assert.rejects(() => readFile(item.rollback), { code: 'ENOENT' });
     }
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -92,7 +95,7 @@ test('startup recovery rolls back a crash after one component was preserved', as
     const first = journal.components[0];
     await preserveRestoreComponent(first);
     // Simulate process death after the rename but before the component state is journaled.
-    const result = await recoverRestoreTransaction({ journalPath });
+    const result = await recoverRestoreTransaction({ journalPath, processLock: f.processLock });
     assert.equal(result.phase, 'ROLLED_BACK');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
     assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"old"}');
@@ -169,7 +172,7 @@ test('transaction runner refuses to overwrite an existing recovery journal', asy
   try {
     await writeRestoreJournal(journalPath, f.journal);
     await assert.rejects(() => executeRestoreTransaction({
-      journalPath, journal: f.journal, verifyCandidate: async () => {},
+      journalPath, journal: f.journal, processLock: f.processLock, verifyCandidate: async () => {},
     }), /refusing to overwrite recovery evidence/);
     assert.equal((await readRestoreJournal(journalPath)).phase, 'PREPARED');
   } finally {
