@@ -221,9 +221,10 @@ export async function writeRestoreJournal(journalPath, journal) {
 /** Read a bounded journal without following a symbolic link. */
 export async function readRestoreJournal(journalPath) {
   const targetPath = resolve(journalPath);
+  if (!constants.O_NOFOLLOW) throw new Error('No-follow file opening is unavailable; refusing to read the restore journal.');
   let handle;
   try {
-    handle = await open(targetPath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+    handle = await open(targetPath, constants.O_RDONLY | constants.O_NOFOLLOW);
     const info = await handle.stat();
     if (!info.isFile()) throw new Error('Restore journal is not a regular file.');
     if (info.size > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
