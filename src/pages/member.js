@@ -45,13 +45,11 @@ function needFlat(r) {
 
 /** Documents the member may change: only those of their own flat. Other flats get a plain 404. */
 function ownDocument(r, id) {
-  const doc = one(r.c.db, `SELECT d.*, uploader.relation AS uploader_relation
-    FROM documents d LEFT JOIN users uploader ON uploader.id = d.uploaded_by
-    WHERE d.id = ? AND d.flat_id = ? AND d.scope = 'FLAT'`, id, r.user.flat_id ?? -1);
+  const doc = one(r.c.db, `SELECT d.* FROM documents d WHERE d.id = ? AND d.flat_id = ? AND d.scope = 'FLAT'`, id, r.user.flat_id ?? -1);
   if (!doc) throw new HttpError(404, 'Document not found');
   const relation = currentRelation(r);
   const ownerOrCoOwner = relation === 'OWNER' || relation === 'CO_OWNER';
-  const ownerDocument = ownerOrCoOwner && !['TENANT', 'FAMILY'].includes(doc.uploader_relation);
+  const ownerDocument = ownerOrCoOwner && !['TENANT', 'FAMILY'].includes(doc.uploader_relation_at_upload);
   const personalDocument = doc.uploaded_by === r.user.id;
   if (!ownerDocument && !personalDocument) throw new HttpError(404, 'Document not found');
   return doc;
@@ -63,10 +61,7 @@ function flatDocumentsVisibleTo(r, flatId) {
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
     return many(r.c.db, `SELECT d.* FROM documents d
       WHERE d.flat_id = ? AND d.scope = 'FLAT'
-        AND NOT EXISTS (
-          SELECT 1 FROM users uploader
-          WHERE uploader.id = d.uploaded_by AND uploader.relation IN ('TENANT','FAMILY')
-        )
+        AND COALESCE(d.uploader_relation_at_upload, '') NOT IN ('TENANT','FAMILY')
       ORDER BY d.created_at DESC, d.id DESC`, flatId);
   }
   return many(r.c.db, "SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ? ORDER BY created_at DESC, id DESC", flatId, r.user.id);
@@ -74,9 +69,7 @@ function flatDocumentsVisibleTo(r, flatId) {
 
 /** A flat document is visible only within the member's relationship boundary. */
 function readableDocument(r, id) {
-  const doc = one(r.c.db, `SELECT d.*, uploader.relation AS uploader_relation
-    FROM documents d LEFT JOIN users uploader ON uploader.id = d.uploaded_by
-    WHERE d.id = ?`, id);
+  const doc = one(r.c.db, `SELECT d.* FROM documents d WHERE d.id = ?`, id);
   const relation = currentRelation(r);
   const ownerOrCoOwner = relation === 'OWNER' || relation === 'CO_OWNER';
   const ownFlat = doc !== null && doc.scope === 'FLAT' && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
