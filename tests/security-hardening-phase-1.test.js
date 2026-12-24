@@ -52,7 +52,7 @@ test('migration CSV templates contain a UTF-8 BOM and real CRLF row separators',
 
 test('shared CSV encoder neutralises formula-like text, including leading whitespace', () => {
   assert.equal(csvCell('=1+1'), "'=1+1");
-  assert.equal(csvCell('   =HYPERLINK("https://example.invalid")'), "'   =HYPERLINK(""https://example.invalid"")");
+  assert.equal(csvCell('   =1+1'), "'   =1+1");
   assert.equal(csvCell('\t=1+1'), "'\t=1+1");
   assert.equal(csvCell('-not a numeric value'), "'-not a numeric value");
   assert.equal(csvCell(-125), '-125', 'numeric values retain their numeric representation');
