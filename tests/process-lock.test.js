@@ -197,6 +197,42 @@ process.stdin.once('data', () => {
   }
 });
 
+test('restore engine refuses database or vault targets outside the locked society directory', async () => {
+  const dir = await makeTempDir();
+  const other = await makeTempDir();
+  const lock = acquireProcessLock(dir);
+  try {
+    await assert.rejects(
+      () => restoreBackup({
+        file: join(dir, 'missing.hsmsbak'),
+        passphrase: 'not-used',
+        masterKey: null,
+        dataDir: dir,
+        vaultDir: join(other, 'vault'),
+        dbPath: join(dir, 'hsms.db'),
+        processLock: lock,
+      }),
+      /must belong to the locked society data directory/,
+    );
+    await assert.rejects(
+      () => restoreBackup({
+        file: join(dir, 'missing.hsmsbak'),
+        passphrase: 'not-used',
+        masterKey: null,
+        dataDir: dir,
+        vaultDir: join(dir, 'vault'),
+        dbPath: join(other, 'hsms.db'),
+        processLock: lock,
+      }),
+      /must belong to the locked society data directory/,
+    );
+  } finally {
+    lock.release();
+    await rm(dir, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
+  }
+});
+
 test('restore engine refuses direct calls without a validated active process lock', async () => {
   const dir = await makeTempDir();
   try {
