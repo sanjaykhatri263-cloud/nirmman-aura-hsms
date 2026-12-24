@@ -213,11 +213,6 @@ export function flatImportApplyBlockers(items) {
 
 /** Build a spreadsheet-safe, downloadable correction report without mutating source data. */
 export function buildCorrectionReport(issues) {
-  const cell = (value) => {
-    let text = String(value ?? '');
-    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
-    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-  };
   const headers = ['source_row', 'issue_code', 'issue', 'next_step'];
   const rows = (Array.isArray(issues) ? issues : []).map((issue) => [
     issue.row ?? '', issue.code ?? 'VALIDATION', issue.message ?? 'Review this row',
@@ -270,5 +265,5 @@ export function buildWarningReport(warnings) {
     warning.row ?? '', warning.code ?? 'REVIEW', warning.message ?? 'Review this value',
     'Verify the source record, update the CSV if needed, and run a fresh dry-run before applying.',
   ]);
-  return '\uFEFF' + [headers, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
