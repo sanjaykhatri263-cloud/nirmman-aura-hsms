@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises';
 import {
   readRestoreJournal,
   transitionRestoreComponent,
@@ -71,6 +72,11 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
     throw new Error('A candidate verification callback is required before a restore can commit.');
   }
   let journal = initialJournal;
+  const existing = await lstat(journalPath).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (existing) throw new Error('A restore journal already exists at this path; refusing to overwrite recovery evidence.');
   await save(journalPath, journal);
 
   try {
