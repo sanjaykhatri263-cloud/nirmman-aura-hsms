@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, rename, rm } from 'node:fs/promises';
-import { basename, dirname, resolve } from 'node:path';
-
-const ABSENT = Symbol('absent');
+import { dirname, resolve } from 'node:path';
 
 async function pathInfo(path) {
   try {
@@ -191,9 +189,14 @@ export async function cleanupRestoreComponent(component) {
   const paths = validateComponent(component);
   await assertPathFingerprint(paths.target, component.candidateExists ? component.candidateSha256 : null, 'Committed candidate');
   if (component.priorExists) {
-    await assertPathFingerprint(paths.rollback, component.priorSha256, 'Rollback generation');
-    await rm(paths.rollback, { recursive: true, force: false });
-    await syncDirectory(paths.rollback);
+    const rollbackHash = await fingerprintRestorePath(paths.rollback);
+    if (rollbackHash === component.priorSha256) {
+      await rm(paths.rollback, { recursive: true, force: false });
+      await syncDirectory(paths.rollback);
+    } else if (rollbackHash !== null) {
+      throw new Error('Rollback copy does not match the recorded prior generation; refusing cleanup.');
+    }
+    // An absent rollback path means a previous cleanup attempt already completed.
   } else {
     await assertPathFingerprint(paths.rollback, null, 'Unexpected rollback generation');
   }
