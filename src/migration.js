@@ -70,9 +70,9 @@ function template(r) {
   const values=entity==='FLATS'&&profile==='india_register'
     ? [sample.wing,sample.number,sample.floor,sample.carpet_sqft,sample.occupancy]
     : spec.headers.map(h=>sample[h]??'');
-  const lines=[headers,values].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
+  const lines=[headers,values].map(a=>a.map(csvCell).join(','));
   const suffix=entity==='FLATS'&&profile==='india_register'?'-india-register':'';
-  sendDownload(r.res,{buffer:Buffer.from('\\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+suffix+'-migration-template.csv'});
+  sendDownload(r.res,{buffer:buildCsvTemplate(...lines),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+suffix+'-migration-template.csv'});
 }
 
 function migrationPage(r) {
