@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { restoreBackup } from '../src/backup.js';
 import { APP_VERSION, loadConfig, resolveConfigPaths } from '../src/config.js';
 import { acquireProcessLock } from '../src/process-lock.js';
+import { recoverPendingRestoreTransactions } from '../src/restore-transaction.js';
 
 async function main() {
   const file = process.argv[2];
@@ -21,6 +22,12 @@ async function main() {
   const bootstrap = resolveConfigPaths();
   const processLock = acquireProcessLock(bootstrap.dataDir, bootstrap.configDir);
   try {
+    // Recover any unambiguous pending restore transaction before reading mutable config or SQLite.
+    const recovery = await recoverPendingRestoreTransactions({ processLock });
+    if (recovery.recovered) {
+      console.log(`Recovered previous restore transaction ${recovery.transactionId} to ${recovery.phase}.`);
+    }
+
     const config = loadConfig();
     if (!config.backupPassphrase) throw new Error('BACKUP_PASSPHRASE is not set, so the backup cannot be opened.');
 

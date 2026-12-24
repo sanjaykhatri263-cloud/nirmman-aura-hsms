@@ -1,12 +1,16 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { verifyAuditChain } from './audit.js';
 import { keyFingerprint, sha256Hex } from './crypto.js';
 import { assertProcessLock } from './process-lock.js';
+import { fingerprintRestorePath } from './restore-engine.js';
+import { createRestoreJournal, RESTORE_JOURNAL_DIRNAME } from './restore-journal.js';
+import { assertNoActiveRestoreTransaction, executeRestoreTransaction } from './restore-transaction.js';
 import { readTar, tarEnd, tarEntry } from './tar.js';
 
 /**
@@ -18,6 +22,8 @@ import { readTar, tarEnd, tarEntry } from './tar.js';
  * README-RESTORE.txt and manifest.json (paths, sizes, SHA-256 and the audit-chain head).
  *
  * Restore never writes to live data until the whole archive has passed verification.
+ * Live replacement runs through the journaled restore transaction so pre-commit failures
+ * roll back in reverse order and post-commit interruptions resume cleanup without rollback.
  * The whole archive is held in memory, so this design suits vaults up to about 1 GB.
  */
 
@@ -88,18 +94,13 @@ export async function createBackup({
   return { file: target, mirror, sha256: sha256Hex(sealed), bytes: sealed.length, manifest };
 }
 
-/**
- * Checks a backup completely: decryption (authentication tag), every entry's size and hash,
- * path safety, and the database's integrity check. Bad data returns ok:false; it does not throw.
- * @param {{ file: string, passphrase: string, scratchDir?: string }} args
- * @returns {Promise<{ ok: boolean, manifest: object|null, errors: string[], dbIntegrity: string|null }>}
- */
-export async function verifyBackup({ file, passphrase, scratchDir = tmpdir() }) {
+async function verifyArchiveBytes(archiveBytes, passphrase, scratchDir) {
   const errors = [];
   let manifest = null;
   let dbIntegrity = null;
+  let entries = null;
   try {
-    const entries = openArchive(await readFile(file), passphrase);
+    entries = openArchive(archiveBytes, passphrase);
     const checked = checkEntries(entries);
     manifest = checked.manifest;
     errors.push(...checked.errors);
@@ -113,17 +114,10 @@ export async function verifyBackup({ file, passphrase, scratchDir = tmpdir() }) 
   } catch (err) {
     errors.push(err instanceof ArchiveError ? err.message : `Could not read backup: ${err.message}`);
   }
-  return { ok: errors.length === 0, manifest, errors, dbIntegrity };
+  return { ok: errors.length === 0, manifest, errors, dbIntegrity, entries };
 }
 
-/**
- * Checks that the configured application master key matches the key fingerprint stored
- * in the backup database. This is separate from the backup archive passphrase.
- * Backups containing vault files are refused when the key is absent or does not match.
- * @param {{ file: string, passphrase: string, masterKey: Buffer|null, scratchDir?: string }} args
- */
-export async function verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir = tmpdir() }) {
-  const entries = openArchive(await readFile(file), passphrase);
+async function verifyMasterKeyEntries(entries, masterKey, scratchDir) {
   const vaultFiles = entries.filter((entry) => entry.path.startsWith('vault/'));
   if (vaultFiles.length === 0) return { checked: false, vaultFiles: 0 };
   if (!Buffer.isBuffer(masterKey) || masterKey.length !== 32) {
@@ -136,7 +130,7 @@ export async function verifyBackupMasterKey({ file, passphrase, masterKey, scrat
   const dbPath = join(dir, 'check.db');
   let db;
   try {
-    await writeFile(dbPath, dbEntry.data);
+    await writeFile(dbPath, dbEntry.data, { mode: 0o600 });
     db = new DatabaseSync(dbPath, { readOnly: true });
     const stored = db.prepare('SELECT value FROM meta WHERE key = ?').get('key_fingerprint')?.value ?? null;
     if (!stored) throw new Error('Backup has no stored master-key fingerprint; refusing to restore encrypted documents.');
@@ -151,59 +145,351 @@ export async function verifyBackupMasterKey({ file, passphrase, masterKey, scrat
 }
 
 /**
- * Restores a verified backup over the live data. The application must be stopped first.
- * Before touching live data it writes a 'pre-restore' backup (when safetyBackupDir is given),
- * stages everything in a folder inside dataDir, and only then swaps it into place.
- * @param {{ file: string, passphrase: string, masterKey: Buffer|null, dataDir: string, vaultDir: string, dbPath: string, processLock: object, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
+ * Checks a backup completely: decryption (authentication tag), every entry's size and hash,
+ * path safety, and the database's integrity check. Bad data returns ok:false; it does not throw.
+ * @param {{ file: string, passphrase: string, scratchDir?: string }} args
+ * @returns {Promise<{ ok: boolean, manifest: object|null, errors: string[], dbIntegrity: string|null }>}
  */
-export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, processLock, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
+export async function verifyBackup({ file, passphrase, scratchDir = tmpdir() }) {
+  try {
+    const { ok, manifest, errors, dbIntegrity } = await verifyArchiveBytes(await readFile(file), passphrase, scratchDir);
+    return { ok, manifest, errors, dbIntegrity };
+  } catch (err) {
+    return { ok: false, manifest: null, errors: [`Could not read backup: ${err.message}`], dbIntegrity: null };
+  }
+}
+
+/**
+ * Checks that the configured application master key matches the key fingerprint stored
+ * in the backup database. This is separate from the backup archive passphrase.
+ * Backups containing vault files are refused when the key is absent or does not match.
+ * @param {{ file: string, passphrase: string, masterKey: Buffer|null, scratchDir?: string }} args
+ */
+export async function verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir = tmpdir() }) {
+  const entries = openArchive(await readFile(file), passphrase);
+  return verifyMasterKeyEntries(entries, masterKey, scratchDir);
+}
+
+function entryLeafName(entryPath, prefix, { requireJson = false } = {}) {
+  const name = entryPath.slice(prefix.length);
+  if (!name || name.startsWith('.') || name.includes('/') || name.includes('\\') || name.includes('\0') || name === '..') {
+    throw new Error(`Unsafe archive component path: ${entryPath}`);
+  }
+  if (requireJson && !name.endsWith('.json')) {
+    throw new Error(`Unsupported configuration entry in archive: ${entryPath}`);
+  }
+  return name;
+}
+
+function configComponentName(index, fileName) {
+  const base = fileName.replace(/\.json$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'file';
+  return `config-${index + 1}-${base}`.slice(0, 40).replace(/-+$/g, '');
+}
+
+async function writePrivateFileDurable(targetPath, data) {
+  const handle = await open(targetPath, 'wx', 0o600);
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function syncDirectoryPath(dirPath) {
+  const flags = constants.O_RDONLY | (constants.O_DIRECTORY || 0);
+  const handle = await open(dirPath, flags);
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readRegularFileNoFollow(filePath) {
+  if (!constants.O_NOFOLLOW) throw new Error('No-follow file opening is unavailable; refusing to verify restored file.');
+  const before = await lstat(filePath);
+  if (before.isSymbolicLink() || !before.isFile()) {
+    throw new Error(`Restored path is not a regular file: ${filePath}`);
+  }
+  const handle = await open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.dev !== before.dev || info.ino !== before.ino) {
+      throw new Error(`Restored file changed during verification: ${filePath}`);
+    }
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+function computeConfigInventoryHash(items) {
+  const sorted = [...items].sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
+  return sha256Hex(sorted.map((item) => `${item.name}:${item.sha256}`).join('\n'));
+}
+
+/**
+ * Restores a verified backup over the live data through a durable, failure-atomic restore
+ * transaction. The application must be stopped first and the caller must hold the shared
+ * society process lock.
+ *
+ * All candidate components are staged as siblings of their respective targets (never
+ * assuming dataDir and configDir share a filesystem) and fingerprinted before any journal
+ * is created. Candidate verification opens the restored SQLite database independently and
+ * checks PRAGMA integrity_check, verifyAuditChain(), manifest.auditHead (when present),
+ * config JSON validity, vault inventory and file hashes, and master-key fingerprint before
+ * the durable COMMITTED transition.
+ *
+ * @param {{ file: string, passphrase: string, masterKey: Buffer|null, dataDir: string, vaultDir: string, dbPath: string, processLock: object, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string, onStep?: Function|null }} args
+ */
+export async function restoreBackup({
+  file,
+  passphrase,
+  masterKey = null,
+  dataDir,
+  vaultDir,
+  dbPath,
+  processLock,
+  configDir = null,
+  safetyBackupDir = null,
+  appVersion = '0.0.0',
+  onStep = null,
+}) {
   assertProcessLock(processLock, dataDir, configDir);
-  const canonicalDataDir = resolve(dataDir);
-  if (resolve(dbPath) !== join(canonicalDataDir, 'hsms.db') || resolve(vaultDir) !== join(canonicalDataDir, 'vault')) {
+  const resolvedDataDir = resolve(dataDir);
+  if (resolve(dbPath) !== join(resolvedDataDir, 'hsms.db') || resolve(vaultDir) !== join(resolvedDataDir, 'vault')) {
     throw new Error('Restore database and vault paths must belong to the locked society data directory.');
   }
-  const check = await verifyBackup({ file, passphrase, scratchDir: dataDir });
+  await assertNoActiveRestoreTransaction({ processLock });
+
+  const realDataDir = await realpath(resolvedDataDir);
+  const resolvedConfigDir = resolve(configDir);
+  const liveDbPath = join(realDataDir, 'hsms.db');
+  const liveWalPath = join(realDataDir, 'hsms.db-wal');
+  const liveShmPath = join(realDataDir, 'hsms.db-shm');
+  const liveVaultDir = join(realDataDir, 'vault');
+
+  const archiveBytes = await readFile(file);
+  const backupSha256 = sha256Hex(archiveBytes);
+  const check = await verifyArchiveBytes(archiveBytes, passphrase, realDataDir);
   if (!check.ok) throw new Error(`Backup failed verification: ${check.errors.join('; ')}`);
-  await verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir: dataDir });
-  const entries = openArchive(await readFile(file), passphrase);
+  const entries = check.entries;
+  const manifest = check.manifest;
+  await verifyMasterKeyEntries(entries, masterKey, realDataDir);
+
+  const dbEntry = entries.find((e) => e.path === 'db/hsms.db');
+  if (!dbEntry) throw new Error('Backup failed verification: Database snapshot is missing');
+  const vaultEntries = entries
+    .filter((e) => e.path.startsWith('vault/'))
+    .map((e) => ({ name: entryLeafName(e.path, 'vault/'), data: e.data, sha256: sha256Hex(e.data) }));
+  const configEntries = entries
+    .filter((e) => e.path.startsWith('config/'))
+    .map((e) => ({ name: entryLeafName(e.path, 'config/', { requireJson: true }), data: e.data, sha256: sha256Hex(e.data) }))
+    .sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
 
   let preRestoreBackup = null;
-  if (existsSync(dbPath) && safetyBackupDir) {
-    const live = new DatabaseSync(dbPath);
+  if (existsSync(liveDbPath) && safetyBackupDir) {
+    const live = new DatabaseSync(liveDbPath);
     try {
-      preRestoreBackup = (await createBackup({ db: live, vaultDir, configDir, backupDir: safetyBackupDir, passphrase, reason: 'pre-restore', appVersion })).file;
+      preRestoreBackup = (await createBackup({ db: live, vaultDir: liveVaultDir, configDir: resolvedConfigDir, backupDir: safetyBackupDir, passphrase, reason: 'pre-restore', appVersion })).file;
     } finally {
       live.close();
     }
   }
 
-  const staging = join(dataDir, `.restore-${randomBytes(6).toString('hex')}`);
-  await mkdir(join(staging, 'vault'), { recursive: true });
-  await mkdir(join(staging, 'config'), { recursive: true });
-  let vaultFiles = 0;
-  let configFiles = 0;
+  const transactionId = randomBytes(16).toString('hex');
+  const txShort = transactionId.slice(0, 12);
+  const dbStaged = join(realDataDir, `.restore-${txShort}-hsms.db.candidate`);
+  const dbRollback = join(realDataDir, `.restore-${txShort}-hsms.db.rollback`);
+  const walStaged = join(realDataDir, `.restore-${txShort}-hsms.db-wal.candidate`);
+  const walRollback = join(realDataDir, `.restore-${txShort}-hsms.db-wal.rollback`);
+  const shmStaged = join(realDataDir, `.restore-${txShort}-hsms.db-shm.candidate`);
+  const shmRollback = join(realDataDir, `.restore-${txShort}-hsms.db-shm.rollback`);
+  const vaultStaged = join(realDataDir, `.restore-${txShort}-vault.candidate`);
+  const vaultRollback = join(realDataDir, `.restore-${txShort}-vault.rollback`);
+
+  const stagedPaths = [];
+  let journalCreated = false;
+  let result;
   try {
-    for (const e of entries) {
-      if (e.path === 'db/hsms.db') await writeFile(join(staging, 'hsms.db'), e.data);
-      else if (e.path.startsWith('vault/')) { await writeFile(join(staging, e.path), e.data); vaultFiles += 1; }
-      else if (e.path.startsWith('config/') && configDir) { await writeFile(join(staging, e.path), e.data); configFiles += 1; }
+    await writePrivateFileDurable(dbStaged, dbEntry.data);
+    stagedPaths.push(dbStaged);
+
+    await mkdir(vaultStaged, { mode: 0o700 });
+    stagedPaths.push(vaultStaged);
+    for (const v of vaultEntries) {
+      await writePrivateFileDurable(join(vaultStaged, v.name), v.data);
     }
-    await rm(`${dbPath}-wal`, { force: true });
-    await rm(`${dbPath}-shm`, { force: true });
-    await rm(dbPath, { force: true });
-    await rename(join(staging, 'hsms.db'), dbPath);
-    await rm(vaultDir, { recursive: true, force: true });
-    await rename(join(staging, 'vault'), vaultDir);
-    if (configDir && configFiles) {
-      await mkdir(configDir, { recursive: true });
-      for (const name of await readdir(join(staging, 'config'))) {
-        await copyFile(join(staging, 'config', name), join(configDir, name));
+    await syncDirectoryPath(vaultStaged);
+    await syncDirectoryPath(realDataDir);
+
+    const configPlans = [];
+    if (configEntries.length > 0) {
+      await mkdir(resolvedConfigDir, { recursive: true, mode: 0o700 });
+      for (const [index, cfg] of configEntries.entries()) {
+        const target = join(resolvedConfigDir, cfg.name);
+        const staged = join(resolvedConfigDir, `.restore-${txShort}-${cfg.name}.candidate`);
+        const rollback = join(resolvedConfigDir, `.restore-${txShort}-${cfg.name}.rollback`);
+        await writePrivateFileDurable(staged, cfg.data);
+        stagedPaths.push(staged);
+        configPlans.push({ name: configComponentName(index, cfg.name), fileName: cfg.name, target, staged, rollback, expectedSha256: cfg.sha256 });
+      }
+      await syncDirectoryPath(resolvedConfigDir);
+    }
+
+    if (typeof onStep === 'function') await onStep('after-stage', { transactionId, stagedPaths: [...stagedPaths] });
+
+    const [
+      priorWalHash,
+      priorShmHash,
+      priorDbHash,
+      candidateDbHash,
+      priorVaultHash,
+      candidateVaultHash,
+    ] = await Promise.all([
+      fingerprintRestorePath(liveWalPath),
+      fingerprintRestorePath(liveShmPath),
+      fingerprintRestorePath(liveDbPath),
+      fingerprintRestorePath(dbStaged),
+      fingerprintRestorePath(liveVaultDir),
+      fingerprintRestorePath(vaultStaged),
+    ]);
+
+    const components = [
+      { name: 'sqlite-wal', target: liveWalPath, staged: walStaged, rollback: walRollback, priorExists: priorWalHash !== null, priorSha256: priorWalHash, candidateExists: false, candidateSha256: null },
+      { name: 'sqlite-shm', target: liveShmPath, staged: shmStaged, rollback: shmRollback, priorExists: priorShmHash !== null, priorSha256: priorShmHash, candidateExists: false, candidateSha256: null },
+      { name: 'database', target: liveDbPath, staged: dbStaged, rollback: dbRollback, priorExists: priorDbHash !== null, priorSha256: priorDbHash, candidateExists: true, candidateSha256: candidateDbHash },
+      { name: 'vault', target: liveVaultDir, staged: vaultStaged, rollback: vaultRollback, priorExists: priorVaultHash !== null, priorSha256: priorVaultHash, candidateExists: true, candidateSha256: candidateVaultHash },
+    ];
+
+    const configInventoryItems = [];
+    for (const cfg of configPlans) {
+      const [priorHash, candidateHash] = await Promise.all([
+        fingerprintRestorePath(cfg.target),
+        fingerprintRestorePath(cfg.staged),
+      ]);
+      components.push({
+        name: cfg.name,
+        target: cfg.target,
+        staged: cfg.staged,
+        rollback: cfg.rollback,
+        priorExists: priorHash !== null,
+        priorSha256: priorHash,
+        candidateExists: true,
+        candidateSha256: candidateHash,
+      });
+      configInventoryItems.push({ name: cfg.fileName, sha256: candidateHash });
+    }
+    const configInventorySha256 = computeConfigInventoryHash(configInventoryItems);
+
+    const journal = createRestoreJournal({
+      transactionId,
+      target: { dataDir: realDataDir, configDir: resolvedConfigDir },
+      candidate: {
+        backupSha256,
+        databaseSha256: candidateDbHash,
+        vaultInventorySha256: candidateVaultHash,
+        configInventorySha256,
+      },
+      components,
+    });
+
+    const journalDir = join(realDataDir, RESTORE_JOURNAL_DIRNAME);
+    await mkdir(journalDir, { recursive: true, mode: 0o700 });
+    const journalPath = join(journalDir, `${transactionId}.json`);
+    if (typeof onStep === 'function') await onStep('before-journal-create', { transactionId, journalPath });
+
+    journalCreated = true;
+    result = await executeRestoreTransaction({
+      journalPath,
+      journal,
+      processLock,
+      onStep,
+      verifyCandidate: async () => {
+        if ((await fingerprintRestorePath(liveWalPath)) !== null || (await fingerprintRestorePath(liveShmPath)) !== null) {
+          throw new Error('Stale SQLite WAL/SHM sidecar files remain after candidate install.');
+        }
+        const installedDbHash = await fingerprintRestorePath(liveDbPath);
+        if (installedDbHash !== candidateDbHash) {
+          throw new Error('Restored database fingerprint does not match the staged candidate.');
+        }
+
+        const verifyDir = await mkdtemp(join(realDataDir, '.hsms-verify-'));
+        const verifyDbPath = join(verifyDir, 'verify.db');
+        let verifyDb;
+        try {
+          // Verify an isolated copy of the exact installed bytes so SQLite cannot leave
+          // behind WAL/SHM sidecars in dataDir if a candidate uses WAL journal mode.
+          await writePrivateFileDurable(verifyDbPath, await readRegularFileNoFollow(liveDbPath));
+          verifyDb = new DatabaseSync(verifyDbPath, { readOnly: true });
+          const integrityRows = verifyDb.prepare('PRAGMA integrity_check').all();
+          const integrityValues = integrityRows.map((row) => String(Object.values(row)[0]));
+          if (integrityValues.length !== 1 || integrityValues[0] !== 'ok') {
+            throw new Error(`Restored database integrity check failed: ${integrityValues.join('; ')}`);
+          }
+          const audit = verifyAuditChain(verifyDb);
+          if (!audit.ok) {
+            throw new Error(`Restored audit chain verification failed at row ${audit.brokenAt}: ${audit.reason}`);
+          }
+          if (manifest.auditHead && audit.head !== manifest.auditHead) {
+            throw new Error('Restored audit chain head does not match the backup manifest auditHead.');
+          }
+          if (vaultEntries.length > 0) {
+            const storedKey = verifyDb.prepare('SELECT value FROM meta WHERE key = ?').get('key_fingerprint')?.value ?? null;
+            if (!storedKey || storedKey !== keyFingerprint(masterKey)) {
+              throw new Error('Restored database master-key fingerprint does not match HSMS_MASTER_KEY.');
+            }
+          }
+        } finally {
+          verifyDb?.close();
+          await rm(verifyDir, { recursive: true, force: true });
+        }
+
+        for (const cfg of configPlans) {
+          const actualCfgHash = await fingerprintRestorePath(cfg.target);
+          if (actualCfgHash !== cfg.expectedSha256) {
+            throw new Error(`Restored configuration file fingerprint mismatch: ${cfg.fileName}`);
+          }
+          const cfgBytes = await readRegularFileNoFollow(cfg.target);
+          try {
+            JSON.parse(cfgBytes.toString('utf8'));
+          } catch (err) {
+            throw new Error(`Restored configuration file is not valid JSON (${cfg.fileName}): ${err.message}`);
+          }
+        }
+
+        const installedVaultHash = await fingerprintRestorePath(liveVaultDir);
+        if (installedVaultHash !== candidateVaultHash) {
+          throw new Error('Restored vault inventory fingerprint does not match the staged candidate.');
+        }
+        for (const v of vaultEntries) {
+          const vaultBytes = await readRegularFileNoFollow(join(liveVaultDir, v.name));
+          if (vaultBytes.length !== v.data.length || sha256Hex(vaultBytes) !== v.sha256) {
+            throw new Error(`Restored vault file integrity check failed: ${v.name}`);
+          }
+        }
+      },
+    });
+  } catch (err) {
+    if (!journalCreated) {
+      for (const path of stagedPaths.reverse()) {
+        await rm(path, { recursive: true, force: true }).catch(() => {});
       }
     }
-  } finally {
-    await rm(staging, { recursive: true, force: true });
+    throw err;
   }
-  return { restoredDb: dbPath, vaultFiles, configFiles, preRestoreBackup, appVersion };
+
+  return {
+    restoredDb: liveDbPath,
+    vaultFiles: vaultEntries.length,
+    configFiles: configEntries.length,
+    preRestoreBackup,
+    appVersion,
+    transactionId: result.transactionId,
+    phase: result.phase,
+    journalPath: join(realDataDir, RESTORE_JOURNAL_DIRNAME, `${result.transactionId}.json`),
+  };
 }
 
 /**

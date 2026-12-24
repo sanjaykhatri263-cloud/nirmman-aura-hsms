@@ -1,8 +1,11 @@
-import { lstat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, readdir, realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 import { assertProcessLock, getProcessLockScope } from './process-lock.js';
 import {
   assertRestoreJournalPath,
   readRestoreJournal,
+  RESTORE_JOURNAL_DIRNAME,
   transitionRestoreComponent,
   transitionRestoreJournal,
   writeRestoreJournal,
@@ -14,14 +17,21 @@ import {
   rollbackRestoreComponent,
 } from './restore-engine.js';
 
+const TERMINAL_PHASES = new Set(['COMPLETE', 'ROLLED_BACK']);
+
 async function save(confined, journal) {
   await writeRestoreJournal(confined.journalPath, journal, { expectedDir: confined });
 }
 
+async function emitStep(onStep, step, journal) {
+  if (typeof onStep === 'function') await onStep(step, journal);
+}
+
 async function rollbackJournal(confined, journal, originalError = null) {
   if (journal.phase !== 'ROLLING_BACK' && journal.phase !== 'ROLLED_BACK') {
-    journal = transitionRestoreJournal(journal, 'ROLLING_BACK');
-    await save(confined, journal);
+    const rollingBack = transitionRestoreJournal(journal, 'ROLLING_BACK');
+    await save(confined, rollingBack);
+    journal = rollingBack;
   }
   const failures = [];
   for (const component of [...journal.components].reverse()) {
@@ -29,8 +39,9 @@ async function rollbackJournal(confined, journal, originalError = null) {
       await rollbackRestoreComponent(component);
       const current = journal.components.find((item) => item.name === component.name);
       if (current.state !== 'RESTORED') {
-        journal = transitionRestoreComponent(journal, component.name, 'RESTORED');
-        await save(confined, journal);
+        const restored = transitionRestoreComponent(journal, component.name, 'RESTORED');
+        await save(confined, restored);
+        journal = restored;
       }
     } catch (error) {
       failures.push(new Error(`Could not safely roll back ${component.name}: ${error.message}`, { cause: error }));
@@ -42,34 +53,122 @@ async function rollbackJournal(confined, journal, originalError = null) {
     throw new AggregateError(failures, `Restore rollback is incomplete. Preserve all files and inspect journal: ${confined.journalPath}`);
   }
   if (journal.phase !== 'ROLLED_BACK') {
-    journal = transitionRestoreJournal(journal, 'ROLLED_BACK');
-    await save(confined, journal);
+    const rolledBack = transitionRestoreJournal(journal, 'ROLLED_BACK');
+    await save(confined, rolledBack);
+    journal = rolledBack;
   }
   return journal;
 }
 
-async function finishCommittedJournal(confined, journal) {
+async function finishCommittedJournal(confined, journal, onStep = null) {
   if (journal.phase === 'COMMITTED') {
-    journal = transitionRestoreJournal(journal, 'CLEANING');
-    await save(confined, journal);
+    const cleaning = transitionRestoreJournal(journal, 'CLEANING');
+    await save(confined, cleaning);
+    journal = cleaning;
   }
   if (journal.phase !== 'CLEANING') {
     throw new Error(`Cannot clean restore transaction in phase ${journal.phase}.`);
   }
   for (const component of journal.components) {
     await cleanupRestoreComponent(component);
+    await emitStep(onStep, `after-cleanup:${component.name}`, journal);
   }
-  journal = transitionRestoreJournal(journal, 'COMPLETE');
-  await save(confined, journal);
-  return journal;
+  const complete = transitionRestoreJournal(journal, 'COMPLETE');
+  await save(confined, complete);
+  return complete;
+}
+
+/**
+ * Safely scan the locked society's private `.restore-transactions` directory without
+ * modifying or deleting any file. Fails closed on symlinked/non-private directories,
+ * unexpected files, malformed journals, cross-society journals, or multiple active
+ * transactions.
+ */
+export async function inspectRestoreTransactions({ processLock }) {
+  const lockedScope = getProcessLockScope(processLock);
+  const journalDir = join(lockedScope.dataDir, RESTORE_JOURNAL_DIRNAME);
+  let dirStat;
+  try {
+    dirStat = await lstat(journalDir);
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return { exists: false, journalDir, active: [], terminal: [] };
+    }
+    throw error;
+  }
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+    throw new Error('Restore journal directory must be a regular directory (not a symbolic link).');
+  }
+  if (process.platform !== 'win32') {
+    if (typeof process.getuid === 'function' && dirStat.uid !== process.getuid()) {
+      throw new Error('Restore journal directory must be owned by the current user.');
+    }
+    if ((dirStat.mode & 0o077) !== 0) {
+      throw new Error('Restore journal directory must be private (no group or other permissions).');
+    }
+  }
+  const canonicalDir = await realpath(journalDir);
+  if (canonicalDir !== journalDir) {
+    throw new Error('Restore journal directory must not traverse symbolic links.');
+  }
+  if (!constants.O_NOFOLLOW || (process.platform !== 'win32' && !constants.O_DIRECTORY)) {
+    throw new Error('Safe directory scanning is unavailable; refusing to inspect restore journals.');
+  }
+
+  const dirHandle = await open(journalDir, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_DIRECTORY || 0));
+  let entries;
+  try {
+    const opened = await dirHandle.stat();
+    if (!opened.isDirectory() || opened.dev !== dirStat.dev || opened.ino !== dirStat.ino) {
+      throw new Error('Restore journal directory changed while scanning; refusing to continue.');
+    }
+    entries = (await readdir(journalDir)).sort();
+  } finally {
+    await dirHandle.close();
+  }
+
+  const active = [];
+  const terminal = [];
+  for (const name of entries) {
+    const candidatePath = join(journalDir, name);
+    let confined;
+    try {
+      confined = await assertRestoreJournalPath(candidatePath, lockedScope.dataDir);
+    } catch (error) {
+      throw new Error(`Unexpected or unsafe entry in ${RESTORE_JOURNAL_DIRNAME} (${name}): ${error.message}`, { cause: error });
+    }
+    const journal = await readRestoreJournal(confined.journalPath, { expectedDir: confined });
+    assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
+    const record = { confined, journal };
+    if (TERMINAL_PHASES.has(journal.phase)) terminal.push(record);
+    else active.push(record);
+  }
+  if (active.length > 1) {
+    throw new Error(`Multiple active restore transactions found in ${RESTORE_JOURNAL_DIRNAME}; refusing to guess which transaction to recover.`);
+  }
+  return { exists: true, journalDir, active, terminal };
+}
+
+/**
+ * Refuse to start a new restore when an active, malformed, unknown, or ambiguous
+ * transaction already exists under the locked society data directory.
+ */
+export async function assertNoActiveRestoreTransaction({ processLock }) {
+  const scan = await inspectRestoreTransactions({ processLock });
+  if (scan.active.length > 0) {
+    const [{ journal, confined }] = scan.active;
+    throw new Error(`An active restore transaction (${journal.transactionId}, phase ${journal.phase}) must be recovered before starting a new restore. Journal: ${confined.journalPath}`);
+  }
+  return scan;
 }
 
 /**
  * Execute a fully staged restore component plan. Every filesystem mutation is followed by
  * a durable journal update; a failure before COMMITTED triggers a reverse-order rollback.
  * verifyCandidate must perform the application-specific DB integrity/audit checks.
+ * Optional onStep is used internally by fault-injection tests to simulate interruptions.
  */
-export async function executeRestoreTransaction({ journalPath, journal: initialJournal, verifyCandidate, processLock }) {
+export async function executeRestoreTransaction({ journalPath, journal: initialJournal, verifyCandidate, processLock, onStep = null }) {
   if (typeof verifyCandidate !== 'function') {
     throw new Error('A candidate verification callback is required before a restore can commit.');
   }
@@ -82,33 +181,44 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
   });
   if (existing) throw new Error('A restore journal already exists at this path; refusing to overwrite recovery evidence.');
   await save(confined, journal);
+  await emitStep(onStep, 'after-journal-create', journal);
 
   try {
-    journal = transitionRestoreJournal(journal, 'PRESERVED');
-    await save(confined, journal);
+    const preservedPhase = transitionRestoreJournal(journal, 'PRESERVED');
+    await save(confined, preservedPhase);
+    journal = preservedPhase;
     for (const component of journal.components) {
       await preserveRestoreComponent(component);
-      journal = transitionRestoreComponent(journal, component.name, 'PRESERVED');
-      await save(confined, journal);
+      await emitStep(onStep, `after-preserve-fs:${component.name}`, journal);
+      const next = transitionRestoreComponent(journal, component.name, 'PRESERVED');
+      await save(confined, next);
+      journal = next;
     }
 
-    journal = transitionRestoreJournal(journal, 'INSTALLING');
-    await save(confined, journal);
+    const installingPhase = transitionRestoreJournal(journal, 'INSTALLING');
+    await save(confined, installingPhase);
+    journal = installingPhase;
     for (const component of journal.components) {
       await installRestoreComponent(component);
-      journal = transitionRestoreComponent(journal, component.name, 'INSTALLED');
-      await save(confined, journal);
+      await emitStep(onStep, `after-install-fs:${component.name}`, journal);
+      const next = transitionRestoreComponent(journal, component.name, 'INSTALLED');
+      await save(confined, next);
+      journal = next;
     }
 
-    journal = transitionRestoreJournal(journal, 'VERIFYING');
-    await save(confined, journal);
+    const verifyingPhase = transitionRestoreJournal(journal, 'VERIFYING');
+    await save(confined, verifyingPhase);
+    journal = verifyingPhase;
+    await emitStep(onStep, 'before-verify', journal);
     await verifyCandidate({ journal });
 
     // COMMITTED is the point of no return. Cleanup failures are resumed, never rolled back.
+    await emitStep(onStep, 'before-commit-save', journal);
     const committed = transitionRestoreJournal(journal, 'COMMITTED');
     await save(confined, committed);
     journal = committed;
-    return await finishCommittedJournal(confined, journal);
+    await emitStep(onStep, 'after-commit-save', journal);
+    return await finishCommittedJournal(confined, journal, onStep);
   } catch (error) {
     if (['COMMITTED', 'CLEANING', 'COMPLETE'].includes(journal.phase)) {
       throw new Error(`Restore is committed but cleanup needs recovery. Journal: ${confined.journalPath}. ${error.message}`, { cause: error });
@@ -119,7 +229,7 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
 }
 
 /**
- * Recover before application configuration or SQLite is opened.
+ * Recover one explicit journal before application configuration or SQLite is opened.
  * Pre-commit transactions are rolled back conservatively. Committed transactions only
  * resume cleanup; they are never rolled back.
  */
@@ -128,7 +238,7 @@ export async function recoverRestoreTransaction({ journalPath, processLock }) {
   const confined = await assertRestoreJournalPath(journalPath, lockedScope.dataDir);
   const journal = await readRestoreJournal(confined.journalPath, { expectedDir: confined });
   assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
-  if (journal.phase === 'COMPLETE' || journal.phase === 'ROLLED_BACK') {
+  if (TERMINAL_PHASES.has(journal.phase)) {
     return { phase: journal.phase, transactionId: journal.transactionId, recovered: false };
   }
   if (journal.phase === 'COMMITTED' || journal.phase === 'CLEANING') {
@@ -137,4 +247,19 @@ export async function recoverRestoreTransaction({ journalPath, processLock }) {
   }
   const rolledBack = await rollbackJournal(confined, journal);
   return { phase: rolledBack.phase, transactionId: rolledBack.transactionId, recovered: true };
+}
+
+/**
+ * Discover and recover any single unambiguous active restore transaction before loading
+ * mutable configuration or opening SQLite. Terminal COMPLETE/ROLLED_BACK journals are
+ * left untouched as audit evidence.
+ */
+export async function recoverPendingRestoreTransactions({ processLock }) {
+  const scan = await inspectRestoreTransactions({ processLock });
+  if (scan.active.length === 0) {
+    return { recovered: false, active: false, phase: null, transactionId: null, journalPath: null };
+  }
+  const [{ confined }] = scan.active;
+  const result = await recoverRestoreTransaction({ journalPath: confined.journalPath, processLock });
+  return { ...result, active: true, journalPath: confined.journalPath };
 }

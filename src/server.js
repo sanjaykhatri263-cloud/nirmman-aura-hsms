@@ -8,15 +8,22 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { APP_VERSION, loadConfig, requireMasterKey, resolveConfigPaths } from './config.js';
 import { acquireProcessLock } from './process-lock.js';
+import { recoverPendingRestoreTransactions } from './restore-transaction.js';
 import { startScheduler } from './scheduler.js';
 
-function main() {
+async function main() {
   // This bootstrap reads only environment variables/defaults, never society.json or rules.json.
   const bootstrap = resolveConfigPaths();
   const processLock = acquireProcessLock(bootstrap.dataDir, bootstrap.configDir);
   let config;
   let app;
   try {
+    // Recover any unambiguous pending restore transaction before reading mutable config or SQLite.
+    const recovery = await recoverPendingRestoreTransactions({ processLock });
+    if (recovery.recovered) {
+      console.log(`Recovered restore transaction ${recovery.transactionId} to ${recovery.phase}.`);
+    }
+
     config = loadConfig();
     // Checked before application directories or database are opened.
     requireMasterKey(config);
@@ -77,9 +84,7 @@ function main() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-try {
-  main();
-} catch (err) {
+main().catch((err) => {
   console.error(`Cannot start: ${err.message}`);
   process.exit(1);
-}
+});
