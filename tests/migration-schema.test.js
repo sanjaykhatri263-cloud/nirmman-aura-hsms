@@ -88,3 +88,28 @@ test('schema v48 composes after the reserved v47 security migration and is idemp
   assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
   assert.equal(one(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='member_request_events'").n, 1);
 });
+
+
+test('v46-shaped database upgrades the v47 document snapshot and v48 request history in sequence', () => {
+  db = openDatabase(':memory:');
+  migrate(db);
+  const flatId = run(db, "INSERT INTO flats (wing, number) VALUES ('M', '601')").lastId;
+  const uploaderId = run(db, "INSERT INTO users (name, role, relation, flat_id, created_at) VALUES ('Legacy Tenant', 'MEMBER', 'TENANT', ?, '2025-01-01T00:00:00.000Z')", flatId).lastId;
+  const documentId = run(db, "INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, created_at) VALUES (?, 'FLAT', 'OTHER', 'Legacy tenant document', ?, '2025-01-02T00:00:00.000Z')", flatId, uploaderId).lastId;
+
+  // Recreate the two schema surfaces that did not exist in a v46 database.
+  db.exec('ALTER TABLE documents DROP COLUMN uploader_relation_at_upload');
+  db.exec('DROP TABLE member_request_events');
+  db.exec('PRAGMA user_version = 46');
+
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', documentId).uploader_relation_at_upload, 'TENANT');
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index => index.name === 'member_request_events_history_idx'));
+
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', documentId).uploader_relation_at_upload, 'TENANT');
+  assert.equal(one(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='member_request_events'").n, 1);
+});
