@@ -269,19 +269,22 @@ function updateWorkOrderStatus(r) {
   const closureNote = text(r.fields.closure_note, 1500);
   if (next === 'COMPLETED' && !closureNote) throw new UserError('Add a short service report or completion evidence before closing this work order.');
   if (!work) throw new HttpError(404, 'Work order not found.');
-  const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
-  if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id);
-    if (work.member_request_id) {
+    const current = one(r.c.db, 'SELECT id, status, member_request_id FROM work_orders WHERE id = ?', id);
+    if (!current) throw new HttpError(404, 'Work order not found.');
+    const allowed = current.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : current.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
+    if (!allowed.includes(next)) throw new UserError('That status change is no longer available. Refresh the work-order page and try again.');
+    const changed = run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ? AND status = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id, current.status);
+    if (changed.changes !== 1) throw new UserError('The work order changed while you were updating it. Refresh and try again.');
+    if (current.member_request_id) {
       const memberMessage = next === 'IN_PROGRESS'
         ? 'Work on the maintenance job linked to your request has started.'
         : next === 'COMPLETED'
           ? 'The linked maintenance job has been marked complete by the office. Your request still needs the office resolution step.'
           : 'The linked maintenance job was cancelled. The office will review the next step for your request.';
       appendMemberRequestEvent(r.c.db, {
-        requestId: work.member_request_id,
+        requestId: current.member_request_id,
         eventType: 'WORK_ORDER_STATUS_CHANGED',
         actorUserId: r.user.id,
         workOrderId: id,
@@ -290,7 +293,7 @@ function updateWorkOrderStatus(r) {
         createdAt: now,
       });
     }
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: current.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
 }
