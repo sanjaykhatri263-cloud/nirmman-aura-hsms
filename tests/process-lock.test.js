@@ -85,6 +85,7 @@ test('server acquires the lock before attempting to read mutable society configu
     const [code] = await once(result, 'exit');
     assert.notEqual(code, 0);
     assert.match(stderr, /society\.json|ENOENT/);
+    assert.equal(existsSync(join(dataDir, '.hsms-process-lock.sqlite')), true, 'lock DB must exist before config parsing fails');
     const lock = acquireProcessLock(dataDir);
     lock.release();
   } finally {
