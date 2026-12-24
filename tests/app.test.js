@@ -712,7 +712,9 @@ describe('society app', () => {
       description: 'A closed request must not receive a new linked job.',
       asset_id: '', vendor_id: '', assignee_user_id: '', priority: 'MEDIUM', due_on: '', estimated_cost: '',
     });
-    assert.equal(lateLinkedJob.status, 400);
+    assert.equal(lateLinkedJob.status, 303, 'validation failures follow the app’s form-post redirect convention');
+    assert.equal(lateLinkedJob.location, '/admin/work-orders');
+    assert.match((await chair.get(lateLinkedJob.location)).text, /flash-error/);
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ?', maintenanceRequest.id).n, 1);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'WORK_ORDER_LINKED'", maintenanceRequest.id).n, 1);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_CREATED' AND entity_id = ?", String(linkedJob.id)));
