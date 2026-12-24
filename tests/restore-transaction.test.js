@@ -135,3 +135,44 @@ test('startup recovery resumes committed cleanup without rolling back the candid
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+
+test('startup recovery rolls back a crash after install rename but before journal progress update', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  try {
+    let journal = f.journal;
+    await writeRestoreJournal(journalPath, journal);
+    journal = transitionRestoreJournal(journal, 'PRESERVED');
+    await writeRestoreJournal(journalPath, journal);
+    for (const component of journal.components) {
+      await preserveRestoreComponent(component);
+      journal = transitionRestoreComponent(journal, component.name, 'PRESERVED');
+      await writeRestoreJournal(journalPath, journal);
+    }
+    journal = transitionRestoreJournal(journal, 'INSTALLING');
+    await writeRestoreJournal(journalPath, journal);
+    await installRestoreComponent(journal.components[0]);
+    // Simulate process death after candidate rename and before INSTALLED is persisted.
+    const result = await recoverRestoreTransaction({ journalPath });
+    assert.equal(result.phase, 'ROLLED_BACK');
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
+    assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"old"}');
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('transaction runner refuses to overwrite an existing recovery journal', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  try {
+    await writeRestoreJournal(journalPath, f.journal);
+    await assert.rejects(() => executeRestoreTransaction({
+      journalPath, journal: f.journal, verifyCandidate: async () => {},
+    }), /refusing to overwrite recovery evidence/);
+    assert.equal((await readRestoreJournal(journalPath)).phase, 'PREPARED');
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
