@@ -217,4 +217,34 @@
     window.setTimeout(() => ripple.remove(), 650);
   });
 
+
+  // Installable app support. The service worker caches only the explicit public asset allow-list.
+  const installButton = document.querySelector('[data-pwa-install]');
+  let deferredInstallPrompt = null;
+  if (installButton) {
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      installButton.hidden = false;
+    });
+    installButton.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      installButton.hidden = true;
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      installButton.hidden = true;
+    });
+  }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(() => {
+        // Installation is an enhancement; a registration failure must not affect sign-in or use.
+      });
+    }, { once: true });
+  }
 })();
