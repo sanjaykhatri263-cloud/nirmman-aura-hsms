@@ -183,3 +183,28 @@ A narrow source review of the changed files in #197/#198 found no blocking defec
 
 Green CI and narrow source review do not authorise merge or deployment. All PRs remain draft/unmerged. Publication freeze and complete all-ref history scan remain outstanding; cutover stays NO-GO.
 
+
+## 15. Publication-freeze implementation checklist — verified configuration
+
+The current configuration was re-read from the live Render service and the `main` branch Pages workflow. This section records the exact freeze targets; it does **not** change them.
+
+### Render
+- Service: `nirmman-aura-hsms-demo` (`srv-dcku2cugekts73bkuor0`).
+- Repository: `https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms`.
+- Branch: `main`.
+- Current setting: `autoDeploy=yes`, trigger `commit`.
+- Build: `node --disable-warning=ExperimentalWarning scripts/build-demo.js demo-site`.
+- Publish directory: `demo-site`.
+- Required freeze: owner-approved change of auto-deploy to disabled, followed by a fresh service read proving the setting is disabled. Also inspect deployment history after the change to ensure no new deploy occurred unexpectedly.
+
+### GitHub Pages
+- Workflow: `.github/workflows/demo-pages.yml` on `main`.
+- Triggers: push to `main` and `workflow_dispatch`.
+- Deploy job uses environment `github-pages`, with `pages: write` and `id-token: write`.
+- Required freeze: prevent both automatic and manual publication while legacy-main changes are being reviewed. An environment approval gate with an authorised reviewer, or a controlled workflow disablement, must be configured and verified. A push-only block is insufficient while `workflow_dispatch` remains enabled.
+- Verify the workflow is blocked/approval-gated, inspect recent and in-progress runs, and record the exact settings and timestamps.
+
+### Release control
+- Do not merge PRs #197, #198 or #182 to legacy `main` until both freeze checks are evidenced.
+- Preserve the currently served demo and artifact evidence before changing either host.
+- No setting change has been made in this audit. Founder approval is still required for the coordinated freeze.
