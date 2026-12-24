@@ -1,0 +1,63 @@
+import { chmodSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+function isContention(err) {
+  return /database is locked|database is busy|SQLITE_BUSY|SQLITE_LOCKED/i.test(String(err?.message || ''));
+}
+
+/**
+ * Holds an exclusive SQLite file lock for the lifetime of a server or restore operation.
+ * The coordination database is permanent: release the SQLite transaction/connection, never
+ * unlink or replace the file. The data directory must be a local filesystem with reliable
+ * SQLite advisory/file locking; this is not a distributed multi-host lock.
+ *
+ * @param {string} dataDir Stable, environment-derived society data directory.
+ * @returns {{ path: string, release: () => void }}
+ */
+export function acquireProcessLock(dataDir) {
+  mkdirSync(resolve(dataDir), { recursive: true, mode: 0o700 });
+  const canonicalDir = realpathSync(resolve(dataDir));
+  const path = join(canonicalDir, '.hsms-process-lock.sqlite');
+
+  try {
+    const existing = lstatSync(path);
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      throw new Error('The society process-lock path is not a regular file; refusing to continue.');
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  let db;
+  try {
+    db = new DatabaseSync(path);
+    chmodSync(path, 0o600);
+    db.exec('PRAGMA busy_timeout = 0');
+    const mode = db.prepare('PRAGMA journal_mode').get()?.journal_mode;
+    if (String(mode).toLowerCase() !== 'delete') {
+      throw new Error('The society process-lock database must use SQLite DELETE journal mode.');
+    }
+    db.exec('BEGIN EXCLUSIVE');
+  } catch (err) {
+    try { db?.close(); } catch {}
+    if (isContention(err)) {
+      throw new Error('Another server or restore operation already owns this society. Wait for it to finish, then retry.');
+    }
+    throw err;
+  }
+
+  let released = false;
+  return {
+    path,
+    release() {
+      if (released) return;
+      released = true;
+      try {
+        db.exec('ROLLBACK');
+      } finally {
+        db.close();
+      }
+    },
+  };
+}
