@@ -11,9 +11,22 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
  * Secrets come only from the environment. They are never written to disk or to logs.
  * @param {Record<string, string|undefined>} [env]
  */
+/** Stable path bootstrap: intentionally does not read mutable society/rules JSON. */
+export function resolveConfigPaths(env = process.env) {
+  return {
+    rootDir: ROOT,
+    dataDir: resolve(env.HSMS_DATA_DIR || join(ROOT, 'data')),
+    configDir: resolve(env.HSMS_CONFIG_DIR || join(ROOT, 'config')),
+  };
+}
+
+/**
+ * Reads configuration from environment variables and the two JSON files in config/.
+ * Secrets come only from the environment. They are never written to disk or to logs.
+ * @param {Record<string, string|undefined>} [env]
+ */
 export function loadConfig(env = process.env) {
-  const dataDir = resolve(env.HSMS_DATA_DIR || join(ROOT, 'data'));
-  const configDir = resolve(env.HSMS_CONFIG_DIR || join(ROOT, 'config'));
+  const { dataDir, configDir } = resolveConfigPaths(env);
   const port = Number(env.PORT || 3000);
   const publicUrl = (env.HSMS_PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, '');
   return {
