@@ -28,7 +28,8 @@ async function main() {
       console.log(`Recovered previous restore transaction ${recovery.transactionId} to ${recovery.phase}.`);
     }
 
-    const lockedScope = getProcessLockScope(processLock);\n    const config = loadConfig({ ...process.env, HSMS_DATA_DIR: lockedScope.dataDir, HSMS_CONFIG_DIR: lockedScope.configDir });
+    const lockedScope = getProcessLockScope(processLock);
+    const config = loadConfig({ ...process.env, HSMS_DATA_DIR: lockedScope.dataDir, HSMS_CONFIG_DIR: lockedScope.configDir });
     if (!config.backupPassphrase) throw new Error('BACKUP_PASSPHRASE is not set, so the backup cannot be opened.');
 
     const result = await restoreBackup({
