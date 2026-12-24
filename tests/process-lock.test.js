@@ -7,7 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, renameSync, symlinkSync, s
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acquireProcessLock, assertProcessLock } from '../src/process-lock.js';
+import { acquireProcessLock, assertProcessLock, getProcessLockScope } from '../src/process-lock.js';
 import { restoreBackup } from '../src/backup.js';
 import { makeTempDir } from './helpers.js';
 
@@ -105,6 +105,47 @@ test('process lock detects config-root replacement before restore operations', {
       /locked society config directory is no longer safe|was replaced/i,
     );
     assert.equal(existsSync(join(replacement, 'society.json')), false);
+  } finally {
+    lock.release();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('process lock detects data-root replacement at the same path before restore operations', { skip: process.platform === 'win32' }, async () => {
+  const dir = await makeTempDir();
+  const dataDir = join(dir, 'data');
+  const movedData = join(dir, 'data-original');
+  const configDir = join(dir, 'config');
+  mkdirSync(dataDir);
+  mkdirSync(configDir);
+  const lock = acquireProcessLock(dataDir, configDir);
+  try {
+    renameSync(dataDir, movedData);
+    mkdirSync(dataDir);
+    writeFileSync(join(dataDir, 'replacement-sentinel.txt'), 'must remain untouched');
+    assert.throws(
+      () => assertProcessLock(lock, dataDir, configDir),
+      /locked society data directory was replaced/i,
+    );
+    assert.throws(
+      () => getProcessLockScope(lock),
+      /locked society data directory was replaced/i,
+    );
+    await assert.rejects(
+      () => restoreBackup({
+        file: join(dir, 'missing.hsmsbak'),
+        passphrase: 'not-used',
+        masterKey: null,
+        dataDir,
+        vaultDir: join(dataDir, 'vault'),
+        dbPath: join(dataDir, 'hsms.db'),
+        configDir,
+        processLock: lock,
+      }),
+      /locked society data directory was replaced/i,
+    );
+    assert.equal(readFileSync(join(dataDir, 'replacement-sentinel.txt'), 'utf8'), 'must remain untouched');
+    assert.equal(existsSync(join(dataDir, '.hsms-process-lock.sqlite')), false);
   } finally {
     lock.release();
     await rm(dir, { recursive: true, force: true });
