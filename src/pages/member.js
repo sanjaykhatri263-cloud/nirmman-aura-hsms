@@ -75,7 +75,7 @@ function readableDocument(r, id) {
   const ownFlat = doc !== null && doc.scope === 'FLAT' && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
   const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
   const ownerDocument = ownFlat && ownerOrCoOwner
-    && !['TENANT', 'FAMILY'].includes(doc.uploader_relation);
+    && !['TENANT', 'FAMILY'].includes(doc.uploader_relation_at_upload);
   const personalDocument = ownFlat && doc.uploaded_by === r.user.id;
   if (!doc || (!shared && !ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
