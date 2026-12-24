@@ -526,7 +526,7 @@ describe('society app', () => {
     for (const [path, expectedHeader, expectedSample] of cases) {
       const response = await chair.get(path);
       assert.equal(response.status, 200, path);
-      assert.match(response.headers.get('content-type') || '', /text\\/csv/i, path);
+      assert.match(response.headers.get('content-type') || '', /text\/csv/i, path);
       assert.ok(response.text.includes(expectedHeader), path + ' should contain the expected CSV header');
       assert.ok(response.text.includes(expectedSample), path + ' should contain the expected sample row');
       assert.ok(response.text.includes('\\r\\n'), path + ' should use CRLF rows');
