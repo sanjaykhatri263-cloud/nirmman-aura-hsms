@@ -7,6 +7,7 @@ import {
   createRestoreJournal,
   readRestoreJournal,
   transitionRestoreJournal,
+  transitionRestoreComponent,
   validateRestoreJournal,
   writeRestoreJournal,
 } from '../src/restore-journal.js';
@@ -60,7 +61,7 @@ test('restore journal permits only forward commit or explicit rollback transitio
     assert.throws(() => transitionRestoreJournal(makeJournal(root), 'COMMITTED'), /Invalid restore journal transition/);
 
     let componentJournal = transitionRestoreJournal(makeJournal(root), 'PRESERVED');
-    componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'PRESERVED');
+    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'PRESERVED');
     componentJournal = transitionRestoreJournal(componentJournal, 'INSTALLING');
     componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'INSTALLED');
     componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK');
