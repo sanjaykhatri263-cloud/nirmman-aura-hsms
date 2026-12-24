@@ -42,6 +42,7 @@ test('restore journal validates required identity, absolute targets and candidat
     const journal = makeJournal(root);
     assert.equal(validateRestoreJournal(journal), journal);
     assert.throws(() => validateRestoreJournal({ ...journal, version: 99 }), /version/);
+    assert.throws(() => validateRestoreJournal({ ...journal, phase: 'COMMITTED' }), /inconsistent with transaction phase/);
     assert.throws(() => validateRestoreJournal({ ...journal, passphrase: 'must-not-be-persisted' }), /unsupported fields/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], staged: join(root, 'other', 'candidate') }] }), /distinct siblings/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], priorSha256: null }] }), /fingerprints or state/);
@@ -74,7 +75,9 @@ test('restore journal permits only forward commit or explicit rollback transitio
     assert.throws(() => transitionRestoreJournal(makeJournal(root), 'COMMITTED'), /Invalid restore journal transition/);
 
     let componentJournal = transitionRestoreJournal(makeJournal(root), 'PRESERVED', new Date('2026-12-24T08:01:00.000Z'));
-    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'PRESERVED', new Date('2026-12-24T08:01:10.000Z'));
+    for (const component of componentJournal.components) {
+      componentJournal = transitionRestoreComponent(componentJournal, component.name, 'PRESERVED', new Date('2026-12-24T08:01:10.000Z'));
+    }
     componentJournal = transitionRestoreJournal(componentJournal, 'INSTALLING', new Date('2026-12-24T08:01:15.000Z'));
     componentJournal = transitionRestoreComponent(componentJournal, 'database', 'INSTALLED', new Date('2026-12-24T08:01:20.000Z'));
     componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK', new Date('2026-12-24T08:01:25.000Z'));
