@@ -63,7 +63,7 @@ test('process lock is released by the operating system after its owner is killed
   const dir = await makeTempDir();
   const moduleUrl = new URL('../src/process-lock.js', import.meta.url).href;
   const source = `import { acquireProcessLock } from ${JSON.stringify(moduleUrl)};
-const lock = acquireProcessLock(${JSON.stringify(dir)});
+const lock = acquireProcessLock(${JSON.stringify(dir)}, ${JSON.stringify(join(dir, 'config'))});
 console.log('LOCK_HELD');
 process.stdin.resume();`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
@@ -158,7 +158,7 @@ test('two processes racing to create the lock database cannot both become owners
 process.stdout.write('READY\\n');
 process.stdin.once('data', () => {
   try {
-    acquireProcessLock(${JSON.stringify(dir)});
+    acquireProcessLock(${JSON.stringify(dir)}, ${JSON.stringify(join(dir, 'config'))});
     console.log('ACQUIRED');
     process.stdin.resume();
   } catch {
