@@ -778,7 +778,7 @@ function requestsPage(r) {
             : q.status === 'OPEN' && q.kind === 'MAINTENANCE' && canAssign
               ? html`<a class="button small" href="/admin/work-orders?request_id=${q.id}">Create linked work order</a>`
               : '—',
-          q.status === 'OPEN'
+          q.status === 'OPEN' && canAssign
             ? html`<form method="post" action="/admin/requests/${q.id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark resolved</button></form>`
             : '—',
         ]),
@@ -826,7 +826,7 @@ function updateRequestProgress(r) {
 }
 
 function resolveRequest(r) {
-  requireUser(r, 'admin.view');
+  requireUser(r, 'maintenance.manage');
   const id = idParam(r.params.id);
   const row = one(r.c.db, 'SELECT id, status, kind FROM member_requests WHERE id = ?', id);
   if (!row) throw new HttpError(404, 'That request could not be found.');
