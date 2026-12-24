@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { appendAudit, verifyAuditChain } from '../src/audit.js';
 import { applyRetention, createBackup, FORMAT_MAGIC, listBackups, restoreBackup, verifyBackup } from '../src/backup.js';
 import { encryptBuffer, keyFingerprint, sha256Hex } from '../src/crypto.js';
+import { acquireProcessLock } from '../src/process-lock.js';
 import { tarEnd, tarEntry } from '../src/tar.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 
@@ -29,6 +30,16 @@ async function liveSociety(dir) {
   await mkdir(configDir, { recursive: true });
   await writeFile(join(configDir, 'society.json'), '{"name":"Sample Society"}');
   return { db, vaultDir, configDir, vaultKey };
+}
+
+/** Runs the restore engine only while holding its required society process lock. */
+async function restoreWithLock(args) {
+  const processLock = acquireProcessLock(args.dataDir);
+  try {
+    return await restoreBackup({ ...args, processLock });
+  } finally {
+    processLock.release();
+  }
 }
 
 /** Seals a hand-made tar with the same layout as createBackup, so tests can craft bad archives. */
@@ -72,7 +83,7 @@ test('backup is sealed, verifies, and restores into a fresh folder with identica
 
     const dst = await makeTempDir();
     const dbPath = join(dst, 'hsms.db');
-    const restored = await restoreBackup({
+    const restored = await restoreWithLock({
       file: out.file,
       passphrase: PASS,
       masterKey: vaultKey,
