@@ -73,3 +73,31 @@ Until the founder-approved policy and society validation exist, the expected res
 ## 6. Review disposition
 
 No implementation or access-policy change is made by this review. The candidate remains draft/no-merge/no-deploy pending F10 policy, full independent review and operational restore evidence.
+
+
+## 7. New recovery-integrity finding: restore cutover is not failure-atomic
+
+A targeted read of `src/backup.js` and `tests/backup.test.js` identified a recovery failure window that should be closed before production use.
+
+### Observed implementation sequence
+
+After verifying and staging the archive, `restoreBackup()` currently removes the live database WAL/SHM files, removes the live database, renames the staged database into place, removes the live vault directory, and then renames the staged vault directory into place. The `finally` block removes the staging directory. The pre-restore safety backup is helpful, and the CLI supplies a safety-backup directory, but the live replacement sequence itself has no rollback path if a filesystem operation fails after destructive replacement begins.
+
+### Why this matters
+
+For example, if the database replacement succeeds but the vault replacement fails (disk full, permissions, filesystem error, interrupted process), the system can be left with a new database and missing or old document vault. A pre-restore backup may allow manual recovery, but the operation does not automatically return the live installation to its prior consistent state. This is a potential mixed-generation recovery state, not evidence that such a failure has occurred in production.
+
+### Evidence boundary
+
+Existing tests verify a successful fresh-folder restore, refusal of a corrupt/wrong-passphrase backup without touching live data, and creation/verification of a pre-restore backup. They do not inject failures at each destructive cutover boundary and assert automatic rollback of database, WAL/SHM, vault and config state. Therefore successful restore tests do not yet prove failure-atomic restore.
+
+### Required remediation before production
+
+1. Stage and verify every restored component before changing live paths.
+2. Preserve the current database, WAL/SHM state, vault and config as a rollback generation (or use an equivalent atomic generation/symlink strategy on the supported filesystem).
+3. Switch the complete generation using a recoverable protocol; never delete the only live copy before the replacement is committed.
+4. On any cutover error, restore the previous generation and verify its database integrity and vault/config inventory before reporting failure.
+5. Add fault-injection tests at every rename/remove boundary, including process interruption/restart recovery. Assert old DB records, audit chain, vault bytes and config bytes are intact after rollback.
+6. Record recovery outcome and exact backup/candidate identifiers without leaking secrets.
+
+**Disposition: high-priority release blocker pending implementation and fault-injection evidence.** This is a code-review finding based on the current implementation, not a claim of a production incident. No restore code or live data was changed during this review.
