@@ -404,7 +404,7 @@ export async function restoreBackup({
     // completed successfully. If journal creation itself fails, the catch block
     // must remove the private candidate files because no recovery record exists yet.
     const transactionOnStep = async (step, details) => {
-      if (step === 'after-journal-create') journalCreated = true;
+      if (step === 'after-journal-create' || step === 'journal-state-uncertain') journalCreated = true;
       if (typeof onStep === 'function') await onStep(step, details);
     };
     result = await executeRestoreTransaction({
