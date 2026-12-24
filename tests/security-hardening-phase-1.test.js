@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
+import { join } from 'node:path';
 import { csvCell } from '../src/pages/common.js';
 import { extractBuiltinPdfText } from '../src/textEngines.js';
 import { test } from 'node:test';
 import { createNotifier } from '../src/notify.js';
 import { buildCsvTemplate } from '../src/migration.js';
-import { run, one, migrate } from '../src/db.js';
+import { run, one, migrate, openDatabase, getMeta } from '../src/db.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 import { buildCorrectionReport, buildWarningReport } from '../src/migration-core.js';
 
@@ -53,6 +54,40 @@ test('login-code notifications deliver the code but never persist it in SQLite',
     await consoleNotifier.send({ key: 'console-otp', channel: 'sms', to: '9999999999', template: 'login_code', body: 'Your code is 112233', transactional: true });
     assert.doesNotMatch(logs.join(' '), /112233/);
   } finally {
+    db.close();
+  }
+});
+
+test('OTP WAL checkpoint remains pending while a reader holds a snapshot and retries on startup', () => {
+  const dir = makeTempDir('clearblock-otp-wal-retry-');
+  const db = openTestDb(dir);
+  const reader = openDatabase(join(dir, 'hsms.db'));
+  const marker = 'otp_redaction_wal_checkpoint_pending';
+  try {
+    seedSociety(db);
+    run(db, `INSERT INTO notifications
+      (idempotency_key, channel, recipient, template, body, status, error, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    'legacy-otp-wal', 'sms', '9999999999', 'login_code',
+    'Your login code is 481592.', 'FAILED', 'provider echoed 481592', new Date().toISOString());
+
+    // Pin a WAL read snapshot before the redaction commits on the primary connection.
+    reader.exec('BEGIN');
+    assert.match(one(reader, 'SELECT body FROM notifications WHERE idempotency_key = ?', 'legacy-otp-wal').body, /481592/);
+
+    assert.throws(() => migrate(db), /OTP redaction WAL checkpoint is incomplete/);
+    const redacted = one(db, 'SELECT body, error FROM notifications WHERE idempotency_key = ?', 'legacy-otp-wal');
+    assert.doesNotMatch(redacted.body, /481592/);
+    assert.equal(redacted.error, null);
+    assert.equal(getMeta(db, marker), '1', 'the pending checkpoint obligation survives the failed attempt');
+
+    reader.exec('ROLLBACK');
+    migrate(db); // no row changes now; the durable marker must still trigger the checkpoint retry
+    assert.equal(getMeta(db, marker), null, 'the marker is cleared only after a successful checkpoint');
+    assert.doesNotMatch(one(db, 'SELECT body FROM notifications WHERE idempotency_key = ?', 'legacy-otp-wal').body, /481592/);
+  } finally {
+    try { reader.exec('ROLLBACK'); } catch {}
+    reader.close();
     db.close();
   }
 });
