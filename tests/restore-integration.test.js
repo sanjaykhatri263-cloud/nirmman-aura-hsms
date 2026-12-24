@@ -617,3 +617,59 @@ test('server startup fails closed when .restore-transactions contains a malforme
     await cleanupFixtures(target, candidateSrc);
   }
 });
+
+
+test('initial journal write failure removes staged candidates and leaves the live society untouched', async () => {
+  const { target, candidateSrc, backup, prior } = await buildTwoGenerationFixtures();
+  const lock = acquireProcessLock(target.dataDir, target.configDir);
+  let collisionPath = null;
+  try {
+    await assert.rejects(
+      () => restoreBackup({
+        file: backup.file,
+        passphrase: PASS,
+        masterKey: target.masterKey,
+        dataDir: target.dataDir,
+        vaultDir: target.vaultDir,
+        dbPath: target.dbPath,
+        configDir: target.configDir,
+        processLock: lock,
+        onStep: async (step, details) => {
+          if (step === 'before-journal-create') {
+            // Force the first durable journal write to fail safely: the intended
+            // filename is occupied by a directory, not a regular journal file.
+            collisionPath = details.journalPath;
+            await mkdir(collisionPath, { mode: 0o700 });
+          }
+        },
+      }),
+      /journal path is not a regular file/i,
+    );
+
+    assert.ok(collisionPath, 'the test must reach initial journal creation');
+    assert.equal(existsSync(collisionPath), true, 'the deliberate collision remains untouched');
+    assert.equal(existsSync(join(target.dataDir, RESTORE_JOURNAL_DIRNAME, 'placeholder.json')), false);
+
+    const dataCandidates = (await readdir(target.dataDir)).filter((name) => name.startsWith('.restore-'));
+    const configCandidates = (await readdir(target.configDir)).filter((name) => name.startsWith('.restore-'));
+    assert.deepEqual(dataCandidates, [RESTORE_JOURNAL_DIRNAME]);
+    assert.deepEqual(configCandidates, []);
+
+    const after = await snapshotLive(target);
+    assert.equal(after.generation, 'old');
+    assert.deepEqual(after.dbBytes, prior.dbBytes);
+    assert.deepEqual(after.walBytes, prior.walBytes);
+    assert.deepEqual(after.shmBytes, prior.shmBytes);
+    assert.deepEqual(after.vaultFiles, prior.vaultFiles);
+    assert.equal(after.societyJson, prior.societyJson);
+    assert.equal(after.rulesJson, prior.rulesJson);
+    assert.equal(after.unrelatedJson, prior.unrelatedJson);
+
+    await rm(collisionPath, { recursive: true, force: true });
+    assert.deepEqual(await readdir(join(target.dataDir, RESTORE_JOURNAL_DIRNAME)), []);
+  } finally {
+    if (collisionPath) await rm(collisionPath, { recursive: true, force: true });
+    lock.release();
+    await cleanupFixtures(target, candidateSrc);
+  }
+});
