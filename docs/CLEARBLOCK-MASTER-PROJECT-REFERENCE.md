@@ -283,6 +283,14 @@ Use **explicit, verified, per-user financial entitlements**. Do not infer financ
 Before changing the live policy, obtain founder approval of the business rule and have the pilot society validate it against its membership, tenancy and delegation practices. Then implement one central server-side entitlement service and apply it consistently to dashboard summaries, statements, receipt pages, exports, document/financial downloads and AI tools. Add positive and negative tests for every relationship and grant state, including expired/revoked grants, unverified records, direct URL access, exports and cross-flat identifier tampering. Review the policy with qualified Maharashtra cooperative-housing/legal stakeholders; software labels must not decide statutory membership or legal title.
 
 **Founder decision required:** approve, amend or replace the proposed defaults before F10 is closed. Until then, keep the affected member-finance routes as an explicit release blocker; do not silently assume the current behaviour is the intended policy.
+## 12.9 Society Simulation Lab (proposed quality capability)
+
+Propose a deterministic, offline-first **Society Simulation Lab** to test ClearBlock as a living society operation rather than only as individual pages and functions. The Lab would use disposable synthetic society data, real application permission paths, controlled fault injection and evidence-producing assertions. It must never use pilot/production resident data, production credentials or real communication/payment providers.
+
+The design, first scenario pack, invariants, staged delivery and safety boundaries are documented in [Society Simulation Lab](society-simulation-lab.md). This is a **design proposal only**; no runner, scenario DSL or simulation runtime is claimed to exist yet.
+
+The first useful implementation should be a thin vertical slice for monthly billing, payment/reversal and backup/restore. Security-sensitive tenant/family finance scenarios remain blocked until F10 is explicitly approved; the test must not encode an assumed policy. A green simulation report will prove only the scenarios actually exercised and will not replace independent review or pilot UAT.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
@@ -291,7 +299,7 @@ Consult this document before material product decisions; update it whenever vali
 - **v1.1 — 24 December 2026:** Added the ChatGPT Command Centre + Gemini Independent Engineering Partner operating model, GitHub/CI/Render collaboration controls and human approval boundaries.
 - **v1.2 — 24 December 2026:** Added explicit reality and capability status register (single-society SQLite, no LLM runtime today, standalone `accounting-core.js`, open `F10` policy, draft hardening PRs #178–#181, 0 production societies); repositioned around Marathi-first evidence-led operations and handover for 30–200 flat Maharashtra CHS (Pune/PCMC wedge); separated 3–4 week Pilot v1 from 1,530–2,330 h SaaS roadmap with pilot exit gates; added vendor-claim-qualified Mygate/NoBrokerHood/ADDA table; added proposed pilot KPIs and `ADVANCED_NAV` simplification mandate.
 - **v1.2 governance addendum — 24 December 2026:** Added founder-led decision rights, multi-agent responsibility boundaries, plain-language decision briefs, a Green/Amber/Red founder control tower, risk-based release gates and a continuous improvement loop.
-- **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.
+- **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.\n- **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
 
 ---
 
