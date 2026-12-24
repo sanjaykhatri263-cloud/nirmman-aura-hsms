@@ -19,12 +19,50 @@ import {
 
 const TERMINAL_PHASES = new Set(['COMPLETE', 'ROLLED_BACK']);
 
-async function save(confined, journal) {
-  await writeRestoreJournal(confined.journalPath, journal, { expectedDir: confined });
+async function save(confined, journal, onStep = null) {
+  await writeRestoreJournal(confined.journalPath, journal, {
+    expectedDir: confined,
+    onAfterRename: typeof onStep === 'function'
+      ? () => emitStep(onStep, 'after-journal-rename', journal)
+      : null,
+  });
 }
 
 async function emitStep(onStep, step, journal) {
   if (typeof onStep === 'function') await onStep(step, journal);
+}
+
+async function saveInitialJournal(confined, journal, onStep) {
+  try {
+    await save(confined, journal, onStep);
+  } catch (writeError) {
+    // A failed write may have renamed the journal before directory fsync failed.
+    // Revalidate the exact private directory, then read the final file without following links.
+    let verifiedDir = null;
+    try {
+      verifiedDir = await assertRestoreJournalPath(confined.journalPath, journal.target.dataDir);
+      if (verifiedDir.dev !== confined.dev || verifiedDir.ino !== confined.ino
+        || verifiedDir.uid !== confined.uid) {
+        throw new Error('Restore journal directory identity changed after the initial write failed.');
+      }
+      const persisted = await readRestoreJournal(confined.journalPath, { expectedDir: verifiedDir });
+      if (JSON.stringify(persisted) === JSON.stringify(journal)) {
+        await emitStep(onStep, 'after-journal-create', persisted);
+      } else {
+        // A different or unexpectedly changed journal is not proof that our candidates are unowned.
+        await emitStep(onStep, 'journal-state-uncertain', { journalPath: confined.journalPath });
+      }
+    } catch (inspectionError) {
+      // ENOENT is meaningful only after the journal directory itself was revalidated.
+      if (verifiedDir && inspectionError.code === 'ENOENT') throw writeError;
+      await emitStep(onStep, 'journal-state-uncertain', { journalPath: confined.journalPath });
+      throw new AggregateError(
+        [writeError, inspectionError],
+        `Initial restore journal write failed and its installed state is uncertain; preserve staged files and inspect: ${confined.journalPath}`,
+      );
+    }
+    throw writeError;
+  }
 }
 
 async function rollbackJournal(confined, journal, originalError = null, processLock) {
@@ -182,7 +220,7 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
     throw error;
   });
   if (existing) throw new Error('A restore journal already exists at this path; refusing to overwrite recovery evidence.');
-  await save(confined, journal);
+  await saveInitialJournal(confined, journal, onStep);
   await emitStep(onStep, 'after-journal-create', journal);
 
   try {
