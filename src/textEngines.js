@@ -13,6 +13,8 @@ import { inflateSync } from 'node:zlib';
 let enginesPromise = null;
 
 const MAX_PDF_STREAM_BYTES = 1024 * 1024;
+const MAX_TOTAL_INFLATED_BYTES = 8 * 1024 * 1024;
+const MAX_PDF_STREAMS = 200;
 const MAX_BUILTIN_PDF_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_PROCESS_STDOUT_BYTES = 2 * 1024 * 1024;
 const MAX_PROCESS_STDERR_BYTES = 256 * 1024;
@@ -51,10 +53,9 @@ export async function extractText({ buffer, mime, filename = 'upload', langs = '
       let engine;
       if (engines.pdftotext) {
         const input = join(dir, 'input.pdf');
-        const output = join(dir, 'output.txt');
         await writeFile(input, buffer);
-        const res = await capture('pdftotext', ['-layout', '-enc', 'UTF-8', input, output], 30000);
-        text = res.code === 0 ? await readFile(output, 'utf8').catch(() => '') : '';
+        const res = await capture('pdftotext', ['-layout', '-enc', 'UTF-8', input, '-'], 30000);
+        text = res.code === 0 ? res.stdout : '';
         engine = 'pdftotext';
       } else {
         text = extractBuiltinPdfText(buffer);
@@ -95,8 +96,14 @@ export function extractBuiltinPdfText(buffer) {
   const latin = buffer.toString('latin1');
   const lines = [];
   let extractedBytes = 0;
+  let inflatedBytes = 0;
+  let streamCount = 0;
   let idx = 0;
-  while ((idx = latin.indexOf('stream', idx)) !== -1) {
+  while (extractedBytes < MAX_BUILTIN_PDF_TEXT_BYTES
+    && inflatedBytes < MAX_TOTAL_INFLATED_BYTES
+    && streamCount < MAX_PDF_STREAMS
+    && (idx = latin.indexOf('stream', idx)) !== -1) {
+    streamCount += 1;
     if (latin.slice(Math.max(0, idx - 3), idx) === 'end') {
       idx += 6;
       continue;
@@ -107,15 +114,24 @@ export function extractBuiltinPdfText(buffer) {
     const end = latin.indexOf('endstream', start);
     if (end === -1) break;
     const raw = buffer.subarray(start, end);
-    const streamHeader = latin.slice(Math.max(0, idx - 256), idx);
-    const compressed = streamHeader.includes('/FlateDecode');
-    let content;
-    try {
-      content = inflateSync(raw, { maxOutputLength: MAX_PDF_STREAM_BYTES }).toString('latin1');
-    } catch {
-      // Never fall back to treating a failed compressed stream as plain text. A decompression
-      // limit or malformed stream is skipped; uploaded bytes are still retained in the vault.
-      content = compressed ? '' : raw.toString('latin1');
+    const objectStart = Math.max(latin.lastIndexOf('endobj', idx), latin.lastIndexOf('endstream', idx));
+    const dictionaryStart = latin.lastIndexOf('<<', idx);
+    const streamHeader = dictionaryStart > objectStart ? latin.slice(dictionaryStart, idx) : '';
+    const compressed = /\\/Filter\\b[\\s\\S]*?\\/FlateDecode\\b/.test(streamHeader);
+    let content = '';
+    if (compressed) {
+      try {
+        const remainingInflate = Math.min(MAX_PDF_STREAM_BYTES, MAX_TOTAL_INFLATED_BYTES - inflatedBytes);
+        if (remainingInflate > 0) {
+          const inflated = inflateSync(raw, { maxOutputLength: remainingInflate });
+          inflatedBytes += inflated.length;
+          content = inflated.toString('latin1');
+        }
+      } catch {
+        // A failed/oversized compressed stream is skipped, never parsed as plain text.
+      }
+    } else {
+      content = raw.toString('latin1');
     }
     if (content) {
       for (const line of textOperators(content)) {
@@ -187,21 +203,27 @@ function capture(cmd, args, timeoutMs = 5000) {
       return;
     }
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     child.stdout.on('data', (d) => {
-      const remaining = MAX_PROCESS_STDOUT_BYTES - Buffer.byteLength(stdout);
+      if (outputExceeded) return;
+      const remaining = MAX_PROCESS_STDOUT_BYTES - stdoutBytes;
       if (d.length > remaining) {
         stdout += d.subarray(0, Math.max(0, remaining)).toString('utf8');
         outputExceeded = true;
         child.kill('SIGKILL');
       } else stdout += d.toString('utf8');
+      stdoutBytes += d.length;
     });
     child.stderr.on('data', (d) => {
-      const remaining = MAX_PROCESS_STDERR_BYTES - Buffer.byteLength(stderr);
+      if (outputExceeded) return;
+      const remaining = MAX_PROCESS_STDERR_BYTES - stderrBytes;
       if (d.length > remaining) {
         stderr += d.subarray(0, Math.max(0, remaining)).toString('utf8');
         outputExceeded = true;
         child.kill('SIGKILL');
       } else stderr += d.toString('utf8');
+      stderrBytes += d.length;
     });
     child.on('error', () => finish({ code: -1, stdout, stderr: outputExceeded ? 'Process output limit exceeded.' : stderr }));
     child.on('close', (code) => finish({
