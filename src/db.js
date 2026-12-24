@@ -1037,10 +1037,12 @@ export function migrate(db) {
   const documentColumns = db.prepare('PRAGMA table_info(documents)').all().map((column) => column.name);
   if (!documentColumns.includes('uploader_relation_at_upload')) {
     db.exec('ALTER TABLE documents ADD COLUMN uploader_relation_at_upload TEXT');
-    db.exec(`UPDATE documents SET uploader_relation_at_upload = (
-      SELECT relation FROM users WHERE users.id = documents.uploaded_by
-    ) WHERE uploader_relation_at_upload IS NULL`);
   }
+  // Idempotent backfill also repairs an interrupted first migration.
+  db.exec(`UPDATE documents SET uploader_relation_at_upload = (
+    SELECT relation FROM users WHERE users.id = documents.uploaded_by
+  ) WHERE uploader_relation_at_upload IS NULL
+    AND (SELECT relation FROM users WHERE users.id = documents.uploaded_by) IS NOT NULL`);
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
   const otpCleanup = run(db, `UPDATE notifications
