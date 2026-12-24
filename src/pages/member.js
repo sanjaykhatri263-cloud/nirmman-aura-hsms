@@ -59,7 +59,7 @@ function flatDocumentsVisibleTo(r, flatId) {
         AND NOT EXISTS (
           SELECT 1 FROM users uploader
           WHERE uploader.id = d.uploaded_by AND uploader.relation IN ('TENANT','FAMILY')
-        ))
+        )
       ORDER BY d.created_at DESC, d.id DESC`, flatId);
   }
   return many(r.c.db, 'SELECT * FROM documents WHERE flat_id = ? AND uploaded_by = ? ORDER BY created_at DESC, id DESC', flatId, r.user.id);
