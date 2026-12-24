@@ -13,7 +13,7 @@ import { startScheduler } from './scheduler.js';
 function main() {
   // This bootstrap reads only environment variables/defaults, never society.json or rules.json.
   const bootstrap = resolveConfigPaths();
-  const processLock = acquireProcessLock(bootstrap.dataDir);
+  const processLock = acquireProcessLock(bootstrap.dataDir, bootstrap.configDir);
   let config;
   let app;
   try {
