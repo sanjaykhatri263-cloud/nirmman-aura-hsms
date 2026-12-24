@@ -28,9 +28,10 @@ function makeJournal(root) {
       configInventorySha256: HASH_D,
     },
     components: [
-      { name: 'database', target: join(root, 'data', 'hsms.db'), staged: join(root, 'data', '.hsms.db.candidate'), rollback: join(root, 'data', '.hsms.db.rollback'), priorExists: true, priorSha256: HASH_B, candidateSha256: HASH_A },
-      { name: 'vault', target: join(root, 'data', 'vault'), staged: join(root, 'data', '.vault.candidate'), rollback: join(root, 'data', '.vault.rollback'), priorExists: false, priorSha256: null, candidateSha256: HASH_C },
-      { name: 'config-society', target: join(root, 'config', 'society.json'), staged: join(root, 'config', '.society.json.candidate'), rollback: join(root, 'config', '.society.json.rollback'), priorExists: true, priorSha256: HASH_D, candidateSha256: HASH_A },
+      { name: 'database', target: join(root, 'data', 'hsms.db'), staged: join(root, 'data', '.hsms.db.candidate'), rollback: join(root, 'data', '.hsms.db.rollback'), priorExists: true, priorSha256: HASH_B, candidateExists: true, candidateSha256: HASH_A },
+      { name: 'vault', target: join(root, 'data', 'vault'), staged: join(root, 'data', '.vault.candidate'), rollback: join(root, 'data', '.vault.rollback'), priorExists: false, priorSha256: null, candidateExists: true, candidateSha256: HASH_C },
+      { name: 'config-society', target: join(root, 'config', 'society.json'), staged: join(root, 'config', '.society.json.candidate'), rollback: join(root, 'config', '.society.json.rollback'), priorExists: true, priorSha256: HASH_D, candidateExists: true, candidateSha256: HASH_A },
+      { name: 'sqlite-wal', target: join(root, 'data', 'hsms.db-wal'), staged: join(root, 'data', '.hsms.db-wal.candidate'), rollback: join(root, 'data', '.hsms.db-wal.rollback'), priorExists: true, priorSha256: HASH_A, candidateExists: false, candidateSha256: null },
     ],
     now: new Date('2026-12-24T08:00:00.000Z'),
   });
@@ -46,6 +47,7 @@ test('restore journal validates required identity, absolute targets and candidat
     assert.throws(() => validateRestoreJournal({ ...journal, passphrase: 'must-not-be-persisted' }), /unsupported fields/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], staged: join(root, 'other', 'candidate') }] }), /distinct siblings/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], priorSha256: null }] }), /fingerprints or state/);
+    assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], candidateSha256: null }] }), /fingerprints or state/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], target: join(root, 'outside', 'hsms.db'), staged: join(root, 'outside', '.candidate'), rollback: join(root, 'outside', '.rollback') }] }), /outside the locked society directories/);
     assert.throws(() => validateRestoreJournal({ ...journal, transactionId: 'not-an-id' }), /transaction ID/);
     assert.throws(() => validateRestoreJournal({ ...journal, target: { dataDir: 'relative', configDir: '/tmp/config' } }), /absolute/);
