@@ -67,3 +67,8 @@ Do not publish an APK from an unknown source or ask residents to enable Android 
 ## Product decision
 
 The success measure is not merely a manifest file. A stakeholder should be able to discover ClearBlock in the relevant app store, install it, see its icon on the phone and securely use the same role-governed society application. PWA installation is the first technical milestone; app-store distribution is the intended stakeholder-friendly end state.
+
+
+### Platform icon note
+
+The web manifest now declares separate 192×192 and 512×512 SVG launcher assets and automated tests verify their routes and MIME types. A native-size PNG Apple touch icon has not been generated or device-validated yet; iOS Add to Home Screen may therefore use its fallback icon until that separate asset is completed.
