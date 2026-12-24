@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { chmodSync, existsSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, symlinkSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,25 @@ test('process lock does not change permissions on an existing society data direc
     const after = statSync(dir).mode & 0o777;
     assert.equal(after, before, 'acquiring the lock must not alter existing data-directory permissions');
     lock.release();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('process lock refuses a pre-existing symbolic-link path', { skip: process.platform === 'win32' }, async () => {
+  const dir = await makeTempDir();
+  const target = join(dir, 'unrelated.sqlite');
+  const lockPath = join(dir, '.hsms-process-lock.sqlite');
+  try {
+    const targetDb = new (await import('node:sqlite')).DatabaseSync(target);
+    targetDb.exec('CREATE TABLE sentinel (value TEXT); INSERT INTO sentinel VALUES (\'untouched\')');
+    targetDb.close();
+    symlinkSync(target, lockPath);
+    assert.throws(() => acquireProcessLock(dir), /not a regular file/);
+    assert.equal(lstatSync(lockPath).isSymbolicLink(), true);
+    const checkDb = new (await import('node:sqlite')).DatabaseSync(target, { readOnly: true });
+    assert.equal(checkDb.prepare('SELECT value FROM sentinel').get().value, 'untouched');
+    checkDb.close();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
