@@ -229,6 +229,11 @@ for (const faultStep of [
   'after-preserve-fs:database',
   'after-install-fs:database',
   'after-install-fs:vault',
+  'after-preserve-fs:config-1-rules',
+  'after-preserve-fs:config-2-society',
+  'after-install-fs:config-1-rules',
+  // The first config file is already installed when this later component fails.
+  'after-install-fs:config-2-society',
   'before-commit-save',
 ]) {
   test(`pre-commit fault at ${faultStep} rolls back db, WAL/SHM, vault, and config cleanly`, async () => {
