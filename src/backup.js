@@ -153,7 +153,7 @@ export async function verifyBackupMasterKey({ file, passphrase, masterKey, scrat
  * Restores a verified backup over the live data. The application must be stopped first.
  * Before touching live data it writes a 'pre-restore' backup (when safetyBackupDir is given),
  * stages everything in a folder inside dataDir, and only then swaps it into place.
- * @param {{ file: string, passphrase: string, dataDir: string, vaultDir: string, dbPath: string, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
+ * @param {{ file: string, passphrase: string, masterKey: Buffer|null, dataDir: string, vaultDir: string, dbPath: string, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
  */
 export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
   const check = await verifyBackup({ file, passphrase, scratchDir: dataDir });
