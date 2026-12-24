@@ -24,6 +24,11 @@ const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[a-f0-9]{32}$/;
 const MAX_JOURNAL_BYTES = 64 * 1024;
 
+function hasOnlyKeys(value, allowed) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).every((key) => allowed.includes(key));
+}
+
 function isIsoDate(value) {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
   try { return new Date(value).toISOString() === value; } catch { return false; }
@@ -34,6 +39,9 @@ export function validateRestoreJournal(journal) {
   if (!journal || typeof journal !== 'object' || Array.isArray(journal)) {
     throw new Error('Restore journal must be an object.');
   }
+  if (!hasOnlyKeys(journal, ['version', 'transactionId', 'phase', 'createdAt', 'updatedAt', 'target', 'candidate'])) {
+    throw new Error('Restore journal contains unsupported fields.');
+  }
   if (journal.version !== RESTORE_JOURNAL_VERSION) throw new Error('Unsupported restore journal version.');
   if (typeof journal.transactionId !== 'string' || !ID.test(journal.transactionId)) {
     throw new Error('Restore journal transaction ID is invalid.');
@@ -43,13 +51,13 @@ export function validateRestoreJournal(journal) {
     throw new Error('Restore journal timestamps are invalid.');
   }
   const target = journal.target;
-  if (!target || typeof target !== 'object'
+  if (!hasOnlyKeys(target, ['dataDir', 'configDir'])
     || typeof target.dataDir !== 'string' || !isAbsolute(target.dataDir)
     || typeof target.configDir !== 'string' || !isAbsolute(target.configDir)) {
     throw new Error('Restore journal target paths must be absolute.');
   }
   const candidate = journal.candidate;
-  if (!candidate || typeof candidate !== 'object'
+  if (!hasOnlyKeys(candidate, ['backupSha256', 'databaseSha256', 'vaultInventorySha256', 'configInventorySha256'])
     || !HASH.test(candidate.backupSha256 || '')
     || !HASH.test(candidate.databaseSha256 || '')
     || !HASH.test(candidate.vaultInventorySha256 || '')
