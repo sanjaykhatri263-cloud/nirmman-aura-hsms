@@ -512,9 +512,9 @@ describe('society app', () => {
     for (const entity of ['FLATS', 'VENDORS', 'ASSETS', 'MEMBERS']) {
       const response = await chair.get(`/admin/migration/template?entity=${entity}`);
       assert.equal(response.status, 200, entity);
-      assert.match(response.headers.get('content-type'), /text\\/csv/);
-      assert.ok(response.text.startsWith('\\uFEFF'), entity + ' includes a UTF-8 BOM');
-      assert.ok(response.text.includes('\\r\\n'), entity + ' includes CRLF rows');
+      assert.match(response.headers.get('content-type'), /text\/csv/);
+      assert.ok(response.text.startsWith('\uFEFF'), entity + ' includes a UTF-8 BOM');
+      assert.ok(response.text.includes('\r\n'), entity + ' includes CRLF rows');
     }
     const india = await chair.get('/admin/migration/template?entity=FLATS&profile=india_register');
     assert.equal(india.status, 200);
