@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 47;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -257,6 +257,7 @@ CREATE TABLE IF NOT EXISTS documents (
   doc_type TEXT NOT NULL,
   title TEXT NOT NULL,
   uploaded_by INTEGER NOT NULL REFERENCES users(id),
+  uploader_relation_at_upload TEXT,
   status TEXT NOT NULL DEFAULT 'UPLOADED' CHECK (status IN ('UPLOADED','VERIFIED','REJECTED')),
   current_version INTEGER NOT NULL DEFAULT 1,
   expiry_date TEXT,
@@ -1033,6 +1034,13 @@ export function openDatabase(path) {
 export function migrate(db) {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  const documentColumns = db.prepare('PRAGMA table_info(documents)').all().map((column) => column.name);
+  if (!documentColumns.includes('uploader_relation_at_upload')) {
+    db.exec('ALTER TABLE documents ADD COLUMN uploader_relation_at_upload TEXT');
+    db.exec(`UPDATE documents SET uploader_relation_at_upload = (
+      SELECT relation FROM users WHERE users.id = documents.uploaded_by
+    ) WHERE uploader_relation_at_upload IS NULL`);
+  }
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
   const otpCleanup = run(db, `UPDATE notifications
