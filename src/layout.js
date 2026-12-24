@@ -111,7 +111,7 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="/static/clearblock-mark.svg">
+
 <title>${title} · ${society.name}</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
