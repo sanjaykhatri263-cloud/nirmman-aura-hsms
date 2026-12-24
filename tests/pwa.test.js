@@ -59,8 +59,8 @@ describe('installable app delivery', () => {
     assert.match(response.headers.get('cache-control'), /no-cache/);
     const worker = await response.text();
     assert.match(worker, /STATIC_ASSETS/);
-    assert.match(worker, /clearblock-icon-192\\.svg/);
-    assert.match(worker, /clearblock-icon-512\\.svg/);
+    assert.ok(worker.includes('/static/clearblock-icon-192.svg'));
+    assert.ok(worker.includes('/static/clearblock-icon-512.svg'));
     for (const asset of ['/static/app.css', '/static/app.js', '/static/clearblock-mark.svg', '/static/clearblock-icon-192.svg', '/static/clearblock-icon-512.svg']) {
       const assetResponse = await fetch(new URL(asset, base));
       assert.equal(assetResponse.status, 200, `public cache asset should be served: ${asset}`);
