@@ -37,11 +37,6 @@ export function createNotifier({
   const memory = [];
   const redactedLoginBody = 'One-time login code sent. The code is intentionally not retained.';
 
-  // Remove codes written by earlier versions before this notifier is used. This also
-  // protects future backups made from the upgraded database.
-  run(db, "UPDATE notifications SET body = ?, error = NULL WHERE template = 'login_code'",
-    redactedLoginBody);
-
   async function dispatch(msg) {
     if (provider === 'memory') {
       memory.push(msg);
