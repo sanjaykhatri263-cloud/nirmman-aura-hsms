@@ -820,11 +820,22 @@ function exportData(r) {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
-  const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
+  const requests = many(db, `SELECT q.id, q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
     f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at,
     (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
     (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
     FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
+  const requestEvents = listMemberRequestEventsForResident(db, requests.map((q) => q.id), r.user.id);
+  const eventsByRequest = new Map();
+  for (const event of requestEvents) {
+    const items = eventsByRequest.get(event.request_id) ?? [];
+    items.push(event);
+    eventsByRequest.set(event.request_id, items);
+  }
+  const requestsWithEvents = requests.map((request) => ({
+    ...request,
+    events: eventsByRequest.get(request.id) ?? [],
+  }));
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
@@ -833,7 +844,7 @@ function exportData(r) {
     payments: st.payments.map((p) => ({ receipt_no: p.receipt_no, received_on: p.received_on, amount_paise: p.amount_paise, mode: p.mode, purpose: p.purpose, status: p.status })),
     deposits: st.deposits.map((d) => ({ kind: d.kind, received_on: d.received_on, amount_paise: d.amount_paise, status: d.status, refunded_on: d.refunded_on })),
     documents,
-    requests,
+    requests: requestsWithEvents,
   };
   appendAudit(db, { actorId: r.user.id, action: 'MEMBER_EXPORT', entity: 'users', entityId: r.user.id, payload: { bills: payload.bills.length } });
   sendDownload(r.res, {
