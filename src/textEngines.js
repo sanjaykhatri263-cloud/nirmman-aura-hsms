@@ -124,7 +124,8 @@ export function extractBuiltinPdfText(buffer) {
         const remainingInflate = Math.min(MAX_PDF_STREAM_BYTES, MAX_TOTAL_INFLATED_BYTES - inflatedBytes);
         if (remainingInflate > 0) {
           const inflated = inflateSync(raw, { maxOutputLength: remainingInflate });
-          inflatedBytes += inflated.length;
+          // Charge the full per-stream allowance so repeated small streams cannot evade the aggregate cap.
+          inflatedBytes += remainingInflate;
           content = inflated.toString('latin1');
         }
       } catch {
