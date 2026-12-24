@@ -498,6 +498,14 @@ describe('society app', () => {
     const dashboard = await tenant.get('/me/action-center');
     assert.equal(dashboard.status, 200);
     assert.doesNotMatch(dashboard.text, /Documents awaiting office verification/);
+
+    // A later change to the member's relationship must not reclassify old private uploads.
+    run(app.c.db, "UPDATE users SET relation='OWNER' WHERE email='tenant.a304@example.invalid'");
+    const afterRelationChange = await member.get('/me/documents');
+    assert.doesNotMatch(afterRelationChange.text, /Tenant private lease record/);
+    const tenantOwnAfterChange = await tenant.get('/me/documents');
+    assert.match(tenantOwnAfterChange.text, /Tenant private lease record/);
+    run(app.c.db, "UPDATE users SET relation='TENANT' WHERE email='tenant.a304@example.invalid'");
   });
 
   test('migration template HTTP endpoints return a valid CSV download', async () => {
