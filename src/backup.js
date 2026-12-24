@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { verifyAuditChain } from './audit.js';
 import { keyFingerprint, sha256Hex } from './crypto.js';
-import { assertProcessLock } from './process-lock.js';
+import { assertProcessLock, getProcessLockScope } from './process-lock.js';
 import { fingerprintRestorePath } from './restore-engine.js';
 import { createRestoreJournal, RESTORE_JOURNAL_DIRNAME } from './restore-journal.js';
 import { assertNoActiveRestoreTransaction, executeRestoreTransaction } from './restore-transaction.js';
@@ -264,7 +264,7 @@ export async function restoreBackup({
   await assertNoActiveRestoreTransaction({ processLock });
 
   const realDataDir = await realpath(resolvedDataDir);
-  const resolvedConfigDir = resolve(configDir);
+  const resolvedConfigDir = getProcessLockScope(processLock).configDir;
   const liveDbPath = join(realDataDir, 'hsms.db');
   const liveWalPath = join(realDataDir, 'hsms.db-wal');
   const liveShmPath = join(realDataDir, 'hsms.db-shm');
