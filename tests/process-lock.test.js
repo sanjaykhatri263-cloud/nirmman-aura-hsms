@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { acquireProcessLock } from '../src/process-lock.js';
 import { makeTempDir } from './helpers.js';
 
@@ -68,9 +70,9 @@ test('server acquires the lock before attempting to read mutable society configu
   const dir = await makeTempDir();
   const dataDir = join(dir, 'data');
   const missingConfigDir = join(dir, 'not-created-config');
-  const serverPath = new URL('../src/server.js', import.meta.url);
+  const serverPath = fileURLToPath(new URL('../src/server.js', import.meta.url));
   try {
-    const result = spawn(process.execPath, [new URL(serverPath).pathname], {
+    const result = spawn(process.execPath, [serverPath], {
       env: { ...process.env, HSMS_DATA_DIR: dataDir, HSMS_CONFIG_DIR: missingConfigDir },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
@@ -91,9 +93,9 @@ test('restore CLI acquires the lock before reading mutable society configuration
   const dir = await makeTempDir();
   const dataDir = join(dir, 'data');
   const missingConfigDir = join(dir, 'not-created-config');
-  const restorePath = new URL('../scripts/restore.js', import.meta.url);
+  const restorePath = fileURLToPath(new URL('../scripts/restore.js', import.meta.url));
   try {
-    const child = spawn(process.execPath, [new URL(restorePath).pathname, join(dir, 'not-a-backup.hsmsbak'), '--yes'], {
+    const child = spawn(process.execPath, [restorePath, join(dir, 'not-a-backup.hsmsbak'), '--yes'], {
       env: { ...process.env, HSMS_DATA_DIR: dataDir, HSMS_CONFIG_DIR: missingConfigDir },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
