@@ -480,6 +480,9 @@ describe('society app', () => {
     assert.deepEqual(tenantExport.payments, []);
     assert.deepEqual(tenantExport.deposits, []);
     assert.deepEqual(tenantExport.documents.map((d) => d.id), [tenantDocId]);
+    assert.equal('uploaded_by' in tenantExport.documents[0], false);
+    assert.equal('reviewed_by' in tenantExport.documents[0], false);
+    assert.equal('reviewer_note' in tenantExport.documents[0], false);
 
     const ownerExport = JSON.parse((await member.get('/me/export.json')).text);
     assert.ok(ownerExport.documents.some((d) => d.id === docId));
@@ -490,6 +493,10 @@ describe('society app', () => {
     assert.equal((await member.get(`/me/documents/${tenantDocId}/review`)).status, 404);
     assert.equal((await tenant.post(`/me/documents/${docId}/confirm`, { _csrf: csrfOf(tenantDocs.text) })).status, 404);
     assert.equal((await member.post(`/me/documents/${tenantDocId}/confirm`, { _csrf: csrfOf(ownerDocs.text) })).status, 404);
+    const ownerBlockedVersion = new FormData();
+    ownerBlockedVersion.append('_csrf', csrfOf(ownerDocs.text));
+    ownerBlockedVersion.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'owner-blocked.pdf');
+    assert.equal((await member.upload(`/me/documents/${tenantDocId}/version`, ownerBlockedVersion)).status, 404);
     const blockedVersion = new FormData();
     blockedVersion.append('_csrf', csrfOf(tenantDocs.text));
     blockedVersion.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'blocked.pdf');
