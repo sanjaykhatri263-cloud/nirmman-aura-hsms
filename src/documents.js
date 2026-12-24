@@ -40,11 +40,12 @@ export async function storeNewDocument(args) {
   const vaultName = await writeEncrypted(vault, buffer);
   const now = new Date().toISOString();
   return transaction(db, () => {
+    const uploaderRelation = one(db, 'SELECT relation FROM users WHERE id = ?', uploaderId)?.relation ?? null;
     const { lastId: documentId } = run(
       db,
-      `INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, status, current_version, expiry_date, created_at)
-       VALUES (?, ?, ?, ?, ?, 'UPLOADED', 1, ?, ?)`,
-      flat?.id ?? null, scope, docType, title, uploaderId, expiryDate ?? extraction.fields.expiry_date?.value ?? null, now,
+      `INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, uploader_relation_at_upload, status, current_version, expiry_date, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'UPLOADED', 1, ?, ?)`,
+      flat?.id ?? null, scope, docType, title, uploaderId, uploaderRelation, expiryDate ?? extraction.fields.expiry_date?.value ?? null, now,
     );
     run(
       db,
