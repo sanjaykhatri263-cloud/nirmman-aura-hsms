@@ -5,7 +5,7 @@ Marathi-first, guided society operations that connect people, work, money, decis
 
 **Clear records. Confident decisions.** remains the brand tagline.
 
-ClearBlock is the product brand. Nirmman Aura HSMS is its first-society deployment configuration for Nirmman Aura Co-operative Housing Society Ltd., Ambegaon Budruk, Tal. Haveli, Dist. Pune. See [the brand system](docs/brand-guidelines.md) and [the ClearBlock mark](public/clearblock-mark.svg).
+ClearBlock is the product brand. This repository contains a configurable housing-society operations application; customer-specific identity and deployment settings belong in private deployment configuration, not public source. See [the brand system](docs/brand-guidelines.md) and [the ClearBlock mark](public/clearblock-mark.svg).
 
 One Node.js application with no third-party runtime packages. Society data stays on the society-controlled host and configured storage, whether self-hosted or on a dedicated production service. The public demo is a separate static copy with fabricated data only.
 
