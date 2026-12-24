@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { keyFingerprint, sha256Hex } from './crypto.js';
@@ -158,6 +158,10 @@ export async function verifyBackupMasterKey({ file, passphrase, masterKey, scrat
  */
 export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, processLock, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
   assertProcessLock(processLock, dataDir);
+  const canonicalDataDir = resolve(dataDir);
+  if (resolve(dbPath) !== join(canonicalDataDir, 'hsms.db') || resolve(vaultDir) !== join(canonicalDataDir, 'vault')) {
+    throw new Error('Restore database and vault paths must belong to the locked society data directory.');
+  }
   const check = await verifyBackup({ file, passphrase, scratchDir: dataDir });
   if (!check.ok) throw new Error(`Backup failed verification: ${check.errors.join('; ')}`);
   await verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir: dataDir });
