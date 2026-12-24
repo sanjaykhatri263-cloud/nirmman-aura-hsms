@@ -293,7 +293,7 @@ test('WAL checkpoint recovery runs after a busy failure even when the retry scru
   const dir = await makeTempDir('clearblock-wal-recovery-');
   const dbPath = join(dir, 'hsms.db');
   const walPath = `${dbPath}-wal`;
-  const writer = openDatabase(dbPath);
+  let writer = openDatabase(dbPath);
   const reader = openDatabase(dbPath);
   try {
     migrate(writer);
