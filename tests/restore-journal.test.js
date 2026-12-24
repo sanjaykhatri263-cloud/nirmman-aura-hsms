@@ -77,7 +77,7 @@ test('restore journal permits only forward commit or explicit rollback transitio
     componentJournal = transitionRestoreComponent(componentJournal, 'database', 'PRESERVED', new Date('2026-12-24T08:01:10.000Z'));
     componentJournal = transitionRestoreJournal(componentJournal, 'INSTALLING');
     componentJournal = transitionRestoreComponent(componentJournal, 'database', 'INSTALLED', new Date('2026-12-24T08:01:20.000Z'));
-    componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK');
+    componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK', new Date('2026-12-24T08:01:25.000Z'));
     componentJournal = transitionRestoreComponent(componentJournal, 'database', 'RESTORED', new Date('2026-12-24T08:01:30.000Z'));
     assert.equal(componentJournal.components.find((item) => item.name === 'database').state, 'RESTORED');
     assert.throws(() => transitionRestoreJournal(componentJournal, 'ROLLED_BACK'), /Every restore component must be restored/);
@@ -87,11 +87,11 @@ test('restore journal permits only forward commit or explicit rollback transitio
     assert.equal(componentJournal.phase, 'ROLLED_BACK');
     assert.throws(() => transitionRestoreComponent(componentJournal, 'vault', 'RESTORED'), /Invalid component transition/);
 
-    let rollback = transitionRestoreJournal(makeJournal(root), 'ROLLING_BACK');
+    let rollback = transitionRestoreJournal(makeJournal(root), 'ROLLING_BACK', new Date('2026-12-24T08:00:30.000Z'));
     for (const component of rollback.components) {
-      rollback = transitionRestoreComponent(rollback, component.name, 'RESTORED', new Date('2026-12-24T08:01:00.000Z'));
+      rollback = transitionRestoreComponent(rollback, component.name, 'RESTORED', new Date('2026-12-24T08:00:40.000Z'));
     }
-    rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK', new Date('2026-12-24T08:02:00.000Z'));
+    rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK', new Date('2026-12-24T08:01:00.000Z'));
     assert.equal(rollback.phase, 'ROLLED_BACK');
     assert.throws(() => transitionRestoreJournal(rollback, 'PREPARED'), /Invalid restore journal transition/);
     assert.throws(
