@@ -31,7 +31,7 @@ export function appendMemberRequestEvent(db, {
   if (actorUserId !== null) positiveId(actorUserId, 'Actor user ID');
   if (workOrderId !== null) positiveId(workOrderId, 'Work-order ID');
   if (typeof memberMessage !== 'string' || !memberMessage.trim() || memberMessage.length > 1000) {
-    throw new TypeError('A concise member-safe event message is required (maximum 500 characters).');
+    throw new TypeError('A concise member-safe event message is required (maximum 1,000 characters).');
   }
   if (eventKey !== null && (typeof eventKey !== 'string' || !eventKey.trim() || eventKey.length > 180)) {
     throw new TypeError('Event key must be a non-empty string of at most 180 characters.');
