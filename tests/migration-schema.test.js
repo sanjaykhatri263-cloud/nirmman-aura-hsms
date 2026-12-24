@@ -61,11 +61,13 @@ test('schema v47 adds member-safe request history and preserves existing records
   run(db,"INSERT INTO vendors(name,category,created_at) VALUES('Twin Legacy Supplier','Repairs','2026-01-01')");
   run(db,"INSERT INTO vouchers(voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,status,created_at) VALUES('VCH-LEGACY-UNIQUE','Unique Legacy Supplier','OTHER',10000,0,10000,'Legacy exact unique vendor','2026-01-01','NEFT','APPROVED','2026-01-01')");
   run(db,"INSERT INTO vouchers(voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,status,created_at) VALUES('VCH-LEGACY-AMBIG','Twin Legacy Supplier','OTHER',10000,0,10000,'Legacy ambiguous vendor','2026-01-01','NEFT','APPROVED','2026-01-01')");
+  const legacyRequest = run(db, "INSERT INTO member_requests (user_id,kind,body,status,created_at) VALUES (?,'GRIEVANCE','Legacy request with no historical event rows','OPEN','2025-01-01T00:00:00.000Z')", userId).lastId;
   db.exec('PRAGMA user_version = 28');
   migrate(db);
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ?', legacyRequest).n, 0, 'migration must not fabricate historical request events');
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,46);
+  assert.equal(one(db,'PRAGMA user_version').user_version,47);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
