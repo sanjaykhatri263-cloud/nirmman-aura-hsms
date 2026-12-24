@@ -495,7 +495,7 @@ describe('society app', () => {
     blockedVersion.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'blocked.pdf');
     assert.equal((await tenant.upload(`/me/documents/${docId}/version`, blockedVersion)).status, 404);
 
-    const dashboard = await tenant.get('/me');
+    const dashboard = await tenant.get('/me/action-center');
     assert.equal(dashboard.status, 200);
     assert.doesNotMatch(dashboard.text, /Documents awaiting office verification/);
   });
