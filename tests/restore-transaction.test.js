@@ -64,7 +64,6 @@ test('transaction runner durably journals each stage and completes after verific
     }
   } finally {
     f.processLock.release();
-    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
