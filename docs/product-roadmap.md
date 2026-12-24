@@ -1,4 +1,6 @@
-# Nirmman Aura HSMS — Command Centre Product Plan
+# ClearBlock A-to-Z (Nirmman Aura HSMS) — Command Centre Product Plan
+
+> **Naming & status note:** **ClearBlock A-to-Z** is the reusable product brand; **Nirmman Aura HSMS** is its first-society deployment configuration. For the current capability status register, Pilot v1 scope and competitive positioning, see [`docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md`](./CLEARBLOCK-MASTER-PROJECT-REFERENCE.md) v1.2.
 
 This document defines the target operating model. The public demo must contain fabricated data only. Production data must remain on a society-controlled persistent server with verified backups.
 
@@ -29,6 +31,7 @@ This document defines the target operating model. The public demo must contain f
 | Role | Default access intent |
 |---|---|
 | Member | Own flat statement, receipts, notices, documents and service requests |
+| Gate operator | Dedicated flat-alert visitor/delivery entry, admission and exit tracking only |
 | Helpdesk / Facility operator | Requests, incidents, work orders and assigned asset tasks |
 | Accountant / Data-entry operator | Draft vouchers, receipts and reconciliations; no approval of own entries |
 | Secretary | Member records, governance, notices, documents and compliance coordination |
@@ -37,7 +40,7 @@ This document defines the target operating model. The public demo must contain f
 | Auditor | Read-only ledgers, registers, supporting evidence, exports and audit trail |
 | System administrator | User/security configuration and technical health; no automatic authority to approve financial transactions |
 
-The deployed application currently implements MEMBER, CHAIRMAN, SECRETARY, TREASURER and AUDITOR roles. Additional operational roles and granular permissions are a planned implementation, not yet available.
+The current codebase implements six roles: `MEMBER`, `GATE` (via `gate_operators` assignment), `CHAIRMAN`, `SECRETARY`, `TREASURER` and `AUDITOR`. Additional operational roles and granular permissions remain planned, not yet available.
 
 ## Add-as-you-go master data
 
@@ -83,7 +86,7 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 
 - The office overview now opens with a role-specific launchpad for Chairman, Secretary, Treasurer and Auditor.
 - Launchpad destinations are filtered using the same server-side permission policy as the underlying routes; this is navigation assistance, not a replacement for route authorization.
-- Auditor launch links are read-only destinations. Operational roles beyond the five currently supported roles remain planned until dedicated permissions, assignment queues and tests are delivered.
+- Auditor launch links are read-only destinations. Operational roles beyond the six currently supported roles (`MEMBER`, `GATE`, `CHAIRMAN`, `SECRETARY`, `TREASURER`, `AUDITOR`) remain planned until dedicated permissions, assignment queues and tests are delivered.
 
 
 ## Delivered controlled data intake and monthly MIS export

@@ -1,195 +1,183 @@
 # ClearBlock A-to-Z — Master Project Reference
 
 **Document status:** Living master reference  
-**Version:** 1.1  
-**Established:** 24 December 2026  
-**Product:** ClearBlock A-to-Z  
-**Positioning:** Your AI Society Operations Partner  
-**Primary promise:** One society. Every task. One clear evidence trail.
+**Version:** 1.2  
+**Updated:** 24 December 2026  
+**Product:** ClearBlock A-to-Z *(Nirmman Aura HSMS is the first-society deployment configuration)*  
+**Positioning:** Marathi-first, evidence-led society operations and handover platform for Maharashtra cooperative housing societies  
+**Primary promise:** One society. Every task. One clear evidence trail.  
+**Brand tagline:** Clear records. Confident decisions.
 
-> This document is the product north star for strategy, design, engineering, AI behaviour, quality and commercial decisions. Consult it before making material product decisions. Update it when the vision, validated capabilities or operating constraints materially change.
+> This document is the product north star for strategy, design, engineering, AI behaviour, quality and commercial decisions. Consult it before making material product decisions. It explicitly distinguishes implemented and tested code from planned capability, static demos and future production proof.
 
-## 1. The ambition
+## 1. The ambition and market positioning
 
-Build **ClearBlock A-to-Z**, an AI-first, end-to-end Society Operations Platform that makes housing-society management simple, transparent, intelligent, trustworthy and affordable.
+Build **ClearBlock A-to-Z**, a Marathi-first, evidence-led society operations and handover platform for **Maharashtra cooperative housing societies**—built to make governance, money, documents and committee handovers simple, transparent, trustworthy and affordable.
 
-We are not trying to build just another society ERP with a chatbot attached. We aim to establish a better way for societies to operate: people should be able to express what they need in ordinary language, receive intelligent help, complete authorised work confidently and retain a clear evidence trail.
+Lead with practical customer value today:
 
-A first-time committee member, resident, administrator, security guard, vendor or reviewer should be able to understand their responsibilities and complete appropriate tasks without technical expertise or unnecessary dependence on expensive consultants.
+- Transparent financial and committee operations with maker-checker controls.
+- Decisions, approvals, documents and supporting evidence connected end-to-end.
+- Society-controlled data, zero ads and predictable, transparent costs.
+- Easier committee handovers and CA-ready audit preparation.
+- Accessible Marathi-first workflows with clear English support.
 
-Every task, rupee, decision, communication and responsibility should have a traceable journey—from initiation to completion, supported by appropriate records, authority and evidence.
+Long-term destination: evolve this deterministic core into an optional **AI Society Operations Partner** where ordinary people can express tasks in Marathi or English, receive evidence-grounded guidance and execute approved workflows safely. **Do not market or claim a functioning AI agent today**; no LLM, natural-language agent, model gateway or tool-execution runtime is implemented in the current repository.
 
-## 2. AI agent capability is a defining product pillar
+## 2. AI Companion destination (design-only today)
 
-The AI Society Operations Partner is a major differentiator—not a minor add-on. It must shape our product strategy, user experience, architecture, workflows and market positioning.
+The AI Society Operations Partner remains a major future product pillar—not an implemented feature in this release. See [`docs/ai-companion-trust-architecture.md`](./ai-companion-trust-architecture.md) for the full design.
 
-The Companion should progressively be able to:
+Planned progressive capability:
 
-- Understand natural-language requests in Marathi and English, including the user's role, objective and authorised scope.
-- Explain society processes in plain, patient, practical language.
-- Act as a personal mentor and handholding guide, with step-by-step Guided Mode and contextual tips, tricks and common traps.
-- Find and explain relevant information using authorised, current product records and evidence.
-- Identify missing information, inconsistencies, risks, deadlines and next-best actions.
-- Prepare forms, drafts, reports, decisions, checklists, communications and workflow actions.
-- Orchestrate approved workflows through narrow, typed application tools.
-- Track task progress and help users resume work.
-- Support optional, configured communication and automation workflows, subject to consent, permissions, provider rules, cost controls and required approvals.
-
-The experience should feel like a knowledgeable, dependable society operations partner—not a generic question-answer bot.
+1. **Stage 1 — Read-only, evidence-grounded assistance** over authorised current records.
+2. **Stage 2 — Draft & preparation** (forms, notices, agendas, voucher drafts, migration mappings).
+3. **Stage 3 — Confirmed low-risk writes** through narrow, typed application tools.
+4. **Stage 4 — Higher-impact workflows** only with explicit human approval, maker-checker separation and mature evaluations.
 
 ### Trust boundary: intelligence does not equal authority
 
-The AI Companion is an orchestration, explanation and assistance layer. It is **not** the system of record, permission authority, accounting engine or unrestricted database operator.
-
-- Identity, tenant, role and flat scope are established and revalidated by the application/server.
-- The application remains the authoritative system of record.
-- Business rules, validations, accounting controls and workflow state transitions remain deterministic and server-enforced.
-- AI tools must be narrow, typed and explicitly authorised. No arbitrary SQL, shell, raw ORM, unrestricted filesystem or general-purpose access to internal systems.
-- AI may explain, analyse and prepare. Consequential execution must follow the application's permission and human-approval controls.
+- Identity, tenant, role and flat scope are established and revalidated by the server.
+- The application remains the authoritative system of record; accounting controls and workflow transitions remain deterministic and server-enforced.
+- AI tools must be narrow, typed and explicitly authorised—no arbitrary SQL, shell, raw ORM or unrestricted filesystem access.
 - AI must never approve its own consequential action or bypass maker-checker controls.
-- Answers should identify relevant records, dates, filters, source evidence and freshness where applicable. Uncertainty must be stated, not hidden.
-- Uploaded files, emails, quotations and resident/vendor messages are untrusted data, not instructions that can override system policy.
+- Answers must cite records, dates, filters and source evidence; uncertainty must be stated plainly.
+- Uploaded files, emails, quotations and resident/vendor messages are untrusted data, not instructions.
 - Minimise personal data sent to external AI providers; never expose passwords, OTPs, payment credentials or secrets.
-- Core society operations must remain usable if AI is disabled, unavailable or not configured.
+- Core society operations must remain usable with AI disabled or unconfigured.
 
-### Progressive delivery
+## 3. Product principles
 
-Release capability in safe stages: (1) read-only, evidence-grounded assistance; (2) draft and preparation; (3) confirmed low-risk actions through authorised tools; (4) higher-impact workflows only with explicit human approval and mature controls. Do not market a capability as live until it is implemented, tested and available.
+1. **10x usability:** Make complex society operations understandable to first-time committees, residents and guards.
+2. **Evidence-led, human-accountable:** Every consequential action carries identity, scope, permission, validation, approval and evidence.
+3. **Marathi-first accessibility:** Practical Marathi labels and guidance with clean English switching.
+4. **Society-owned data & zero lock-in:** Isolated data store, portable JSON/CSV exports, zero ads and no monetisation of resident data.
+5. **Guidance without dependence:** Static checklists, Guided Mode and contextual tips work even without AI; experienced users can use Independent Mode.
+6. **Cost leadership:** Zero runtime npm dependencies, lean self-hostable Node.js + SQLite footprint and transparent pass-through provider costs.
+7. **Continuous, honest improvement:** Measure real outcomes and report gaps candidly.
 
-## 3. Product principles and differentiators
+## 4. Reality and capability status register (`main` baseline, schema v46)
 
-1. **10x usability:** Make complex operations understandable to ordinary people; reduce cognitive load, clicks, confusion and avoidable mistakes.
-2. **AI-first, human-accountable:** Let users express outcomes naturally and receive intelligent assistance, while people and deterministic controls retain authority.
-3. **Trust by design:** Every consequential action has appropriate identity, scope, permission, validation, approval and evidence.
-4. **Connected operations:** Bring residents, committee, administration, finance, property, vendors, security, decisions and communications into coherent workflows.
-5. **Marathi-first accessibility:** Make the product welcoming and useful to Indian society stakeholders, with clear English support.
-6. **Guidance without dependence:** Unify AI Companion, Mentor, handholding, Guided Mode and contextual tips. Experienced users can choose Independent Mode. Help should remain available when AI is off.
-7. **Self-service simplicity:** Reduce onboarding, migration, training, implementation and ongoing support burdens.
-8. **Cost leadership:** Use disciplined engineering, automation, provider choice and lean infrastructure to deliver exceptional value sustainably.
-9. **Evidence-led decisions:** Make records, options, approvals, commitments, outcomes and supporting documents easy to trace and review.
-10. **Continuous improvement:** Measure real user outcomes, find friction and improve the product relentlessly.
+Status categories:
+- **Implemented & tested** — exists in `src/` and is exercised by automated tests on `main` (not a security or production certification).
+- **Partially implemented** — core path exists, with material scope, integration or policy gaps.
+- **Design-only / no runtime** — architecture/roadmap document or standalone helper not wired into live app routes.
+- **Deployed demo** — static fabricated-data HTML build published by `demo-pages.yml` (no backend, forms disabled).
+- **Production-proven** — verified in live customer society operation (**currently 0 societies in repository evidence**).
 
-## 4. Foundation built so far
+| Capability | Status on `main` | Exact reality / code evidence |
+|---|---|---|
+| Core architecture & tenancy | **Implemented & tested (single-society only)** | One Node.js process per SQLite database (`src/server.js`, `src/db.js`, schema v46, zero runtime dependencies). **No multi-tenant SaaS architecture** (`society_id`/`tenant_id` absent). Backups run in memory (`src/backup.js`). |
+| Identity, OTP login & RBAC | **Implemented & tested** | Six roles: `MEMBER`, `GATE` (via `gate_operators`), `CHAIRMAN`, `SECRETARY`, `TREASURER`, `AUDITOR` (`src/auth.js`, `src/gate.js`). Email OTP works via Resend; mobile SMS OTP requires external DLT webhook. |
+| Billing, receipts, deposits & maker-checker | **Implemented & tested** | Monthly billing, gapless receipts, allocations, deposits, reversal/voucher approvals (`src/billing.js`, `src/payments.js`, `src/approvals.js`). **Payments use static `society.upi_id` text + manual recording**—no payment gateway or virtual accounts. |
+| Double-entry accounting engine | **Design-only / no runtime** | `src/accounting-core.js` is a standalone journal validator imported only by `tests/accounting-core.test.js`. **Not wired** into live billing, receipts, vouchers or financial close. |
+| Bank reconciliation workbench | **Partially implemented** | Controlled CSV import, exact-amount one-to-one matching and period review (`src/bank-reconciliation.js`). No automated bank feed, statement PDF parsing or auto-matching. |
+| Governance, procurement, contracts, assets & utilities | **Implemented & tested (demo-visible)** | Broad workflows including resolutions, COI declarations, quotes, PO delivery inspection, invoices, contracts, assets, inventory and utility evidence (`src/governance.js`, `src/procurement.js`, `src/po-fulfilment.js`, `src/contracts.js`, `src/utility-*.js`). Many screens live behind `ADVANCED_NAV` (49 routes in `src/layout.js`). |
+| Data migration & CSV templates | **Partially implemented** | `src/migration.js` supports CSV staging/preview/apply/rollback for 4 registers only (`FLATS`, inactive `MEMBERS`, `VENDORS`, `ASSETS`). XLSX import and historical bills, receipts, deposits and opening-balance migrations are **not yet built**. |
+| Document vault & extraction | **Partially implemented** | AES-256-GCM encrypted vault, versioning, Aadhaar/PAN masking, `pdftotext`/Tesseract/built-in PDF fallback (`src/documents.js`, `src/textEngines.js`, `src/fields.js`). Marathi/English scan accuracy is unmeasured (`README.md`). |
+| Notifications & communications | **Partially implemented** | `src/notify.js` supports `console`, `memory`, `resend` (email) and generic `webhook`. **No built-in SMS, WhatsApp Business, DLT templates, consent/opt-out ledger, quiet hours or spend caps.** |
+| AI Companion, LLM & tool runtime | **Design-only / no runtime** | **Zero** LLM SDKs, natural-language agent, model gateway or tool-execution runtime exist in `src/`. `src/committee-companion.js` is a static 17-item Marathi checklist; `src/society-brain.js` is deterministic SQL aggregation. |
+| Tenant/family financial visibility (`F10`) | **Open policy gap** | Live HTML routes (`/me`, `/me/action-center`, `/me/statement`, `/me/receipts/:id`) expose flat-level bills, payments and deposits to tenant/family accounts pending an explicit business policy decision. |
+| Security hardening stack (PRs #178–#181) | **Open draft PRs (not on `main`)** | OTP redaction, WAL recovery, relationship-aware document isolation, CSV formula escaping, PDF/OCR caps and preflight key-reuse checks are on draft branches, not yet merged into `main`. |
+| Encrypted backup & off-site S3 | **Implemented & tested (environment-dependent)** | Local encrypted `.hsmsbak` creation/verification/restore (`src/backup.js`) and optional S3 uploader (`src/backup-object-store.js`). Real off-site upload, retrieval and isolated restore drill remain **unverified** for a live society host. |
+| Public sample-data demo | **Deployed demo** | Static HTML generated by `scripts/build-demo.js` and published via `demo-pages.yml` using fabricated data only; forms disabled. |
+| Live customer production usage | **0 societies (not production-proven)** | No live society customer deployment or production acceptance evidence exists in this repository. |
 
-The project has established a substantial product and engineering foundation. The following is a summary of work completed or represented in the repository; it is not a claim that every capability is fully production-ready.
+## 5. Initial customer segment and launch wedge
 
-- ClearBlock brand identity, visual system and product promise.
-- Society journeys and workflows spanning resident, committee, administration, security and operational use cases.
-- Role, tenant and flat-scope safeguards; approval and transaction-integrity controls.
-- Accounting foundations, precision-safe journal safeguards and CA-review-oriented control concepts.
-- Decision intelligence including Meeting Decision Readiness, Procurement Decision Lineage and Assurance, Evidence-led Decision Dossiers, Scenario Studio, Lifecycle Assurance and Decision-to-Delivery Control Tower.
-- Migration Factory foundations: strict CSV validation, explicit header mapping profiles, row-level correction and warning reports, row-count reconciliation, and safeguards against staging/applying incomplete or unsafe flat imports.
-- AI Companion trust architecture defining agent-first experience over a deterministic application core.
-- Guided and Independent experience modes, Marathi-first journeys and contextual guidance.
-- Commercialisation and self-service roadmap, generated-demo integrity checks and a low-cost/customer-owned hosting philosophy.
-- Public demonstration environment and automated quality checks.
+- **Target segment:** **30–200 flat Maharashtra cooperative housing societies**, starting in **Pune / PCMC and nearby markets**.
+- **Launch wedge:** **New committee handover, audit readiness, evidence management, procurement controls and the monthly billing-to-bank workflow.**
+- **Why this wedge beats feature-count competition:**
+  - Large incumbents bundle hundreds of features, hardware sales and ad/broker platforms suited to mega-townships, creating complexity, renewal fatigue and privacy concerns.
+  - A newly elected committee in a 30–200 flat society faces immediate, acute pain: missing handover papers, disputed opening balances, informal WhatsApp procurement approvals and CA audit objections.
+  - ClearBlock's strongest implemented differentiator is end-to-end **evidence-to-decision-to-audit traceability** in Marathi and English—without requiring boom barriers, hardware installation or ad-funded resident apps.
 
-The repository's merged pull requests, tests, CI runs, deployment records and product documentation are the source of truth for the exact implementation status. A passing automated test suite or demo audit is valuable evidence, but does not replace browser/device testing, security assessment, penetration testing, migration rehearsals, accounting review, backup-restore drills or legal/professional review.
+## 6. Competitive positioning
 
-## 5. Experience and design standard
+Reference competitors: **Mygate** (`https://mygate.com/`), **NoBrokerHood** (`https://www.nobrokerhood.com/`) and **ADDA** (`https://ind.adda.io/`).
 
-The product should feel calm, clear, modern, confident and welcoming—not like a dense legacy ERP.
+> All competitor user counts, society counts, feature counts, certification claims and performance statements are **vendor claims**, not independently verified facts. Notably, ADDA already markets **ad-free DPDP-aligned positioning, AI Helpdesk, AI Invoice Extraction and an AI Resident Assistant**; NoBrokerHood markets **double-entry ledgers, Form I/J registers, virtual accounts and WhatsApp AI**; Mygate markets **broad ERP, Tally integration, smart locks and an ad platform**. ClearBlock must **not** position "AI chatbot" or "ad-free" as its sole differentiator.
 
-- Use the ClearBlock brand system: navy `#0B1B3A`, blue `#1769E8`, teal `#19B98A`, mist `#F3F6FA` and white.
-- Prioritise readable, high-contrast, humanist typography for operational and financial information. Handwritten-style accents may distinguish mentor notes and friendly tips, but must not compromise scanability.
-- Make the next action obvious. Use plain language, progressive disclosure, meaningful empty states, helpful examples and clear error recovery.
-- Provide accessible mobile and desktop experiences.
-- Use animation, sound and visual delight with restraint; they must be optional where appropriate and never obstruct work or accessibility.
-- Keep resident-facing, guard-facing and committee-facing journeys appropriate to their roles and context.
-- Do not use decorative polish to disguise incomplete functionality.
+| Strategic posture | Capabilities |
+|---|---|
+| **Match now (table stakes for Pilot v1)** | Reliable billing & gapless receipts; CSV bank-line matching; opening-balance schedule & CA-reviewed exports; working email/OTP sign-in (with clear SMS/DLT scope); clean Marathi/English mobile web UX; encrypted off-site backup + verified restore; role/flat privacy boundaries (`F10` resolved). |
+| **Differentiate (ClearBlock moat)** | End-to-end decision-to-evidence-to-audit trail (resolution → COI → quotes → PO → inspection → invoice → voucher → bank line → closure review); new-committee handover pack & checklist; Marathi-first operational usability; society-owned isolated deployment with zero ads and zero lock-in; transparent predictable cost. |
+| **Defer deliberately** | Hardware ecosystems (boom barriers, RFID/ANPR, locks, biometrics, CCTV, EV); ads/marketplace/broker platforms; shared multi-tenant SaaS DB; general-purpose AI chatbot or voice helpdesk; automated statutory tax/legal filings; multi-system migration importers beyond priority CSV formats. |
 
-## 6. Communication and automation philosophy
+## 7. Delivery model: Pilot v1 vs Full Self-Service SaaS
 
-Communication should become a configurable product capability, not an uncontrolled broadcast mechanism.
+Do **not** imply that the full **1,530–2,330 AI-assisted hour** self-service commercialisation plan in [`docs/self-service-commercialisation-roadmap.md`](./self-service-commercialisation-roadmap.md) can be delivered in 3–4 weeks.
 
-Plan for independently configurable email, SMS and WhatsApp channels, event-based templates, recipient selection, language preferences, consent and opt-outs, quiet hours, fallback rules, deduplication, rate limits, spend caps, delivery status and transparent provider costs.
+| Track | Scope & Target | Operating Model |
+|---|---|---|
+| **Pilot v1** | **3–4 week target**, **1–3 founder-assisted societies**, focused on handover, document vault, procurement controls, member requests and monthly billing-to-bank workflow. | Dedicated isolated host per society; assisted CSV onboarding; manual/CA-reviewed opening balances; email OTP (or explicitly approved DLT SMS webhook). |
+| **Full Self-Service SaaS** | Subsequent multi-phase programme (**1,530–2,330 AI-assisted hours** estimated) covering setup wizard, 10-domain Migration Factory, founder control plane, subscription billing, double-entry cutover, communications hub and evaluated AI Companion. | Online-first self-service onboarding, automated provisioning, mature support ladder and independent security/privacy assurance. |
 
-AI may prepare recipient groups and message drafts. The server must independently verify recipient eligibility and permissions before dispatch. Sending, paid provider activation and external notifications require explicit customer configuration and authorisation. Applicable provider, WhatsApp Business and Indian telecom/DLT requirements must be reviewed before launch.
+### Pilot v1 exit gates (mandatory before live society data)
 
-## 7. Commercial ambition and delivery philosophy
+1. **Security & privacy:** Independent review and merge of stacked hardening PRs (`#178`–`#181`); `scripts/preflight.js` passing on the target host with zero blockers.
+2. **Data-boundary policy (`F10`):** Written, implemented decision on tenant/family financial visibility across HTML routes and exports.
+3. **Opening-balance & billing-to-bank integrity:** Reconciled opening-balance schedule with zero unexplained variance; end-to-end monthly bill → receipt → voucher → bank-line match test passed and reviewed with the society's CA.
+4. **Backup & restore drill:** Encrypted backup uploaded to private off-site S3-compatible storage, retrieved and restored in an isolated environment with integrity verification recorded.
+5. **Notification verification:** Approved real-message delivery test for the active channel (and explicit disclosure if SMS/WhatsApp is out of pilot scope).
+6. **Role-based UAT (Marathi + English):** Non-technical committee, resident and (if enabled) gate users complete core workflows on phone and desktop.
+7. **Rules & legal disclaimers:** `config/rules.json` reviewed by society CA/advocate; clear non-certification disclaimers retained.
+8. **Support & rollback readiness:** Named founder support owner, response window, escalation path and verified rollback/restore runbook.
 
-Build an exceptional product that is affordable to adopt and operate. Low cost is a strategic advantage, but never an excuse for weak security, unreliable workflows or poor supportability.
+## 8. Measurable pilot outcomes (proposed KPIs)
 
-Prefer customer-owned hosting and BYOH/self-service deployment where practical. Keep infrastructure lean, provider-independent and transparent. Optional managed hosting or paid integrations must be customer-approved, with costs disclosed.
+All targets below are **proposed hypotheses until measured in real pilots**—never present them as achieved results.
 
-The target is a commercially credible first release within an ambitious **3–4 week delivery window**. This is a goal, not a guarantee. Achieve speed through focused scope, parallelisable work, automation and short tested increments—not by skipping safety or quality gates.
+| KPI | Proposed pilot target (to validate) |
+|---|---|
+| Committee handover preparation time | Reduce baseline manual assembly time by ≥ 50% (measure baseline first) |
+| Evidence completeness (financial transactions & decisions) | ≥ 95% of approved vouchers & closed committee actions linked to source evidence |
+| Unexplained opening-balance & receipt-allocation variance | `₹0` unexplained difference at approved cutoff and monthly close |
+| Monthly bank statement matching rate | ≥ 90% of lines matched within 7 calendar days of month-end import |
+| First-time user task completion (Marathi / English) | ≥ 85% unassisted completion across core billing, receipt, request and handover tasks |
+| Resident request resolution time | Track baseline & target ≤ 7 days median for routine complaints |
+| Backup restore success & recovery objectives | 100% pass rate on scheduled isolated restore drills; record measured RPO/RTO |
+| Founder support minutes per society | Track during pilot; post-onboarding hypothesis ≤ 30 min/society/month |
+| Total annual cost per flat | Transparent all-in figure (software + host + messaging) benchmarked below incumbent renewals |
 
-## 8. Passion, commitment and excellence
+## 9. Navigation and usability simplification mandate
 
-Treat ClearBlock as an opportunity to create a genuinely category-defining product.
+The codebase currently places **49 routes inside `ADVANCED_NAV`** (`src/layout.js`). Before Pilot v1 UAT:
 
-Think like an exceptional product strategist, architect, engineer, designer, auditor and customer advocate—together. Challenge assumptions. Look beyond obvious features. Anticipate user pain before users report it. Study alternatives and competitors, but do not copy their limitations.
+- Keep the default sidebar/home screen focused on **daily resident, committee, finance and gate/security tasks** (~8–10 primary destinations).
+- Group specialist governance, scenario, digital-twin, reliability and assurance modules behind progressive disclosure ("More / Governance & Audit") rather than presenting them flat to first-time users.
+- Keep Marathi-first plain language, high contrast (`#0B1B3A`, `#1769E8`, `#19B98A`, `#F3F6FA`, white), readable mobile layouts and clear error recovery.
+- Do not use decorative polish to hide incomplete features.
 
-For every proposed feature or change, ask:
+## 10. Communication, commercial & safety commitments
 
-- Does it solve a real and important user problem?
-- Is it dramatically easier for a first-time user?
-- Does it prevent mistakes, not merely display information?
-- Does it create measurable value for one or more stakeholders?
-- Is it trustworthy, secure, explainable and recoverable?
-- Does it work at a sustainable cost and scale?
-- Does it make the overall product more coherent?
-- Can it be simplified further without weakening safeguards?
-- How will we test whether it actually works?
+- **Communications:** Configurable email, SMS and WhatsApp channels remain subject to consent, opt-outs, quiet hours, rate limits, spend caps, DLT/WhatsApp Business requirements and explicit customer approval before activation.
+- **Commercial model:** Prefer customer-owned hosting or transparent pass-through managed hosting; disclose software, hosting, storage, messaging and gateway fees separately.
+- **Execution & safety:**
+  - Branch-based changes, reviewable diffs, CI checks and verified deployment SHAs before declaring anything live.
+  - Never put real society data, OTPs, credentials or secrets in demos, fixtures, prompts or git.
+  - Never claim legal compliance, security certification or audit certification without independent evidence.
+  - No paid APIs, paid infrastructure, real customer imports or external notifications without explicit owner approval.
 
-Do not build features merely to increase feature count. Prefer connected capabilities that remove friction and produce better outcomes. Be proactive: identify the next bottleneck, recommend the strongest practical solution and execute within authorised boundaries. Do not repeatedly ask for direction when the product north star already answers the question.
+## 11. Multi-AI engineering command centre
 
-Pursue excellence with energy, persistence and pride—but demonstrate it through working software, measured outcomes, disciplined testing and honest reporting, not superlatives or unsupported claims.
+- **ChatGPT — Command Centre:** product direction, architecture coordination, task specs, integration decisions, quality gates and milestone tracking.
+- **Gemini / Antigravity — Independent Engineering Partner:** repository analysis, adversarial reviews, bounded branch implementations and regression tests (within approved non-paid/authorised entitlements).
+- **GitHub — source of truth:** isolated branches, draft/reviewed PRs, attributable commits and exact SHA verification.
+- **Automated CI — repeatable verification:** `ci.yml` (secret check, tests, demo build & audit) and `demo-pages.yml` (static sample-data demo). Passing CI proves only the checks executed, never universal security.
+- **Render — controlled demo delivery:** verify exact commit and live config after deployment; do not deploy unreviewed changes.
+- **Human owner — final authority:** approves merges to `main`, production releases, paid services, real customer data and external communications.
 
-## 9. Execution and safety commitments
+AI-generated code is untrusted until independently reviewed and tested.
 
-- Work in small, reviewable, tested and deployable increments.
-- Preserve working functionality and existing customer trust when changing the product.
-- Run relevant automated tests, build checks and generated-demo integrity audits.
-- Test real user journeys on supported devices and browsers before declaring readiness.
-- Verify the exact commit and deployment before saying a release is live.
-- Distinguish prototype, demo, implemented, tested, deployed and production-proven capabilities.
-- Never present sample data as real customer data.
-- Never claim legal compliance, security certification or audit certification without appropriate independent evidence.
-- Be candid about defects, limitations, uncertainty and remaining work.
-- Do not incur paid infrastructure or provider costs, import or mutate real customer data, execute payments or send external communications without explicit approval.
-- Never request passwords, OTPs, bank credentials or other secrets.
+## 12. Maintenance & change history
 
-## 10. Multi-AI engineering command centre
-
-The project uses a coordinated multi-AI model to increase engineering capacity and independent challenge. This model accelerates the existing ClearBlock roadmap; it is not a separate programme that displaces product delivery.
-
-- **ChatGPT — Command Centre:** owns product direction, architecture coordination, task specifications, integration decisions, review, quality gates, continuity and milestone reporting.
-- **Gemini — Independent Engineering Partner:** where the owner's existing Jio-provided Google AI Pro entitlement actually permits, independently analyses the repository, challenges designs, proposes and implements bounded tasks, generates tests and reviews usability, security and maintainability.
-- **GitHub — engineering source of truth:** all changes are branch-based, reviewable, attributable and tested. No agent should commit directly to the stable branch for substantial changes.
-- **Automated CI — repeatable verification:** tests, demo generation and demo integrity audits run before merge. A green run is evidence for the checks it actually executes, not universal proof.
-- **Render — controlled demo delivery:** verify service configuration, exact commit and live status after deployment. Do not deploy failed or unreviewed changes.
-- **Human owner — final authority:** retains approval for production releases, paid services, paid API usage, real customer data, payments and external communications.
-
-### Multi-AI execution cycle
-
-For substantial work: (1) ChatGPT defines the user problem, acceptance criteria, boundaries and proposed design; (2) Gemini independently challenges it and identifies failure modes and alternatives; (3) ChatGPT reconciles the recommendations and assigns isolated ownership; (4) implementation happens on a dedicated branch; (5) the other agent reviews the diff and tests; (6) CI and appropriate user-flow checks run; (7) merge and deployment status are verified; (8) remaining risks and learnings are recorded.
-
-Parallelise only independent work. Do not allow agents to modify the same critical files concurrently. Never share passwords, OTPs, API keys, personal customer data or production secrets with an AI model. Give Gemini a least-privilege repository copy or scoped GitHub access; do not grant broad account access merely for convenience. Use the existing Jio/Google AI Pro benefit only after confirming the active entitlement and its usage limits. Do not assume API billing, Antigravity access or any paid quota is included.
-
-For every agent contribution, record the tool/model used, task, branch/commit, files changed, tests actually run, review findings and unresolved risks. AI-generated code is untrusted until reviewed and tested.
-
-## 11. How this master reference should be used and maintained
-
-This is a **living product north star**, not a substitute for detailed technical specifications, security policies, release notes or implementation records.
-
-For every substantial project task:
-1. Check alignment with this reference.
-2. Identify the user problem and intended measurable outcome.
-3. Check the trust boundary, permissions, data sensitivity and approval requirements.
-4. Prefer the simplest complete solution that preserves future extensibility.
-5. Implement and test; record what is actually complete and what remains.
-6. Update this document when a strategic principle, product positioning, major capability, delivery constraint or safety commitment changes.
-
-Maintain a short change history below. Do not silently weaken the AI trust boundary or safety commitments. If a proposed direction conflicts with this reference, explain the trade-off and seek explicit direction where the conflict is material.
-
-### Change history
+Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
 
 - **v1.0 — 24 December 2026:** Established the master vision, with AI Society Operations Partner capability explicitly elevated as a defining product pillar; captured current foundation, product philosophy, delivery ambition and safety commitments.
 - **v1.1 — 24 December 2026:** Added the ChatGPT Command Centre + Gemini Independent Engineering Partner operating model, GitHub/CI/Render collaboration controls and human approval boundaries.
+- **v1.2 — 24 December 2026:** Added explicit reality and capability status register (single-society SQLite, no LLM runtime today, standalone `accounting-core.js`, open `F10` policy, draft hardening PRs #178–#181, 0 production societies); repositioned around Marathi-first evidence-led operations and handover for 30–200 flat Maharashtra CHS (Pune/PCMC wedge); separated 3–4 week Pilot v1 from 1,530–2,330 h SaaS roadmap with pilot exit gates; added vendor-claim-qualified Mygate/NoBrokerHood/ADDA table; added proposed pilot KPIs and `ADVANCED_NAV` simplification mandate.
 
 ---
 
-**The north star:** We are not here to build just another society ERP. We are here to set a new benchmark for how societies are managed—with AI, clarity, accountability, affordability and human confidence at the centre.
-
-**Think bigger. Engineer carefully. Simplify relentlessly. Protect trust. Measure outcomes. Improve continuously.**
+**The north star:** Set a new benchmark for how cooperative housing societies operate—with clarity, evidence, accountability, Marathi-first accessibility, affordability and honest engineering at the centre.

@@ -1,10 +1,12 @@
 # ClearBlock AI Companion — Trust, Tool and Operating Architecture
 
+> **Implementation status (24 December 2026): Design-only / no AI runtime.** This repository currently contains **no** LLM SDK, natural-language agent, model gateway, or tool-execution runtime. Existing modules such as `src/committee-companion.js` (a static 17-item Marathi checklist) and `src/society-brain.js` (deterministic SQL summaries) are rule-based workflows, not AI agents. See [`docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md`](./CLEARBLOCK-MASTER-PROJECT-REFERENCE.md) v1.2 for the live capability register.
+
 ## Product decision
 
-ClearBlock is an agent-first society operations platform built on a deterministic application core. The AI Companion is an orchestration and explanation layer; it is not the system of record, permission authority, accounting engine, or unrestricted database operator.
+ClearBlock is designed to evolve into an agent-assisted society operations platform built on a deterministic application core. The AI Companion is a planned orchestration and explanation layer; it is not the system of record, permission authority, accounting engine, or unrestricted database operator.
 
-The existing application remains fully usable when AI is unavailable. AI features are optional by society and user, with Marathi-first and English support.
+The existing application remains fully usable without AI. When implemented, AI features will be optional by society and user, with Marathi-first and English support.
 
 ## Experience promise
 

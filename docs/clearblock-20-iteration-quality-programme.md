@@ -5,6 +5,8 @@
 
 This programme is a controlled delivery plan for the first customer and the reusable ClearBlock platform. Twenty iterations are a maximum planning envelope, not permission to waive a quality gate or declare unfinished work complete. Each iteration must be scoped against the current codebase so existing capabilities are strengthened rather than duplicated.
 
+> **Alignment note (24 December 2026):** See [`docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md`](./CLEARBLOCK-MASTER-PROJECT-REFERENCE.md) v1.2 for the current capability status register, the **Pilot v1** exit gates (3–4 week founder-assisted target for 1–3 societies), and the separation from the longer self-service SaaS programme. Green automated tests or static demo audits are evidence of specific checks, not production certification.
+
 ## Non-negotiable delivery rules
 
 1. **Evidence before status:** distinguish implemented, tested, deployed, configured, customer-verified and independently reviewed. Never collapse these into one green badge.

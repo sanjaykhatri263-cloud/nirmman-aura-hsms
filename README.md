@@ -108,10 +108,7 @@ To build it locally, run `node scripts/build-demo.js`. It writes to `demo-site/`
 
 ## Tests
 
-`npm test` runs two sets of tests:
-
-- 45 unit tests for money, dates, encryption, field extraction, documents, backups and the ledger.
-- 29 end-to-end tests that run the real app over HTTP. They cover sign-in by code, upload, review, billing, payment, receipt check, reversal approval, backup and its download, exports, sign-out and route authorization.
+`npm test` runs **265 automated tests across 43 test files** on the `main` baseline (`85373e2`), covering money, dates, encryption, field extraction, documents, backups, billing, payments, receipt checks, reversals, governance, procurement, contracts, utilities, migrations, Gate operations, sign-in by code, route authorization and exports.
 
 ## Status
 
@@ -119,6 +116,8 @@ Built and tested in this repository:
 
 - Everything above, with the unit and end-to-end tests passing.
 - The server was started and checked with a clean shutdown and a lock against a second copy. The pages were checked at phone and desktop widths in Chromium, with no horizontal scroll and no console errors.
+- Six roles are implemented: `MEMBER`, `GATE` (assigned via `gate_operators`), `CHAIRMAN`, `SECRETARY`, `TREASURER` and `AUDITOR`.
+- For the full live capability status register, Pilot v1 scope and gaps, see [`docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md`](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md) v1.2.
 
 Not done, or needs the society to act:
 
@@ -127,7 +126,7 @@ Not done, or needs the society to act:
 - Accuracy of text extraction from scanned Marathi and English documents has not been measured. Extracted values are suggestions only. The member confirms them, and the office verifies them.
 - Not load tested. One process, one society database.
 - The backup routine reads each file into memory. That is fine at the expected size. Switch to streaming before the vault grows large.
-- The GitHub Actions workflows (`ci.yml` and `demo-pages.yml`) and the Docker image have been written but not yet run.
+- The GitHub Actions workflows (`ci.yml` and `demo-pages.yml`) run on GitHub and have passing runs on `main`. The Docker image build is not currently exercised in CI.
 
 ## Layout
 

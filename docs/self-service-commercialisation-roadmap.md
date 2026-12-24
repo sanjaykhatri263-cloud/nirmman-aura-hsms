@@ -7,6 +7,8 @@
 
 This is a product and delivery plan, not a claim that the current release already provides self-service SaaS, zero-touch migration, multi-tenancy or production certification.
 
+> **Scope reconciliation (24 December 2026):** The **1,530–2,330 AI-assisted hour** plan below applies to the **full self-service SaaS programme**, not the **3–4 week founder-assisted Pilot v1** defined in [`docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md`](./CLEARBLOCK-MASTER-PROJECT-REFERENCE.md) v1.2. In the current codebase on `main`, `src/migration.js` implements CSV staging/preview/apply/rollback for four registers (`FLATS`, inactive `MEMBERS`, `VENDORS`, `ASSETS`); XLSX intake and historical bills, receipts, deposits and opening-balance migrations remain planned.
+
 ## 1. Strategic operating model
 
 Build for a founder-led software business, not a bespoke implementation consultancy.
