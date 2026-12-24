@@ -32,7 +32,7 @@ export function productionPreflight(config) {
   if (passphrase.length < 16) add('Set BACKUP_PASSPHRASE to a strong, separately stored passphrase of at least 16 characters.');
   if (Buffer.isBuffer(config.masterKey) && config.masterKey.length >= 32 && passphrase) {
     const candidates = [passphrase];
-    const compact = passphrase.replace(/\\s+/g, '');
+    const compact = passphrase.replace(/\s+/g, '');
     candidates.push(compact);
     for (const encoded of [compact, compact.replace(/-/g, '+').replace(/_/g, '/')]) {
       if (/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) candidates.push(Buffer.from(encoded, 'base64').toString('base64'));
