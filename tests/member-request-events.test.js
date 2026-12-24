@@ -49,6 +49,24 @@ test('resident request event reads are ownership-scoped and expose only the memb
   assert.equal('closure_note' in office[0], false);
 });
 
+test('member-visible progress notes retain the existing 1,000-character limit', () => {
+  const { officer, requestId } = fixture();
+  const message = 'x'.repeat(1000);
+  appendMemberRequestEvent(db, {
+    requestId,
+    eventType: 'PROGRESS_UPDATED',
+    actorUserId: officer,
+    memberMessage: message,
+  });
+  assert.equal(one(db, 'SELECT length(member_message) AS n FROM member_request_events WHERE request_id = ?', requestId).n, 1000);
+  assert.throws(() => appendMemberRequestEvent(db, {
+    requestId,
+    eventType: 'PROGRESS_UPDATED',
+    actorUserId: officer,
+    memberMessage: 'x'.repeat(1001),
+  }), /maximum 1,000 characters/);
+});
+
 test('stable event keys make linked-work-order events idempotent', () => {
   const { memberA, officer, requestId } = fixture();
   const workOrderId = run(db, `INSERT INTO work_orders
