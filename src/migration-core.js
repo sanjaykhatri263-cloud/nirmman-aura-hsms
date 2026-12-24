@@ -255,11 +255,6 @@ export function buildMigrationReconciliation({ sourceRows, acceptedRows, duplica
 
 /** Build a spreadsheet-safe warning report for non-blocking preview issues. */
 export function buildWarningReport(warnings) {
-  const cell = (value) => {
-    let text = String(value ?? '');
-    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
-    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-  };
   const headers = ['source_row', 'warning_code', 'warning', 'recommended_action'];
   const rows = (Array.isArray(warnings) ? warnings : []).map((warning) => [
     warning.row ?? '', warning.code ?? 'REVIEW', warning.message ?? 'Review this value',
