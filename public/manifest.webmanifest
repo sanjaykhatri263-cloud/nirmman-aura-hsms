@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "ClearBlock — Nirmman Aura",
+  "short_name": "ClearBlock",
+  "description": "Marathi-first society services, requests and transparent operations.",
+  "lang": "en-IN",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "icons": [
+    {
+      "src": "/static/clearblock-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
