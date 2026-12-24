@@ -646,7 +646,9 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 1);
     const memberHistoryWithLegacy = await member.get('/me/requests');
+    assert.match(memberHistoryWithLegacy.text, /Earlier saved progress note/, 'legacy note is clearly labelled');
     assert.match(memberHistoryWithLegacy.text, /Legacy progress note retained from before the timeline rollout/, 'a legacy progress note remains visible alongside newer event history');
+    assert.ok(memberHistoryWithLegacy.text.indexOf('Legacy progress note retained from before the timeline rollout') < memberHistoryWithLegacy.text.indexOf('Request received'), 'legacy progress is displayed before newer timeline events');
     const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id;
     const reassignPage = await chair.get('/admin/requests');
     const reassigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(reassignPage.text), assignee_user_id: String(secretaryId) });
