@@ -273,9 +273,10 @@ test('restore execution and startup recovery refuse to run without the active so
       journalPath, journal: f.journal,
       verifyCandidate: async () => {},
     }), /active society process lock is required/i);
-    await assert.rejects(() => recoverRestoreTransaction({ journalPath }), /ENOENT/);
+    await writeRestoreJournal(journalPath, f.journal);
+    await assert.rejects(() => recoverRestoreTransaction({ journalPath }), /active society process lock is required/i);
+    assert.equal((await readRestoreJournal(journalPath)).phase, 'PREPARED');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
-    await assert.rejects(() => readFile(journalPath), { code: 'ENOENT' });
   } finally {
     f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
