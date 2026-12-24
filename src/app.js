@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { SESSION_COOKIE, loadSession } from './auth.js';
 import { requireMasterKey, subkeys } from './config.js';
 import { keyFingerprint, safeEqual } from './crypto.js';
@@ -196,6 +197,16 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
     try {
       const url = new URL(req.url || '/', 'http://localhost');
       pathname = url.pathname;
+
+      if (pathname === '/service-worker.js') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'That action is not allowed on this address.');
+        const worker = readFileSync(join(config.publicDir, 'service-worker.js'), 'utf8');
+        sendText(res, 200, worker, 'application/javascript; charset=utf-8', {
+          'Cache-Control': 'no-cache',
+          'Service-Worker-Allowed': '/',
+        });
+        return;
+      }
 
       if (pathname.startsWith('/static/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
