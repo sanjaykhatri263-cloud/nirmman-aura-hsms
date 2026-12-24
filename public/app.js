@@ -67,10 +67,11 @@
 
   if (savedTheme === 'light' || savedTheme === 'dark') root.dataset.theme = savedTheme;
   if (themeButton) {
-    const paint = () => { themeButton.textContent = root.dataset.theme === 'light' ? '☾ Dark' : '☼ Light'; };
+    const currentTheme = () => root.dataset.theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const paint = () => { themeButton.textContent = currentTheme() === 'light' ? '☾ Dark' : '☼ Light'; };
     paint();
     themeButton.addEventListener('click', () => {
-      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+      root.dataset.theme = currentTheme() === 'light' ? 'dark' : 'light';
       try { localStorage.setItem('aura-theme', root.dataset.theme); } catch {}
       paint();
     });
