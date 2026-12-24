@@ -24,7 +24,8 @@ async function main() {
       console.log(`Recovered restore transaction ${recovery.transactionId} to ${recovery.phase}.`);
     }
 
-    const lockedScope = getProcessLockScope(processLock);\n    config = loadConfig({ ...process.env, HSMS_DATA_DIR: lockedScope.dataDir, HSMS_CONFIG_DIR: lockedScope.configDir });
+    const lockedScope = getProcessLockScope(processLock);
+    config = loadConfig({ ...process.env, HSMS_DATA_DIR: lockedScope.dataDir, HSMS_CONFIG_DIR: lockedScope.configDir });
     // Checked before application directories or database are opened.
     requireMasterKey(config);
 
