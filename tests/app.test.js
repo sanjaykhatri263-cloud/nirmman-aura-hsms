@@ -533,7 +533,7 @@ describe('society app', () => {
     const auditorPage = await auditor.get('/admin/requests');
     assert.equal(auditorPage.status, 200, 'auditors retain read access to the service desk');
     assert.doesNotMatch(auditorPage.text, /Mark resolved/, 'read-only auditors are not offered the resolution action');
-    const auditorResolve = await auditor.post(\`/admin/requests/\${request.id}/done\`, { _csrf: csrfOf(auditorPage.text) });
+    const auditorResolve = await auditor.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(auditorPage.text) });
     assert.equal(auditorResolve.status, 403, 'auditors cannot resolve member requests');
     assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'OPEN');
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)).n, 0,
