@@ -56,13 +56,30 @@ export function acquireProcessLock(dataDir) {
     path,
     release() {
       if (released) return;
-      released = true;
-      activeLocks.delete(handle);
+      let rollbackError = null;
+      let closeError = null;
       try {
         db.exec('ROLLBACK');
-      } finally {
-        db.close();
+      } catch (err) {
+        rollbackError = err;
       }
+      try {
+        db.close();
+      } catch (err) {
+        closeError = err;
+      }
+      // A successful rollback ends the exclusive transaction; a successful close also
+      // guarantees SQLite has released it. If both fail, retain ownership state so a caller
+      // can retry release rather than falsely treating this handle as safely released.
+      if (!rollbackError || !closeError) {
+        released = true;
+        activeLocks.delete(handle);
+      }
+      if (rollbackError && closeError) {
+        throw new AggregateError([rollbackError, closeError], 'Could not safely release the society process lock.');
+      }
+      if (rollbackError) throw rollbackError;
+      if (closeError) throw closeError;
     },
   };
   activeLocks.set(handle, path);
