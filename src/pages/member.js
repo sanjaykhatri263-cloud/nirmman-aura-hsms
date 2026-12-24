@@ -674,18 +674,18 @@ function requestEventTimeline(events, legacyNote, legacyUpdatedAt) {
     RESOLVED: 'Request resolved',
   };
   if (events.length) {
-    return html`<ol class="request-progress-timeline">
+    return html`${showLegacyNote ? html`<div class="request-progress-legacy">
+      <strong>Earlier saved progress note</strong>
+      <p>${legacyNote}</p>
+      ${legacyUpdatedAt ? html`<small class="muted">Updated ${fmtDateTime(legacyUpdatedAt)}</small>` : ''}
+      <p class="muted">This note predates the recorded event history.</p>
+    </div>` : ''}<ol class="request-progress-timeline">
       ${events.map((event) => html`<li>
         <strong>${labels[event.event_type] ?? 'Request update'}</strong>
         <p>${event.member_message}</p>
         <small class="muted">${fmtDateTime(event.created_at)}</small>
       </li>`)}
-    </ol>${showLegacyNote ? html`<div class="request-progress-legacy">
-      <strong>Latest saved update</strong>
-      <p>${legacyNote}</p>
-      ${legacyUpdatedAt ? html`<small class="muted">Updated ${fmtDateTime(legacyUpdatedAt)}</small>` : ''}
-      <p class="muted">This saved update is retained from before the recorded event history.</p>
-    </div>` : ''}`;
+    </ol>`;
   }
   if (legacyNote) {
     return html`<div class="request-progress-legacy">
