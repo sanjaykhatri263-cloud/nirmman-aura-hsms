@@ -633,7 +633,7 @@ describe('society app', () => {
     const memberExport = await member.get('/me/export.json');
     assert.match(memberExport.text, /progress_note/);
     assert.match(memberExport.text, /The ownership and area records are being checked/);
-    assert.match(memberExport.text, /"events":\[/);
+    assert.match(memberExport.text, /"events": \[/);
     const closeAgain = await chair.post(`/admin/requests/${progressRequest.id}/done`, { _csrf: csrfOf(progressPage.text) });
     assert.equal(closeAgain.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
