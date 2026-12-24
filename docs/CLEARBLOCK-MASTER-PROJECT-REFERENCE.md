@@ -1,7 +1,7 @@
 # ClearBlock A-to-Z — Master Project Reference
 
 **Document status:** Living master reference  
-**Version:** 1.2  
+**Version:** 1.3  
 **Updated:** 24 December 2026  
 **Product:** ClearBlock A-to-Z *(Nirmman Aura HSMS is the first-society deployment configuration)*  
 **Positioning:** Marathi-first, evidence-led society operations and handover platform for Maharashtra cooperative housing societies  
@@ -115,14 +115,16 @@ Do **not** imply that the full **1,530–2,330 AI-assisted hour** self-service c
 
 ### Pilot v1 exit gates (mandatory before live society data)
 
-1. **Security & privacy:** Independent review and merge of stacked hardening PRs (`#178`–`#181`); `scripts/preflight.js` passing on the target host with zero blockers.
-2. **Data-boundary policy (`F10`):** Written, implemented decision on tenant/family financial visibility across HTML routes and exports.
-3. **Opening-balance & billing-to-bank integrity:** Reconciled opening-balance schedule with zero unexplained variance; end-to-end monthly bill → receipt → voucher → bank-line match test passed and reviewed with the society's CA.
-4. **Backup & restore drill:** Encrypted backup uploaded to private off-site S3-compatible storage, retrieved and restored in an isolated environment with integrity verification recorded.
-5. **Notification verification:** Approved real-message delivery test for the active channel (and explicit disclosure if SMS/WhatsApp is out of pilot scope).
-6. **Role-based UAT (Marathi + English):** Non-technical committee, resident and (if enabled) gate users complete core workflows on phone and desktop.
-7. **Rules & legal disclaimers:** `config/rules.json` reviewed by society CA/advocate; clear non-certification disclaimers retained.
-8. **Support & rollback readiness:** Named founder support owner, response window, escalation path and verified rollback/restore runbook.
+1. **Security & privacy:** Independent security review of the actual candidate and target configuration; all critical/high findings remediated or explicitly risk-owned with a documented, time-bounded exception. `scripts/preflight.js` must pass on the target host with zero blockers.
+2. **Data-boundary policy (`F10`):** Written, founder-approved and implemented decision on tenant/family financial visibility across HTML routes, direct URLs, downloads and exports.
+3. **Financial register integrity:** On an authorised, access-controlled working copy of the society's source registers, complete import/staging, source-to-control-total reconciliation, exception resolution and opening-balance sign-off. Preserve original files and an independent pre-test copy; never experiment on the only source copy.
+4. **End-to-end money workflow:** Demonstrate opening balances → monthly bill generation → receipt entry/allocation → member statement → bank-line reconciliation → period close, including duplicate, reversal, correction and failure paths. No unexplained variance at the agreed cutoff; the society's CA reviews mappings and accounting treatment. Do not claim a double-entry engine is live until it is integrated and proven.
+5. **Backup, key custody & restore:** Demonstrate encrypted backup creation, integrity verification, off-site upload and retrieval where configured, recovery of the required keys/passphrases by an authorised backup custodian, and restore into a fresh isolated instance. Verify database integrity, audit chain, vault/document decryption, configuration, society identity and application health. Record measured RPO/RTO and preserve evidence. A generated backup or successful upload alone is not a verified backup.
+6. **Notification verification:** Approved real-message delivery test for the active channel (and explicit disclosure if SMS/WhatsApp is out of pilot scope); no external communication before customer approval and consent controls.
+7. **Role-based UAT (Marathi + English):** Non-technical committee, resident and (if enabled) gate users complete the agreed core workflows on phone and desktop, including privacy-negative tests.
+8. **Rules & legal disclaimers:** `config/rules.json` and applicable rules reviewed by the society's CA/advocate; retain clear non-certification disclaimers.
+9. **Support & rollback readiness:** Named primary and backup operational owners, response window, escalation path, incident process and verified rollback/restore runbook.
+10. **Customer acceptance:** Written pilot scope, data authority, success measures, known limitations, support terms and explicit society go/no-go acceptance. A founder-assisted pilot is not a general production-readiness claim.
 
 ## 8. Measurable pilot outcomes (proposed KPIs)
 
@@ -152,12 +154,16 @@ The codebase currently places **49 routes inside `ADVANCED_NAV`** (`src/layout.j
 ## 10. Communication, commercial & safety commitments
 
 - **Communications:** Configurable email, SMS and WhatsApp channels remain subject to consent, opt-outs, quiet hours, rate limits, spend caps, DLT/WhatsApp Business requirements and explicit customer approval before activation.
-- **Commercial model:** Prefer customer-owned hosting or transparent pass-through managed hosting; disclose software, hosting, storage, messaging and gateway fees separately.
+- **Commercial model:** Prefer customer-owned hosting or transparent pass-through managed hosting; disclose software, hosting, storage, messaging and gateway fees separately. Validate willingness to pay with at least three independent society committees; do not authorise the major self-service SaaS build until two or three societies have committed to paid, supervised pilots and the repeatable value proposition is evidenced.
+- **Public positioning:** Lead with reliable financial operations, evidence traceability, customer-controlled data and committee handover. Do not claim “audit-ready”, “zero-defect”, statutory compliance, security certification or audit certification as an achieved product property. Describe audit support as preparation/traceability, subject to CA/auditor review. Do not claim a functioning AI companion or live production hosting unless verified.
 - **Execution & safety:**
-  - Branch-based changes, reviewable diffs, CI checks and verified deployment SHAs before declaring anything live.
-  - Never put real society data, OTPs, credentials or secrets in demos, fixtures, prompts or git.
+  - Branch-based changes, reviewable pull requests, attributable commits, required CI checks and protected `main`; substantial work must not bypass the review path through direct pushes.
+  - CI must gate demo publication. Verify the exact deployed commit, service type, public URL and live configuration; a static fabricated-data demo is not the live society application. Never describe a Render demo as production hosting.
+  - Default the application source repository to private unless the founder explicitly adopts a documented open-source strategy. Before changing visibility, inventory Pages/CI/Render dependencies and preserve required demo delivery. Scan the full reachable Git history and release artifacts for secrets and sensitive customer-specific information; remediate exposure and rotate any discovered secret. Making a repository private does not erase prior exposure, forks or clones.
+  - Keep customer identifiers, addresses, real society records, OTPs, credentials, keys and secrets out of public source, demos, fixtures, prompts and git history. Publish only deliberately sanitised product, security and data-handling material.
+  - Encryption keys and backup passphrases must have documented, tested recovery and at least one authorised backup custodian independent of the primary operator; do not store escrow material beside encrypted backups or in source control.
   - Never claim legal compliance, security certification or audit certification without independent evidence.
-  - No paid APIs, paid infrastructure, real customer imports or external notifications without explicit owner approval.
+  - No paid APIs, paid infrastructure, real customer imports, production cutovers or external notifications without explicit owner approval.
 
 ## 11. Multi-AI engineering command centre
 
@@ -179,8 +185,8 @@ ClearBlock must be built with the speed and leverage of AI, but governed with th
 - **Founder / Product Owner:** Owns the product vision, customer problem, business priorities, affordability, pilot relationships and final business approvals. The founder is not expected to review code line by line; decisions must be presented in plain language with evidence and consequences.
 - **ChatGPT — Command Centre:** Coordinates product strategy, architecture, task prioritisation, acceptance criteria, cross-agent integration, independent challenge, quality tracking and release recommendations. It must distinguish verified facts from assumptions and must never claim work is complete without evidence.
 - **Gemini / Antigravity — Engineering Partner:** Performs repository investigation, implementation, debugging, test creation and independent technical challenge on isolated branches or pull requests. Its own implementation report is not a substitute for independent verification.
-- **GitHub — Source of Truth:** Holds versioned requirements, code, decisions, pull requests, review comments and attributable commit history.
-- **CI and test automation — Repeatable Evidence:** Run the checks defined for each change. A green pipeline proves only the checks actually executed; it does not prove universal security, accounting correctness or production readiness.
+- **GitHub — Source of Truth:** Holds versioned requirements, code, decisions, pull requests, review comments and attributable commit history. Protect `main`, require relevant CI checks, and route substantial work through reviewable PRs; direct pushes must not bypass review.
+- **CI and test automation — Repeatable Evidence:** Run the checks defined for each change and make successful required checks a prerequisite for merge and demo publication. A green pipeline proves only the checks actually executed; it does not prove universal security, accounting correctness or production readiness.
 - **Qualified human specialists:** Society CA/accountant, advocate, security professional or other domain expert reviews matters requiring professional judgement. AI output is preparation, not professional sign-off.
 
 ### 12.2 Human authority and separation of duties
@@ -291,6 +297,36 @@ The design, first scenario pack, invariants, staged delivery and safety boundari
 
 The first useful implementation should be a thin vertical slice for monthly billing, payment/reversal and backup/restore. Security-sensitive tenant/family finance scenarios remain blocked until F10 is explicitly approved; the test must not encode an assumed policy. A green simulation report will prove only the scenarios actually exercised and will not replace independent review or pilot UAT.
 
+
+## 12.10 Core Trust Milestone — evidence before expansion (adopted operating policy)
+
+**Decision:** Pause net-new feature/module expansion while the first-society core workflows and operating controls are being proven. This is a prioritisation control, not a cancellation of the product vision or a freeze on necessary defect fixes, security remediation, integration, documentation, accessibility work or narrowly scoped improvements that directly unblock the milestone.
+
+### Priority order
+
+1. **Repository and release hygiene:** confirm repository visibility is intentional; inspect reachable Git history and release artifacts for secrets and customer-identifying information; remediate exposure; protect `main`; require CI; ensure the static demo publishes only after its checks pass; reconcile the actual Render service/deploy history with the exact Git commit. Record the difference between the static sample-data demo and any future live application service.
+2. **Core financial workflow proof:** use only an authorised, access-controlled copy of source registers and synthetic test data. Demonstrate import, source/control-total reconciliation, opening-balance review, billing, receipt entry/allocation, member statements, bank reconciliation and period close. Include corrections, reversals, duplicates, partial failures and audit evidence. Preserve source files and a separate pre-test copy. Have the society's CA review account mappings and accounting treatment. Never describe standalone journal-validation code as a live double-entry ledger.
+3. **Backup and recovery proof:** prove encrypted backup, integrity verification, off-site retrieval where configured, independent key/passphrase recovery, and restore to a fresh isolated instance. Verify database, audit chain, vault/document decryptability, configuration, society identity and application health. Record exact code SHA, commands, outputs, journal/recovery state, measured RPO/RTO and reviewer. If no approved isolated environment exists, mark the gate BLOCKED; do not create paid infrastructure or use production data to manufacture evidence.
+4. **Independent security assurance:** commission a qualified independent review before any second society's personal or financial data is onboarded. Track findings to verified remediation; automated tests and AI cross-review are useful evidence but are not a substitute for an external assessment.
+5. **Resident workflow coherence:** prove the real complaint/request → office ownership and triage → work order → member-visible progress → evidence-backed closure and feedback journey, with server-side privacy and authorisation tests. Do not add notifications, payment execution or legal/SLA promises by implication.
+6. **Pilot and commercial validation:** test the problem, positioning and proposed price with at least three society committees. Seek one supervised, paid pilot with written scope, customer data authority, CA/advocate involvement where relevant, acceptance criteria and support boundaries. Do not commit the estimated 1,530–2,330-hour self-service commercialisation programme until two or three societies have demonstrated willingness to pay through supervised pilots and repeatable demand is evidenced.
+
+### Feature admission rule during the milestone
+
+A proposed feature may proceed only when it is one of the following: (a) a security/privacy or data-integrity fix; (b) required to complete or verify an agreed core workflow; (c) required for accessibility, Marathi usability or pilot acceptance; or (d) a low-risk defect correction that does not expand product scope. Every exception must state the customer problem, why it cannot wait, acceptance evidence, risk and opportunity cost. Dashboards, radars, control towers and AI concepts must not be added merely to increase perceived completeness.
+
+### Evidence and status rules
+
+- Maintain a single milestone ledger with owner, exact branch/commit SHA, test/CI run, reviewer, artifact, result and next action for each gate.
+- Use **PASS / FAIL / PARTIAL / NOT RUN / BLOCKED / NOT APPLICABLE**. A green UI indicator, passing unit suite, successful demo deployment, backup file or AI agent report is not equivalent to end-to-end proof.
+- Never turn unknown or unreconciled values into zero, green or complete. Surface exceptions and uncertainty to the founder and society reviewer.
+- Keep synthetic simulation, controlled-copy rehearsal, pilot UAT and production evidence distinctly labelled; evidence from one category cannot silently stand in for another.
+- No live society data, paid infrastructure, production cutover, external communication or second-society onboarding without the relevant explicit approvals and release gates.
+
+### Exit condition
+
+Resume broader feature expansion only after the founder reviews an evidence-backed Core Trust report and explicitly changes this priority. Passing CI alone, completing a dashboard, or reaching a target feature count does not exit the milestone.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
@@ -299,6 +335,7 @@ Consult this document before material product decisions; update it whenever vali
 - **v1.1 — 24 December 2026:** Added the ChatGPT Command Centre + Gemini Independent Engineering Partner operating model, GitHub/CI/Render collaboration controls and human approval boundaries.
 - **v1.2 — 24 December 2026:** Added explicit reality and capability status register (single-society SQLite, no LLM runtime today, standalone `accounting-core.js`, open `F10` policy, draft hardening PRs #178–#181, 0 production societies); repositioned around Marathi-first evidence-led operations and handover for 30–200 flat Maharashtra CHS (Pune/PCMC wedge); separated 3–4 week Pilot v1 from 1,530–2,330 h SaaS roadmap with pilot exit gates; added vendor-claim-qualified Mygate/NoBrokerHood/ADDA table; added proposed pilot KPIs and `ADVANCED_NAV` simplification mandate.
 - **v1.2 governance addendum — 24 December 2026:** Added founder-led decision rights, multi-agent responsibility boundaries, plain-language decision briefs, a Green/Amber/Red founder control tower, risk-based release gates and a continuous improvement loop.
+- **v1.3 — 24 December 2026:** Adopted the Core Trust Milestone and temporary feature-admission rule; strengthened pilot exit evidence for financial-register reconciliation, end-to-end billing/receipt/statement/bank close, independent key custody and isolated restore, independent security review and customer acceptance; formalised repository privacy/history scanning, protected-main and CI-gated demo publication, exact Render deployment verification, restrained public claims and paid-pilot validation before major self-service investment.
 - **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.\n- **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
 
 ---
