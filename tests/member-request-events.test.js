@@ -51,13 +51,17 @@ test('resident request event reads are ownership-scoped and expose only the memb
 
 test('stable event keys make linked-work-order events idempotent', () => {
   const { memberA, officer, requestId } = fixture();
+  const workOrderId = run(db, `INSERT INTO work_orders
+    (member_request_id, title, description, priority, status, opened_on, created_by, created_at, updated_at)
+    VALUES (?, 'Test linked job', 'Synthetic event test', 'MEDIUM', 'OPEN', '2026-01-03', ?, '2026-01-03T10:00:00.000Z', '2026-01-03T10:00:00.000Z')`,
+  requestId, officer).lastId;
   const input = {
     requestId,
     eventType: 'WORK_ORDER_LINKED',
     actorUserId: officer,
-    workOrderId: 77,
-    memberMessage: 'The office linked maintenance job #77 to your request.',
-    eventKey: 'work-order:77:linked',
+    workOrderId,
+    memberMessage: `The office linked maintenance job #${workOrderId} to your request.`,
+    eventKey: `work-order:${workOrderId}:linked`,
     createdAt: '2026-01-03T10:00:00.000Z',
   };
   appendMemberRequestEvent(db, input);
