@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createRestoreJournal, readRestoreJournal, transitionRestoreJournal, transitionRestoreComponent, writeRestoreJournal } from '../src/restore-journal.js';
 import { fingerprintRestorePath } from '../src/restore-engine.js';
 import { executeRestoreTransaction, recoverRestoreTransaction } from '../src/restore-transaction.js';
-import { installRestoreComponent, preserveRestoreComponent } from '../src/restore-engine.js';
+import { cleanupRestoreComponent, installRestoreComponent, preserveRestoreComponent, rollbackRestoreComponent } from '../src/restore-engine.js';
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'restore-transaction-'));
@@ -172,6 +172,82 @@ test('transaction runner refuses to overwrite an existing recovery journal', asy
       journalPath, journal: f.journal, verifyCandidate: async () => {},
     }), /refusing to overwrite recovery evidence/);
     assert.equal((await readRestoreJournal(journalPath)).phase, 'PREPARED');
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+
+test('startup recovery resumes rollback after filesystem restoration but before journal state update', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  try {
+    let journal = f.journal;
+    await writeRestoreJournal(journalPath, journal);
+    journal = transitionRestoreJournal(journal, 'PRESERVED');
+    await writeRestoreJournal(journalPath, journal);
+    for (const component of journal.components) {
+      await preserveRestoreComponent(component);
+      journal = transitionRestoreComponent(journal, component.name, 'PRESERVED');
+      await writeRestoreJournal(journalPath, journal);
+    }
+    journal = transitionRestoreJournal(journal, 'INSTALLING');
+    await writeRestoreJournal(journalPath, journal);
+    for (const component of journal.components) {
+      await installRestoreComponent(component);
+      journal = transitionRestoreComponent(journal, component.name, 'INSTALLED');
+      await writeRestoreJournal(journalPath, journal);
+    }
+    journal = transitionRestoreJournal(journal, 'VERIFYING');
+    await writeRestoreJournal(journalPath, journal);
+    journal = transitionRestoreJournal(journal, 'ROLLING_BACK');
+    await writeRestoreJournal(journalPath, journal);
+
+    const last = [...journal.components].reverse()[0];
+    await rollbackRestoreComponent(last);
+    // Simulate process death after prior bytes are restored but before RESTORED is journaled.
+    const result = await recoverRestoreTransaction({ journalPath });
+    assert.equal(result.phase, 'ROLLED_BACK');
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
+    assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"old"}');
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('startup recovery resumes committed cleanup after one rollback copy was deleted', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  try {
+    let journal = f.journal;
+    await writeRestoreJournal(journalPath, journal);
+    journal = transitionRestoreJournal(journal, 'PRESERVED');
+    await writeRestoreJournal(journalPath, journal);
+    for (const component of journal.components) {
+      await preserveRestoreComponent(component);
+      journal = transitionRestoreComponent(journal, component.name, 'PRESERVED');
+      await writeRestoreJournal(journalPath, journal);
+    }
+    journal = transitionRestoreJournal(journal, 'INSTALLING');
+    await writeRestoreJournal(journalPath, journal);
+    for (const component of journal.components) {
+      await installRestoreComponent(component);
+      journal = transitionRestoreComponent(journal, component.name, 'INSTALLED');
+      await writeRestoreJournal(journalPath, journal);
+    }
+    journal = transitionRestoreJournal(journal, 'VERIFYING');
+    await writeRestoreJournal(journalPath, journal);
+    journal = transitionRestoreJournal(journal, 'COMMITTED');
+    await writeRestoreJournal(journalPath, journal);
+    journal = transitionRestoreJournal(journal, 'CLEANING');
+    await writeRestoreJournal(journalPath, journal);
+
+    await cleanupRestoreComponent(journal.components[0]);
+    // Simulate process death after deletion and before any separate cleanup progress marker.
+    const result = await recoverRestoreTransaction({ journalPath });
+    assert.equal(result.phase, 'COMPLETE');
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'new database');
+    assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"new"}');
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
