@@ -2189,6 +2189,7 @@ td button {
 }
 button.link {
   min-height: 0;
+  box-shadow: none;
 }
 button,
 .button {
@@ -2548,6 +2549,103 @@ textarea:focus {
   box-shadow: none;
 }
 
+/* Override demo landing page inline <style> so dark mode and 2x2/4-col grids stay balanced */
+body > main.cb-landing {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+}
+body > main.cb-landing::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--cyan) 48%, var(--teal) 76%, var(--violet) 100%);
+}
+body > main.cb-landing .cb-word {
+  color: var(--text);
+  text-shadow: none;
+}
+body > main.cb-landing .cb-word span {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 800;
+}
+body > main.cb-landing .cb-brand p,
+body > main.cb-landing .cb-footer {
+  color: var(--muted);
+}
+body > main.cb-landing .cb-kicker {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+body > main.cb-landing .cb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+body > main.cb-landing .cb-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--text);
+}
+body > main.cb-landing .cb-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--teal);
+}
+body > main.cb-landing .cb-card b {
+  color: var(--text);
+}
+body > main.cb-landing .cb-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+body > main.cb-landing .cb-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-text);
+  text-align: center;
+  box-shadow: none;
+}
+body > main.cb-landing .cb-actions a.secondary {
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}
+body > main.cb-landing .cb-actions a.secondary:hover {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+@media (max-width: 760px) {
+  body > main.cb-landing .cb-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  body > main.cb-landing .cb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Mobile fix: disable backdrop-filter on .top so fixed .mobile-dock anchors to viewport bottom */
 @media (max-width: 760px) {
   body {
@@ -2582,6 +2680,10 @@ textarea:focus {
   }
   .mobile-dock {
     position: fixed;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 2px;
     left: 10px;
     right: 10px;
     bottom: max(10px, env(safe-area-inset-bottom));
@@ -2594,6 +2696,8 @@ textarea:focus {
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   }
   .mobile-dock a {
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 44px;
     display: grid;
     align-content: center;
@@ -2601,6 +2705,7 @@ textarea:focus {
     gap: 2px;
     padding: 4px 2px;
     color: var(--muted);
+    overflow: hidden;
   }
   .mobile-dock a[aria-current="page"] {
     color: var(--accent-ink);
@@ -2610,6 +2715,12 @@ textarea:focus {
   .mobile-dock a small {
     font-size: 0.62rem;
     font-weight: 700;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-dock:not(:has(a)) {
+    display: none !important;
   }
 }
 
