@@ -1,9 +1,9 @@
 # ClearBlock A-to-Z — Master Project Reference
 
 **Document status:** Living master reference  
-**Version:** 1.3  
+**Version:** 1.6  
 **Updated:** 24 December 2026  
-**Product:** ClearBlock A-to-Z *(Nirmman Aura HSMS is the first-society deployment configuration)*  
+**Product:** ClearBlock A-to-Z *(customer-specific deployment identities belong in private configuration)*  
 **Positioning:** Marathi-first, evidence-led society operations and handover platform for Maharashtra cooperative housing societies  
 **Primary promise:** One society. Every task. One clear evidence trail.  
 **Brand tagline:** Clear records. Confident decisions.
@@ -397,7 +397,9 @@ Consult this document before material product decisions; update it whenever vali
 - **v1.3 — 24 December 2026:** Adopted the Core Trust Milestone and temporary feature-admission rule; strengthened pilot exit evidence for financial-register reconciliation, end-to-end billing/receipt/statement/bank close, independent key custody and isolated restore, independent security review and customer acceptance; formalised repository privacy/history scanning, protected-main and CI-gated demo publication, exact Render deployment verification, restrained public claims and paid-pilot validation before major self-service investment.
 - **v1.4 — 24 December 2026:** Added explicit controls for public-source exposure and historical secret/customer-data scanning; branch protection and review visibility; exact demo-versus-live deployment and skipped-deploy reconciliation; independent key custody and second-person continuity; and dated Pune/PCMC competitor, substitute and willingness-to-pay validation. These controls supplement the adopted Core Trust Milestone and do not authorise production changes or paid infrastructure.
 - **v1.5 — 24 December 2026:** Clarified that seed scripts, test fixtures, screenshots, example documents, logs and sample exports are public data surfaces; prohibited embedding actual committee/member/vendor records even when demo generation skips them; and required optional real-record imports to use validated private files outside the repository.
-- **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.\n- **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
+- **v1.6 — 24 December 2026:** Added a dated public-exposure evidence register. Recorded the 201-branch inventory, confirmed historical committee-roster reachability, and inspected the deployed Pages artifact, which contains repeated customer society identity. Explicitly separated verified current-tree remediation from unperformed all-refs scanning, fork/clone/cache inventory and controlled republishing.
+- **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.
+- **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
 
 ---
 
