@@ -889,11 +889,15 @@ function resolveRequest(r) {
     flashRedirect(r, '/admin/requests', 'info', 'This request is already closed.');
     return;
   }
-  const activeJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
-  if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
   const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
+    const current = one(r.c.db, 'SELECT id, status, kind FROM member_requests WHERE id = ?', id);
+    if (!current) throw new HttpError(404, 'That request could not be found.');
+    if (current.status !== 'OPEN') throw new UserError('The request changed before it could be resolved. Refresh the office queue.');
+    const activeJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
+    if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
+    const changed = run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
+    if (changed.changes !== 1) throw new UserError('The request changed before it could be resolved. Refresh the office queue.');
     appendMemberRequestEvent(r.c.db, {
       requestId: id,
       eventType: 'RESOLVED',
@@ -902,7 +906,7 @@ function resolveRequest(r) {
       eventKey: `request:${id}:resolved`,
       createdAt: resolvedAt,
     });
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind, resolvedAt } });
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: current.kind, resolvedAt } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Request marked as resolved.');
 }
