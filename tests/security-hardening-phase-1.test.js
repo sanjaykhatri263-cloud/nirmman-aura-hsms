@@ -40,8 +40,8 @@ test('migration CSV templates contain a UTF-8 BOM and real CRLF row separators',
   const csv = buildCsvTemplate(['name', 'notes'], ['Lift Services', 'Line one, line two']);
   assert.deepEqual([...csv.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
   const text = csv.toString('utf8').slice(1);
-  assert.ok(text.includes('\\r\\n'), 'CSV rows use CRLF');
-  assert.equal(text.split('\\r\\n').length, 2);
-  assert.doesNotMatch(text, /\\\\r\\\\n/, 'the file must not contain literal escape sequences');
-  assert.doesNotMatch(text, /\\\\uFEFF/, 'the file must not contain a literal BOM escape');
+  assert.ok(text.includes('\r\n'), 'CSV rows use CRLF');
+  assert.equal(text.split('\r\n').length, 2);
+  assert.doesNotMatch(text, /\\r\\n/, 'the file must not contain literal escape sequences');
+  assert.doesNotMatch(text, /\\uFEFF/, 'the file must not contain a literal BOM escape');
 });
