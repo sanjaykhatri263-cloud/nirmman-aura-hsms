@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 47;
+export const SCHEMA_VERSION = 48;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1308,7 +1308,7 @@ export function migrate(db) {
     CREATE TRIGGER IF NOT EXISTS gate_visit_events_no_update BEFORE UPDATE ON gate_visit_events BEGIN SELECT RAISE(ABORT, 'gate visit history is append-only'); END;
     CREATE TRIGGER IF NOT EXISTS gate_visit_events_no_delete BEFORE DELETE ON gate_visit_events BEGIN SELECT RAISE(ABORT, 'gate visit history is append-only'); END;
   `);
-  // Schema v47: append-only, member-safe progress history for service requests.
+  // Schema v48: append-only, member-safe progress history for service requests (v47 is reserved for document-uploader relation snapshotting).
   db.exec(`CREATE TABLE IF NOT EXISTS member_request_events (
     id INTEGER PRIMARY KEY,
     request_id INTEGER NOT NULL REFERENCES member_requests(id),
