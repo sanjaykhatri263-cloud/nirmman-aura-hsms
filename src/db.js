@@ -1022,7 +1022,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
  */
 export function openDatabase(path) {
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
   return db;
 }
 
@@ -1033,6 +1033,13 @@ export function openDatabase(path) {
 export function migrate(db) {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  // Remove legacy plaintext login codes during every database upgrade/startup, including
+  // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
+  const otpCleanup = run(db, `UPDATE notifications
+    SET body = 'One-time login code sent. The code is intentionally not retained.', error = NULL
+    WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
+      AND (body NOT LIKE '%intentionally not retained%' OR error IS NOT NULL)`);
+  if (otpCleanup.changes > 0) db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
   if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
