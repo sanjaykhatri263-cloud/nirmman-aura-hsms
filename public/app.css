@@ -1919,3 +1919,91 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+
+/* Resident dashboard request journey: mobile-first, text-safe progress cards. */
+.request-journey-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+  margin: .8rem 0;
+}
+.request-journey-item {
+  min-width: 0;
+  padding: .85rem;
+  border: 1px solid var(--line, #dce5f0);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+.request-journey-item > .action-center-heading,
+.request-journey-item .action-center-heading > div {
+  min-width: 0;
+}
+.request-journey-item .action-center-heading {
+  align-items: flex-start;
+  gap: .65rem;
+  flex-wrap: wrap;
+}
+.request-journey-item strong,
+.request-journey-item small,
+.request-journey-item p {
+  overflow-wrap: anywhere;
+}
+.request-journey-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+  margin: .8rem 0;
+  padding-left: 1.5rem;
+}
+.request-journey-steps li {
+  min-width: 0;
+  padding: .55rem .6rem;
+  border: 1px solid var(--line, #dce5f0);
+  border-radius: 8px;
+  background: var(--bg, #f7f9fc);
+}
+.request-journey-steps li::marker {
+  color: var(--muted, #52627a);
+  font-weight: 800;
+}
+.request-journey-steps li[data-done="true"] {
+  border-left: 3px solid var(--success, #16845b);
+}
+.request-journey-steps li[data-done="false"] {
+  border-left: 3px solid var(--line, #aab8ca);
+}
+.request-journey-steps strong {
+  display: block;
+  line-height: 1.35;
+}
+.request-journey-steps small {
+  display: block;
+  margin-top: .2rem;
+  color: var(--muted, #52627a);
+  line-height: 1.4;
+}
+.request-journey-update {
+  min-width: 0;
+  padding: .65rem .75rem;
+  border-radius: 8px;
+  background: var(--bg, #f7f9fc);
+}
+.request-journey-update p {
+  margin: .3rem 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.request-journey-update small {
+  display: block;
+  line-height: 1.4;
+}
+@media (max-width: 480px) {
+  .request-journey-item { padding: .7rem; }
+  .request-journey-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .45rem;
+    padding-left: 1.35rem;
+  }
+}
