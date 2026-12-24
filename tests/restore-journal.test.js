@@ -88,6 +88,7 @@ test('restore journal permits only forward commit or explicit rollback transitio
     assert.throws(() => transitionRestoreJournal(componentJournal, 'ROLLED_BACK'), /Every restore component must be restored/);
     componentJournal = transitionRestoreComponent(componentJournal, 'vault', 'RESTORED', new Date('2026-12-24T08:01:40.000Z'));
     componentJournal = transitionRestoreComponent(componentJournal, 'config-society', 'RESTORED', new Date('2026-12-24T08:01:40.000Z'));
+    componentJournal = transitionRestoreComponent(componentJournal, 'sqlite-wal', 'RESTORED', new Date('2026-12-24T08:01:40.000Z'));
     componentJournal = transitionRestoreJournal(componentJournal, 'ROLLED_BACK', new Date('2026-12-24T08:01:50.000Z'));
     assert.equal(componentJournal.phase, 'ROLLED_BACK');
     assert.throws(() => transitionRestoreComponent(componentJournal, 'vault', 'RESTORED'), /Invalid component transition/);
