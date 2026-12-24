@@ -157,7 +157,7 @@ export async function verifyBackupMasterKey({ file, passphrase, masterKey, scrat
  * @param {{ file: string, passphrase: string, masterKey: Buffer|null, dataDir: string, vaultDir: string, dbPath: string, processLock: object, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
  */
 export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, processLock, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
-  assertProcessLock(processLock, dataDir);
+  assertProcessLock(processLock, dataDir, configDir);
   const canonicalDataDir = resolve(dataDir);
   if (resolve(dbPath) !== join(canonicalDataDir, 'hsms.db') || resolve(vaultDir) !== join(canonicalDataDir, 'vault')) {
     throw new Error('Restore database and vault paths must belong to the locked society data directory.');
