@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { csvCell } from './pages/common.js';
 
 export const FLAT_IMPORT_HEADERS = Object.freeze(['wing', 'number', 'floor', 'carpet_sqft', 'occupancy']);
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
@@ -222,7 +223,7 @@ export function buildCorrectionReport(issues) {
     issue.row ?? '', issue.code ?? 'VALIDATION', issue.message ?? 'Review this row',
     'Correct the source CSV using the supplied template, then upload a fresh dry run.',
   ]);
-  return '\uFEFF' + [headers, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
 
