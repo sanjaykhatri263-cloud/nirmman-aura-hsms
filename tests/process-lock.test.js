@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { chmodSync, existsSync, lstatSync, symlinkSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, renameSync, symlinkSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acquireProcessLock } from '../src/process-lock.js';
+import { acquireProcessLock, assertProcessLock } from '../src/process-lock.js';
 import { restoreBackup } from '../src/backup.js';
 import { makeTempDir } from './helpers.js';
 
@@ -55,6 +55,58 @@ test('process lock refuses a pre-existing symbolic-link path', { skip: process.p
     assert.equal(checkDb.prepare('SELECT value FROM sentinel').get().value, 'untouched');
     checkDb.close();
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('process lock rejects a symlinked config root', { skip: process.platform === 'win32' }, async () => {
+  const dir = await makeTempDir();
+  const realConfig = join(dir, 'real-config');
+  const configLink = join(dir, 'config');
+  try {
+    mkdirSync(realConfig);
+    symlinkSync(realConfig, configLink, 'dir');
+    assert.throws(
+      () => acquireProcessLock(dir, configLink),
+      /config path must be a real directory/i,
+    );
+    assert.equal(lstatSync(configLink).isSymbolicLink(), true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('process lock detects config-root replacement before restore operations', { skip: process.platform === 'win32' }, async () => {
+  const dir = await makeTempDir();
+  const configDir = join(dir, 'config');
+  const movedConfig = join(dir, 'config-original');
+  const replacement = join(dir, 'replacement-config');
+  mkdirSync(configDir);
+  mkdirSync(replacement);
+  const lock = acquireProcessLock(dir, configDir);
+  try {
+    renameSync(configDir, movedConfig);
+    symlinkSync(replacement, configDir, 'dir');
+    assert.throws(
+      () => assertProcessLock(lock, dir, configDir),
+      /locked society config directory is no longer safe|was replaced/i,
+    );
+    await assert.rejects(
+      () => restoreBackup({
+        file: join(dir, 'missing.hsmsbak'),
+        passphrase: 'not-used',
+        masterKey: null,
+        dataDir: dir,
+        vaultDir: join(dir, 'vault'),
+        dbPath: join(dir, 'hsms.db'),
+        configDir,
+        processLock: lock,
+      }),
+      /locked society config directory is no longer safe|was replaced/i,
+    );
+    assert.equal(existsSync(join(replacement, 'society.json')), false);
+  } finally {
+    lock.release();
     await rm(dir, { recursive: true, force: true });
   }
 });
