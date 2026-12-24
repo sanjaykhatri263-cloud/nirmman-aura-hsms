@@ -263,3 +263,21 @@ test('startup recovery resumes committed cleanup after one rollback copy was del
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+
+test('restore execution and startup recovery refuse to run without the active society lock', async () => {
+  const f = await fixture();
+  const journalPath = join(f.journalDir, 'transaction.json');
+  try {
+    await assert.rejects(() => executeRestoreTransaction({
+      journalPath, journal: f.journal,
+      verifyCandidate: async () => {},
+    }), /active society process lock is required/i);
+    await assert.rejects(() => recoverRestoreTransaction({ journalPath }), /ENOENT/);
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
+    await assert.rejects(() => readFile(journalPath), { code: 'ENOENT' });
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
