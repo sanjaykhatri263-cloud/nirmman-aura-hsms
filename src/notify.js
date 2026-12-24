@@ -43,7 +43,11 @@ export function createNotifier({
       return;
     }
     if (provider === 'console') {
-      logger.log(`[notify:${msg.channel}] to=${maskRecipient(msg.to)} ${msg.template === 'login_code' ? 'One-time login code delivery attempted; code omitted from logs.' : `${msg.subject ? `subject=\"${msg.subject}\" ` : ''}${msg.body}`}`);
+      if (msg.template === 'login_code') {
+        logger.log(`[notify:${msg.channel}] to=${maskRecipient(msg.to)} One-time login code delivery attempted; code omitted from logs.`);
+      } else {
+        logger.log(`[notify:${msg.channel}] to=${maskRecipient(msg.to)} ${msg.subject ? `subject=\"${msg.subject}\" ` : ''}${msg.body}`);
+      }
       return;
     }
     if (provider === 'resend') {
