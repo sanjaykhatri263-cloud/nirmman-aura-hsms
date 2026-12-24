@@ -327,6 +327,47 @@ A proposed feature may proceed only when it is one of the following: (a) a secur
 
 Resume broader feature expansion only after the founder reviews an evidence-backed Core Trust report and explicitly changes this priority. Passing CI alone, completing a dashboard, or reaching a target feature count does not exit the milestone.
 
+## 12.11 Public-source exposure, operational resilience & market proof
+
+This addendum converts the repository-visibility, key-custody, bus-factor and competitor findings into explicit operating controls. It supplements (and does not weaken) the Core Trust Milestone in §12.10.
+
+### Repository visibility and historical exposure
+
+- Repository visibility is a deliberate risk decision, not a convenience setting. Before onboarding any real society data or publishing implementation details, the founder must approve the intended visibility and document the rationale.
+- Default posture for the operational application source is **private** unless a documented business reason and risk review justify public visibility. A public fabricated-data demo may remain separately publishable without exposing the operational source repository.
+- Before changing visibility, map dependencies such as GitHub Pages, Render auto-deploy, CI tokens, external collaborators, forks and public links. Do not break the demo or silently change the release process.
+- Scan the full reachable Git history, tags, branches, workflow artifacts and deployment logs for credentials, tokens, encryption material, personal data, customer-identifying configuration and internal-only operational details. A clean current-tree scan is insufficient.
+- If a secret or sensitive value was exposed, treat it as compromised: revoke/rotate it, assess access and logs, remove it from active history where appropriate, and document residual copies/forks. Rewriting history does not guarantee that previously cloned copies disappear.
+- Remove customer-identifying values from public source and generated artifacts. Use synthetic fixtures and reserved sample identities in demos. Never commit live resident records, production backups, real keys, OTPs or credentials.
+
+### Branch protection and deployment truth
+
+- Protect `main` with required relevant CI checks, review requirements and restrictions on direct pushes/force pushes where the GitHub plan and repository controls permit. Verify the actual ruleset/branch-protection state; do not infer protection from a green PR.
+- Substantial work must enter through reviewable pull requests. Keep implementation and independent review attributable; AI cross-review is supporting evidence, not a substitute for accountable human review.
+- The static fabricated-data demo and the future live application are separate deployment products. Every status report and customer conversation must identify the service type, URL, exact deployed commit, deployment time and whether a backend/persistent data store exists.
+- Investigate and record every unexplained gap between the repository's latest intended release commit and the commit actually deployed. Do not assume a push triggered a deploy. Check service configuration, auto-deploy policy, ignored paths, failed/cancelled jobs and deploy history.
+- Demo publication must be gated by the relevant CI and public-demo safety audit. A successful static demo deploy proves neither live application hosting nor production readiness.
+
+### Key custody and continuity
+
+- Encryption master keys, backup passphrases, recovery codes and other irreplaceable recovery material must not exist only in the founder's memory or sole account.
+- Establish at least one separately authorised backup custodian using an approved secure storage/recovery method. Apply least privilege, record custody and access procedures, and avoid placing secrets in the repository, tickets, chat transcripts or ordinary runbooks.
+- Prove recoverability through a controlled key-retrieval and isolated restore exercise. Merely recording that a key was generated or that a custodian was nominated is not proof.
+- Document a second-person operational continuity path for deployment, incident response, backup retrieval and restore. The backup operator must be able to follow the runbook without relying on undocumented founder knowledge.
+- Do not create paid infrastructure or transfer secrets to another person/service without the required explicit approval. Record the decision and any remaining single-person dependency as a visible risk.
+
+### Market evidence and restrained positioning
+
+- Treat competitor feature lists, customer counts, pricing, language support and market-size figures as dated vendor claims until independently verified. Record source, date, geography, product tier and whether the claim was independently tested.
+- Before a Pune/PCMC launch decision, conduct a focused local competitor and substitute review: society accountants, Tally-based CHS packages, CA-led workflows, ADDA, Mygate, NoBrokerHood and relevant regional providers. A broad national scan is not proof that local competition is absent.
+- Validate willingness to pay with at least three independent society committees and seek supervised paid-pilot commitments before funding the major self-service programme. Record objections, incumbent alternatives, buying authority, renewal price, implementation effort and the specific job the customer will pay to solve.
+- Position around the workflow that has actually been proven. Do not claim a production double-entry ledger, auditor endorsement, audit readiness, statutory compliance, zero-defect operation, security certification or AI capability unless the relevant implementation and independent evidence exist.
+- Customer-owned data, key control, portability and traceability are strategic hypotheses to validate in pilot operation—not defensible differentiators merely because they appear in product copy. Demonstrate them in contracts, architecture, exports, restore drills and customer experience.
+
+### Evidence required to close this addendum
+
+Record, with exact evidence and an accountable owner: (1) approved repository visibility decision and completed historical exposure scan/remediation; (2) verified `main` protection and CI-gated demo release; (3) current Render service inventory and exact deployed SHA reconciliation; (4) tested independent key recovery and restore; (5) named operational backup owner and continuity runbook; and (6) dated Pune/PCMC competitor and pricing validation. Use PASS / PARTIAL / NOT RUN / BLOCKED; absence of evidence is not PASS.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
@@ -336,6 +377,7 @@ Consult this document before material product decisions; update it whenever vali
 - **v1.2 — 24 December 2026:** Added explicit reality and capability status register (single-society SQLite, no LLM runtime today, standalone `accounting-core.js`, open `F10` policy, draft hardening PRs #178–#181, 0 production societies); repositioned around Marathi-first evidence-led operations and handover for 30–200 flat Maharashtra CHS (Pune/PCMC wedge); separated 3–4 week Pilot v1 from 1,530–2,330 h SaaS roadmap with pilot exit gates; added vendor-claim-qualified Mygate/NoBrokerHood/ADDA table; added proposed pilot KPIs and `ADVANCED_NAV` simplification mandate.
 - **v1.2 governance addendum — 24 December 2026:** Added founder-led decision rights, multi-agent responsibility boundaries, plain-language decision briefs, a Green/Amber/Red founder control tower, risk-based release gates and a continuous improvement loop.
 - **v1.3 — 24 December 2026:** Adopted the Core Trust Milestone and temporary feature-admission rule; strengthened pilot exit evidence for financial-register reconciliation, end-to-end billing/receipt/statement/bank close, independent key custody and isolated restore, independent security review and customer acceptance; formalised repository privacy/history scanning, protected-main and CI-gated demo publication, exact Render deployment verification, restrained public claims and paid-pilot validation before major self-service investment.
+- **v1.4 — 24 December 2026:** Added explicit controls for public-source exposure and historical secret/customer-data scanning; branch protection and review visibility; exact demo-versus-live deployment and skipped-deploy reconciliation; independent key custody and second-person continuity; and dated Pune/PCMC competitor, substitute and willingness-to-pay validation. These controls supplement the adopted Core Trust Milestone and do not authorise production changes or paid infrastructure.
 - **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.\n- **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
 
 ---
