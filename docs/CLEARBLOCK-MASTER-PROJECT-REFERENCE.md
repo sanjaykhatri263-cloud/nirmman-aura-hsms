@@ -251,6 +251,38 @@ Prioritise by customer harm avoided, trust gained, workflow value, frequency, de
 - Do not spend money, use paid APIs, alter real customer data, send external communications or deploy production changes without the required explicit approval.
 - Record important decisions and update this charter when the operating model materially changes.
 
+## 12.8 F10 — Member financial visibility policy (decision brief; proposed, not adopted)
+
+**Status:** Open founder/product-owner decision. This section records a recommended product policy for discussion; it does not authorise implementation, change existing access, or make a legal determination.
+
+### Verified current behaviour
+
+The current member routes use a flat link (`users.flat_id`) to load the flat statement and receipts. The member statement includes bills, payment allocations, deposits and approved historical opening-balance records. The JSON member export also includes bills, payments, deposits and flat documents. The current route-level checks do not distinguish OWNER, CO_OWNER, TENANT and FAMILY for these financial views. The relationship field is used for notice audiences, not as a financial entitlement. The separate ownership register explicitly does not grant login or billing access automatically.
+
+### Recommended policy
+
+Use **explicit, verified, per-user financial entitlements**. Do not infer financial access solely from a role, a `flat_id`, a relationship label, possession of a phone number, or an unverified ownership-register entry.
+
+1. **Verified owner / co-owner:** may receive read-only access to the full flat financial statement after the society office verifies the person's identity and entitlement against the society's accepted source records. The system should record who verified it, when, the evidence reference and the effective period.
+2. **Tenant / occupant:** no automatic access to historical owner balances, deposits, refunds or the full flat ledger. The society may grant a narrower, time-bound view of current-period bills and/or payment information where operationally appropriate and authorised. A tenant's own payment must be identifiable before the product labels it as their personal payment.
+3. **Family member / other resident:** no automatic financial access. A verified owner/co-owner or authorised society office bearer may request a scoped, time-limited delegation. Delegation must be explicit, revocable and auditable; it must not silently transfer ownership or membership rights.
+4. **Committee and auditor accounts:** retain their separately defined role permissions and audit obligations. A committee role must not be treated as a member's personal entitlement to another flat's information.
+5. **Member-facing dashboard, statement, receipt, export, downloads and future AI Companion:** enforce the same server-side entitlement policy. Hiding a link or changing the page is not an access control. Direct URLs and export endpoints must be tested too.
+
+### Safe launch defaults
+
+- No financial access until the user's entitlement is verified and an explicit access grant is active.
+- Read-only access only; no member can alter bills, payment allocations, deposits or opening balances.
+- No cross-flat lookup or inference. A user must never obtain another flat's information by changing an identifier.
+- Every grant, change, revocation and sensitive financial read should have an appropriate audit trail without logging unnecessary financial details.
+- On expiry or revocation, direct routes and exports must deny access immediately.
+- Keep resident-facing service requests and general society notices separate from financial entitlements so a tenant or family member is not locked out of ordinary resident services.
+
+### Implementation gates
+
+Before changing the live policy, obtain founder approval of the business rule and have the pilot society validate it against its membership, tenancy and delegation practices. Then implement one central server-side entitlement service and apply it consistently to dashboard summaries, statements, receipt pages, exports, document/financial downloads and AI tools. Add positive and negative tests for every relationship and grant state, including expired/revoked grants, unverified records, direct URL access, exports and cross-flat identifier tampering. Review the policy with qualified Maharashtra cooperative-housing/legal stakeholders; software labels must not decide statutory membership or legal title.
+
+**Founder decision required:** approve, amend or replace the proposed defaults before F10 is closed. Until then, keep the affected member-finance routes as an explicit release blocker; do not silently assume the current behaviour is the intended policy.
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
