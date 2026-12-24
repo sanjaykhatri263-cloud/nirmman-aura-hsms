@@ -402,6 +402,29 @@ This is a proposed architecture and operating plan, not an execution approval. E
 
 No repository creation, visibility change, rename, branch protection change, merge, history rewrite, deployment, URL switch, DNS change or paid infrastructure is authorised by this section. All cutover gates begin NOT RUN and must be evidenced before a founder go/no-go decision.
 
+## 12.13 Public exposure follow-up — 24 December 2026
+
+The 2026-12-24 follow-up independently rechecked the source repository and Render publication configuration.
+
+### Newly verified
+- GitHub branch enumeration returned **201 branch refs** across three non-empty pages (100 + 100 + 1); a fourth request returned no branches and no continuation cursor. This verifies the branch inventory count at the time of this check, not the contents of those branches.
+- The repository remains **public**. The current branch inventory is therefore externally readable.
+- The Render static demo remains connected to this same repository, tracks `main`, and has `autoDeploy=yes` with commit-triggered auto-deploy. Its build still publishes `demo-site`. Publication has **not** been frozen.
+- The latest Render deploy record available in this check remains the API-triggered deployment of commit `1e46a69e2178b284fb51b7e6a0d704dc2237d7d2`; this is deployment-history evidence only and does not establish why auto-deploy did not run for later commits.
+- PRs #182, #197 and #198 remain open, draft and unmerged. Their source/policy changes are not live on `main`.
+
+### Explicitly not completed
+- A full mirror clone could not be obtained from the available execution environment because outbound DNS resolution for GitHub was unavailable. No Git bundle or equivalent complete object database was obtained.
+- Consequently, **no complete all-ref content scan or full reachable-history scan has been performed** in this follow-up. The 201-ref inventory must not be described as a 201-branch content scan.
+- No comprehensive scan of tags, PR refs, forks, clones, caches, releases, Pages artifacts or all historical objects was completed in this follow-up.
+- No credentials or customer records are declared clean on the basis of this incomplete work.
+
+### Required next step
+Obtain an owner-authorised Git mirror or bundle in an environment with GitHub access, preserve its hash and acquisition metadata, enumerate every ref (including tags and PR refs where accessible), then run documented secret and customer-data scans over every reachable object and relevant binary/artifact surface. Record tool versions, rulesets, exclusions, findings and redacted evidence. If complete acquisition cannot be obtained, keep the all-ref gate NOT RUN and the cutover NO-GO.
+
+### Publication decision
+The verified Render auto-deploy setting is a concrete blocker. Before any merge to legacy `main`, the owner must approve a coordinated freeze of Render and GitHub Pages publication, and the freeze must be independently verified. This follow-up does not change hosting settings, repository visibility, branch protection, PR state, deployment state or source history.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
@@ -414,7 +437,7 @@ Consult this document before material product decisions; update it whenever vali
 - **v1.4 — 24 December 2026:** Added explicit controls for public-source exposure and historical secret/customer-data scanning; branch protection and review visibility; exact demo-versus-live deployment and skipped-deploy reconciliation; independent key custody and second-person continuity; and dated Pune/PCMC competitor, substitute and willingness-to-pay validation. These controls supplement the adopted Core Trust Milestone and do not authorise production changes or paid infrastructure.
 - **v1.5 — 24 December 2026:** Clarified that seed scripts, test fixtures, screenshots, example documents, logs and sample exports are public data surfaces; prohibited embedding actual committee/member/vendor records even when demo generation skips them; and required optional real-record imports to use validated private files outside the repository.
 - **v1.6 — 24 December 2026:** Added a dated public-exposure evidence register. Recorded the 201-branch inventory, confirmed historical committee-roster reachability, and inspected the deployed Pages artifact, which contains repeated customer society identity. Explicitly separated verified current-tree remediation from unperformed all-refs scanning, fork/clone/cache inventory and controlled republishing.
-- **v1.7 — 24 December 2026:** Added the proposed private-engineering-source/public-artifact-only-demo architecture and linked the phased cutover plan. Explicitly requires a verified publication freeze before any legacy-main merge, a clean private source snapshot without exposed history, exact artifact/host parity and separate founder approvals for consequential cutover actions.
+- **v1.7 — 24 December 2026:** Added the proposed private-engineering-source/public-artifact-only-demo architecture and linked the phased cutover plan. Explicitly requires a verified publication freeze before any legacy-main merge, a clean private source snapshot without exposed history, exact artifact/host parity and separate founder approvals for consequential cutover actions.\n- **v1.8 — 24 December 2026:** Added a follow-up exposure register confirming the 201-branch inventory and the still-enabled Render auto-deploy path. Explicitly records that a complete mirror could not be acquired from the available environment, so all-ref content/history scanning remains NOT RUN and cutover remains NO-GO.
 - **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.
 - **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
 
