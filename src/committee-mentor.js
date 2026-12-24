@@ -15,7 +15,7 @@ export function committeeMentorState(db, todayString = indiaDateString()) {
     setMeta(db, KEY_ENABLED, enabled);
   }
   if (start === null) {
-    start = indiaDateString();
+    start = todayString;
     setMeta(db, KEY_START, start);
   }
   const startDate = new Date(start + 'T00:00:00Z');

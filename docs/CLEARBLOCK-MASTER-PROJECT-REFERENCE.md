@@ -1,7 +1,7 @@
 # ClearBlock A-to-Z — Master Project Reference
 
 **Document status:** Living master reference  
-**Version:** 1.0  
+**Version:** 1.1  
 **Established:** 24 December 2026  
 **Product:** ClearBlock A-to-Z  
 **Positioning:** Your AI Society Operations Partner  
@@ -150,7 +150,26 @@ Pursue excellence with energy, persistence and pride—but demonstrate it throug
 - Do not incur paid infrastructure or provider costs, import or mutate real customer data, execute payments or send external communications without explicit approval.
 - Never request passwords, OTPs, bank credentials or other secrets.
 
-## 10. How this master reference should be used and maintained
+## 10. Multi-AI engineering command centre
+
+The project uses a coordinated multi-AI model to increase engineering capacity and independent challenge. This model accelerates the existing ClearBlock roadmap; it is not a separate programme that displaces product delivery.
+
+- **ChatGPT — Command Centre:** owns product direction, architecture coordination, task specifications, integration decisions, review, quality gates, continuity and milestone reporting.
+- **Gemini — Independent Engineering Partner:** where the owner's existing Jio-provided Google AI Pro entitlement actually permits, independently analyses the repository, challenges designs, proposes and implements bounded tasks, generates tests and reviews usability, security and maintainability.
+- **GitHub — engineering source of truth:** all changes are branch-based, reviewable, attributable and tested. No agent should commit directly to the stable branch for substantial changes.
+- **Automated CI — repeatable verification:** tests, demo generation and demo integrity audits run before merge. A green run is evidence for the checks it actually executes, not universal proof.
+- **Render — controlled demo delivery:** verify service configuration, exact commit and live status after deployment. Do not deploy failed or unreviewed changes.
+- **Human owner — final authority:** retains approval for production releases, paid services, paid API usage, real customer data, payments and external communications.
+
+### Multi-AI execution cycle
+
+For substantial work: (1) ChatGPT defines the user problem, acceptance criteria, boundaries and proposed design; (2) Gemini independently challenges it and identifies failure modes and alternatives; (3) ChatGPT reconciles the recommendations and assigns isolated ownership; (4) implementation happens on a dedicated branch; (5) the other agent reviews the diff and tests; (6) CI and appropriate user-flow checks run; (7) merge and deployment status are verified; (8) remaining risks and learnings are recorded.
+
+Parallelise only independent work. Do not allow agents to modify the same critical files concurrently. Never share passwords, OTPs, API keys, personal customer data or production secrets with an AI model. Give Gemini a least-privilege repository copy or scoped GitHub access; do not grant broad account access merely for convenience. Use the existing Jio/Google AI Pro benefit only after confirming the active entitlement and its usage limits. Do not assume API billing, Antigravity access or any paid quota is included.
+
+For every agent contribution, record the tool/model used, task, branch/commit, files changed, tests actually run, review findings and unresolved risks. AI-generated code is untrusted until reviewed and tested.
+
+## 11. How this master reference should be used and maintained
 
 This is a **living product north star**, not a substitute for detailed technical specifications, security policies, release notes or implementation records.
 
@@ -167,6 +186,7 @@ Maintain a short change history below. Do not silently weaken the AI trust bound
 ### Change history
 
 - **v1.0 — 24 December 2026:** Established the master vision, with AI Society Operations Partner capability explicitly elevated as a defining product pillar; captured current foundation, product philosophy, delivery ambition and safety commitments.
+- **v1.1 — 24 December 2026:** Added the ChatGPT Command Centre + Gemini Independent Engineering Partner operating model, GitHub/CI/Render collaboration controls and human approval boundaries.
 
 ---
 
