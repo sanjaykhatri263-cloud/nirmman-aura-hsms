@@ -231,7 +231,7 @@ function actionCenter(r) {
   const { db } = r.c;
   const flat = needFlat(r);
   const st = statementFor(db, flat.id, istDate());
-  const docs = documentCompleteness(db, flat.id);
+  const docs = documentCompleteness(db, flat.id, currentRelation(r), r.user.id);
   const requests = many(db, `SELECT q.id,q.kind,q.status,q.progress_note,q.updated_at,q.resolved_at,q.created_at,q.assignee_user_id,f.id AS feedback_id,\n      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_count,\n      (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_statuses\n    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id\n    WHERE q.user_id=? ORDER BY COALESCE(q.updated_at,q.created_at) DESC,q.id DESC LIMIT 100`, r.user.id);
   const openRequests = requests.filter((q) => q.status !== 'DONE');
   const feedbackDue = requests.filter((q) => q.status === 'DONE' && !q.feedback_id);
