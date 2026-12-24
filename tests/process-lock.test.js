@@ -200,7 +200,8 @@ process.stdin.once('data', () => {
 test('restore engine refuses database or vault targets outside the locked society directory', async () => {
   const dir = await makeTempDir();
   const other = await makeTempDir();
-  const lock = acquireProcessLock(dir);
+  const configDir = join(dir, 'config');
+  const lock = acquireProcessLock(dir, configDir);
   try {
     await assert.rejects(
       () => restoreBackup({
@@ -208,6 +209,7 @@ test('restore engine refuses database or vault targets outside the locked societ
         passphrase: 'not-used',
         masterKey: null,
         dataDir: dir,
+        configDir,
         vaultDir: join(other, 'vault'),
         dbPath: join(dir, 'hsms.db'),
         processLock: lock,
@@ -220,6 +222,7 @@ test('restore engine refuses database or vault targets outside the locked societ
         passphrase: 'not-used',
         masterKey: null,
         dataDir: dir,
+        configDir,
         vaultDir: join(dir, 'vault'),
         dbPath: join(other, 'hsms.db'),
         processLock: lock,
