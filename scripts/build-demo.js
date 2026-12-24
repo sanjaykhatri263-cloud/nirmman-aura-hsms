@@ -47,6 +47,15 @@ function must(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function assertPublicSafeSocietyConfig(society) {
+  must(society.name === 'Sample Housing Society', 'Not publishing: public demo requires the synthetic society name in config/society.json.');
+  must(society.address === 'Sample location, India', 'Not publishing: public demo requires the synthetic sample address in config/society.json.');
+  for (const field of ['registration_no', 'gstin', 'pan', 'upi_id', 'email', 'phone']) {
+    must(!society[field], `Not publishing: config/society.json contains a non-empty customer identity field: ${field}.`);
+  }
+}
+
+
 function csrfOf(html) {
   const match = /name="_csrf" value="([^"]+)"/.exec(html);
   must(match, 'A page had no session token');
@@ -735,6 +744,7 @@ async function main() {
     must(seeded.status === 0, `Seeding the sample society failed: ${seeded.stderr.trim()}`);
 
     app = createApp(loadConfig(env));
+    assertPublicSafeSocietyConfig(app.c.config.society);
     server = createServer(app.handler);
     await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
     const base = `http://127.0.0.1:${server.address().port}`;
