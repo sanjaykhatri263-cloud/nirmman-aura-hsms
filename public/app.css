@@ -1874,3 +1874,48 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 .cb-utility-month span {font-weight:750;color:var(--ink,#0b1b3a);}
 .cb-utility-month small {color:var(--muted,#52627a);}
 @media(max-width:620px){.cb-utility-chart{gap:8px;}.cb-utility-month strong{font-size:.76rem;}.cb-utility-bar-wrap{height:90px;}}
+
+
+/* Resident request chronology: compact, readable on phones and in the office service desk. */
+.request-progress-timeline {
+  display: grid;
+  gap: .65rem;
+  list-style: none;
+  margin: .5rem 0;
+  max-width: 48rem;
+  padding: 0;
+}
+.request-progress-timeline li {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  min-width: 0;
+  padding: .65rem .75rem;
+}
+.request-progress-timeline strong {
+  color: var(--text);
+  display: block;
+  font-size: .92rem;
+}
+.request-progress-timeline p {
+  color: var(--text);
+  margin: .25rem 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.request-progress-timeline small {
+  display: block;
+  font-size: .78rem;
+}
+.request-progress-timeline-office {
+  max-width: 24rem;
+}
+.request-progress-legacy {
+  max-width: 32rem;
+}
+.request-progress-legacy p {
+  margin: .3rem 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
