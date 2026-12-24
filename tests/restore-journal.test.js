@@ -58,9 +58,16 @@ test('restore journal permits only forward commit or explicit rollback transitio
   const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
   try {
     let journal = makeJournal(root);
-    const phases = ['PRESERVED', 'INSTALLING', 'VERIFYING', 'COMMITTED', 'CLEANING', 'COMPLETE'];
-    for (const phase of phases) {
-      journal = transitionRestoreJournal(journal, phase, new Date('2026-12-24T08:01:00.000Z'));
+    journal = transitionRestoreJournal(journal, 'PRESERVED', new Date('2026-12-24T08:01:00.000Z'));
+    for (const component of journal.components) {
+      journal = transitionRestoreComponent(journal, component.name, 'PRESERVED', new Date('2026-12-24T08:01:10.000Z'));
+    }
+    journal = transitionRestoreJournal(journal, 'INSTALLING', new Date('2026-12-24T08:01:20.000Z'));
+    for (const component of journal.components) {
+      journal = transitionRestoreComponent(journal, component.name, 'INSTALLED', new Date('2026-12-24T08:01:30.000Z'));
+    }
+    for (const phase of ['VERIFYING', 'COMMITTED', 'CLEANING', 'COMPLETE']) {
+      journal = transitionRestoreJournal(journal, phase, new Date('2026-12-24T08:02:00.000Z'));
       assert.equal(journal.phase, phase);
     }
     assert.throws(() => transitionRestoreJournal(journal, 'ROLLING_BACK'), /Invalid restore journal transition/);
@@ -73,10 +80,18 @@ test('restore journal permits only forward commit or explicit rollback transitio
     componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK');
     componentJournal = transitionRestoreComponent(componentJournal, 'database', 'RESTORED', new Date('2026-12-24T08:01:30.000Z'));
     assert.equal(componentJournal.components.find((item) => item.name === 'database').state, 'RESTORED');
-    assert.throws(() => transitionRestoreComponent(componentJournal, 'vault', 'RESTORED', new Date('2026-12-24T08:01:30.000Z')), /Invalid component transition/);
+    assert.throws(() => transitionRestoreJournal(componentJournal, 'ROLLED_BACK'), /Every restore component must be restored/);
+    componentJournal = transitionRestoreComponent(componentJournal, 'vault', 'RESTORED', new Date('2026-12-24T08:01:40.000Z'));
+    componentJournal = transitionRestoreComponent(componentJournal, 'config-society', 'RESTORED', new Date('2026-12-24T08:01:40.000Z'));
+    componentJournal = transitionRestoreJournal(componentJournal, 'ROLLED_BACK', new Date('2026-12-24T08:01:50.000Z'));
+    assert.equal(componentJournal.phase, 'ROLLED_BACK');
+    assert.throws(() => transitionRestoreComponent(componentJournal, 'vault', 'RESTORED'), /Invalid component transition/);
 
     let rollback = transitionRestoreJournal(makeJournal(root), 'ROLLING_BACK');
-    rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK');
+    for (const component of rollback.components) {
+      rollback = transitionRestoreComponent(rollback, component.name, 'RESTORED', new Date('2026-12-24T08:01:00.000Z'));
+    }
+    rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK', new Date('2026-12-24T08:02:00.000Z'));
     assert.equal(rollback.phase, 'ROLLED_BACK');
     assert.throws(() => transitionRestoreJournal(rollback, 'PREPARED'), /Invalid restore journal transition/);
     assert.throws(
