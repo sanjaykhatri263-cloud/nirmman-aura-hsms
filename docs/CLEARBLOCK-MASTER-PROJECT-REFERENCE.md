@@ -1,7 +1,7 @@
 # ClearBlock A-to-Z — Master Project Reference
 
 **Document status:** Living master reference  
-**Version:** 1.6  
+**Version:** 1.7  
 **Updated:** 24 December 2026  
 **Product:** ClearBlock A-to-Z *(customer-specific deployment identities belong in private configuration)*  
 **Positioning:** Marathi-first, evidence-led society operations and handover platform for Maharashtra cooperative housing societies  
@@ -387,6 +387,21 @@ Record, with exact evidence and an accountable owner: (1) approved repository vi
 
 The current public source and the Pages deployment must be treated as exposed until the source fixes are reviewed, merged with approval, and a coordinated publication/removal plan is executed. A successful build or output-link audit is not proof that no customer identity was included.
 
+
+## 12.12 Private engineering source and public demo separation
+
+The approved architectural direction is to separate ClearBlock's private engineering source from its public synthetic-only demo artifact. The proposed cutover is documented in [ClearBlock — Private Source and Public Demo Cutover Plan](CLEARBLOCK-PRIVATE-SOURCE-AND-PUBLIC-DEMO-CUTOVER.md).
+
+The plan proposes:
+- a clean, private engineering repository created from a reviewed sanitized snapshot, without importing exposed legacy history;
+- a separate public artifact-only repository containing generated static sample pages, never application source, tests, migrations, private config or customer records;
+- Pages/Render serving the same approved artifact, with exact SHA and file-manifest parity;
+- controlled legacy-repository containment after the new source and demo are verified.
+
+This is a proposed architecture and operating plan, not an execution approval. Existing Pages/Render publication paths can deploy from legacy main; therefore no PR should be merged to legacy main until both publication paths are frozen and the freeze is verified. The current public artifact remains exposed until an approved replacement or retirement is completed.
+
+No repository creation, visibility change, rename, branch protection change, merge, history rewrite, deployment, URL switch, DNS change or paid infrastructure is authorised by this section. All cutover gates begin NOT RUN and must be evidenced before a founder go/no-go decision.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
@@ -399,6 +414,7 @@ Consult this document before material product decisions; update it whenever vali
 - **v1.4 — 24 December 2026:** Added explicit controls for public-source exposure and historical secret/customer-data scanning; branch protection and review visibility; exact demo-versus-live deployment and skipped-deploy reconciliation; independent key custody and second-person continuity; and dated Pune/PCMC competitor, substitute and willingness-to-pay validation. These controls supplement the adopted Core Trust Milestone and do not authorise production changes or paid infrastructure.
 - **v1.5 — 24 December 2026:** Clarified that seed scripts, test fixtures, screenshots, example documents, logs and sample exports are public data surfaces; prohibited embedding actual committee/member/vendor records even when demo generation skips them; and required optional real-record imports to use validated private files outside the repository.
 - **v1.6 — 24 December 2026:** Added a dated public-exposure evidence register. Recorded the 201-branch inventory, confirmed historical committee-roster reachability, and inspected the deployed Pages artifact, which contains repeated customer society identity. Explicitly separated verified current-tree remediation from unperformed all-refs scanning, fork/clone/cache inventory and controlled republishing.
+- **v1.7 — 24 December 2026:** Added the proposed private-engineering-source/public-artifact-only-demo architecture and linked the phased cutover plan. Explicitly requires a verified publication freeze before any legacy-main merge, a clean private source snapshot without exposed history, exact artifact/host parity and separate founder approvals for consequential cutover actions.
 - **F10 decision brief — 24 December 2026:** Recorded the verified member-finance access gap and a proposed explicit, verified, per-user entitlement model. Marked as a founder decision, not an adopted policy or implementation authorisation.
 - **Society Simulation Lab proposal — 24 December 2026:** Added a design for an offline-first synthetic-society test harness, critical operational scenarios, financial/privacy/evidence/recovery invariants and staged implementation. Design only; no runner implemented.
 
