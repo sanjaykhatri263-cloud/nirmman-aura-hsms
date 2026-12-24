@@ -29,7 +29,7 @@ export function productionPreflight(config) {
   if (!config.cookieSecure || !/^https:\/\//i.test(config.publicUrl || '')) add('Set HSMS_PUBLIC_URL to the final HTTPS customer URL; secure session cookies depend on it.');
   if (!Buffer.isBuffer(config.masterKey) || config.masterKey.length < 32) add('Set a valid HSMS_MASTER_KEY generated with npm run keygen.');
   if (String(config.backupPassphrase || '').length < 16) add('Set BACKUP_PASSPHRASE to a strong, separately stored passphrase of at least 16 characters.');
-  if (Buffer.isBuffer(config.masterKey) && config.backupPassphrase && config.masterKey.toString('utf8') === config.backupPassphrase) add('Use a backup passphrase different from HSMS_MASTER_KEY.');
+  if (Buffer.isBuffer(config.masterKey) && config.backupPassphrase && config.masterKey.toString('base64') === config.backupPassphrase) add('Use a backup passphrase different from HSMS_MASTER_KEY.');
 
   if (within(config.rootDir, config.dataDir)) add('Move HSMS_DATA_DIR outside the application/source directory onto a persistent, access-controlled volume.');
   if (!config.backupObjectStore?.enabled) add('Configure private S3-compatible off-site backup storage (HTTPS endpoint, bucket, region and dedicated access credentials).');
