@@ -37,6 +37,8 @@ test('restore journal validates required identity, absolute targets and candidat
     assert.equal(validateRestoreJournal(journal), journal);
     assert.throws(() => validateRestoreJournal({ ...journal, version: 99 }), /version/);
     assert.throws(() => validateRestoreJournal({ ...journal, passphrase: 'must-not-be-persisted' }), /unsupported fields/);
+    assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], staged: join(root, 'other', 'candidate') }] }), /distinct siblings/);
+    assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], priorSha256: null }] }), /fingerprints or state/);
     assert.throws(() => validateRestoreJournal({ ...journal, transactionId: 'not-an-id' }), /transaction ID/);
     assert.throws(() => validateRestoreJournal({ ...journal, target: { dataDir: 'relative', configDir: '/tmp/config' } }), /absolute/);
     assert.throws(() => validateRestoreJournal({ ...journal, candidate: { ...journal.candidate, databaseSha256: 'bad' } }), /fingerprints/);
@@ -56,6 +58,15 @@ test('restore journal permits only forward commit or explicit rollback transitio
     }
     assert.throws(() => transitionRestoreJournal(journal, 'ROLLING_BACK'), /Invalid restore journal transition/);
     assert.throws(() => transitionRestoreJournal(makeJournal(root), 'COMMITTED'), /Invalid restore journal transition/);
+
+    let componentJournal = transitionRestoreJournal(makeJournal(root), 'PRESERVED');
+    componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'PRESERVED');
+    componentJournal = transitionRestoreJournal(componentJournal, 'INSTALLING');
+    componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'INSTALLED');
+    componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK');
+    componentJournal = (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'database', 'RESTORED');
+    assert.equal(componentJournal.components.find((item) => item.name === 'database').state, 'RESTORED');
+    assert.throws(() => (await import('../src/restore-journal.js')).transitionRestoreComponent(componentJournal, 'vault', 'RESTORED'), /Invalid component transition/);
 
     let rollback = transitionRestoreJournal(makeJournal(root), 'ROLLING_BACK');
     rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK');
