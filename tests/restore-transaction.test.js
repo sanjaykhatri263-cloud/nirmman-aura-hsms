@@ -313,3 +313,20 @@ test('PREPARED recovery preserves live data when prior and candidate fingerprint
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+
+test('rollback refuses an unknown rollback copy before touching the live target', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(f.specs[0].rollback, 'unknown generation');
+    await assert.rejects(
+      () => rollbackRestoreComponent(f.journal.components[0]),
+      /does not match the recorded prior generation/i,
+    );
+    assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
+    assert.equal(await readFile(f.specs[0].rollback, 'utf8'), 'unknown generation');
+  } finally {
+    f.processLock.release();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
