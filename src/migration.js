@@ -48,6 +48,11 @@ const csvCell=v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(
 const sha=buffer=>createHash('sha256').update(buffer).digest('hex');
 const validDate=v=>!v || /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v+'T00:00:00Z'));
 
+export function buildCsvTemplate(headers, values) {
+  const lines = [headers, values].map((row) => row.map(csvCell).join(',')).join('\\r\\n');
+  return Buffer.from('\\uFEFF' + lines, 'utf8');
+}
+
 function template(r) {
   requireUser(r,'maintenance.manage');
   const entity=String(r.url.searchParams.get('entity')||'VENDORS').toUpperCase();
