@@ -19,7 +19,7 @@ async function main() {
 
   // Derive only the stable data path before taking the shared server/restore exclusion.
   const bootstrap = resolveConfigPaths();
-  const processLock = acquireProcessLock(bootstrap.dataDir);
+  const processLock = acquireProcessLock(bootstrap.dataDir, bootstrap.configDir);
   try {
     const config = loadConfig();
     if (!config.backupPassphrase) throw new Error('BACKUP_PASSPHRASE is not set, so the backup cannot be opened.');
