@@ -1,4 +1,5 @@
 import { appendAudit, verifyAuditChain } from '../audit.js';
+import { appendMemberRequestEvent, listMemberRequestEventsForOffice } from '../member-request-events.js';
 import { can, isValidIdentifier, normalizeIdentifier } from '../auth.js';
 import { complianceAlerts, expiryRadar } from '../compliance.js';
 import { addDays, fyOf, istDate } from '../dates.js';
@@ -730,6 +731,25 @@ function auditPage(r) {
 }
 
 
+function officeRequestEventTimeline(events) {
+  const labels = {
+    REQUEST_RECEIVED: 'Request received',
+    OWNER_ASSIGNED: 'Owner assignment',
+    PROGRESS_UPDATED: 'Member-visible update',
+    WORK_ORDER_LINKED: 'Maintenance job linked',
+    WORK_ORDER_STATUS_CHANGED: 'Maintenance job status',
+    RESOLVED: 'Request resolved',
+  };
+  if (!events.length) return html`<p class="muted">No event history recorded for this older request.</p>`;
+  return html`<ol class="request-progress-timeline request-progress-timeline-office">
+    ${events.map((event) => html`<li>
+      <strong>${labels[event.event_type] ?? 'Request update'}</strong>
+      <p>${event.member_message}</p>
+      <small class="muted">${event.actor_name || 'System'} · ${fmtDateTime(event.created_at)}</small>
+    </li>`)}
+  </ol>`;
+}
+
 function requestsPage(r) {
   requireUser(r, 'admin.view');
   const rows = many(r.c.db,
@@ -741,6 +761,13 @@ function requestsPage(r) {
        LEFT JOIN users a ON a.id = q.assignee_user_id
        LEFT JOIN flats f ON f.id = q.flat_id
       ORDER BY CASE q.status WHEN 'OPEN' THEN 0 ELSE 1 END, q.id DESC LIMIT 200`);
+  const eventRows = listMemberRequestEventsForOffice(r.c.db, rows.map((q) => q.id));
+  const eventsByRequest = new Map();
+  for (const event of eventRows) {
+    const items = eventsByRequest.get(event.request_id) ?? [];
+    items.push(event);
+    eventsByRequest.set(event.request_id, items);
+  }
   const today = istDate();
   const ageDays = (q) => Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${q.created_at.slice(0, 10)}T00:00:00Z`)) / 86400000));
   const agedOpen = rows.filter((q) => q.status === 'OPEN' && ageDays(q) >= 7).length;
@@ -759,7 +786,7 @@ function requestsPage(r) {
         ${card('Open 7+ days', String(agedOpen), 'Ageing indicator, not an invented SLA', agedOpen ? 'warn' : 'good')}
       </section>
       ${table(
-        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Linked maintenance job' }, { label: 'Action' }],
+        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Request timeline' }, { label: 'Linked maintenance job' }, { label: 'Action' }],
         rows.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           q.status === 'OPEN' && ageDays(q) >= 14 ? badge(`${ageDays(q)} days open`, 'bad') : q.status === 'OPEN' && ageDays(q) >= 7 ? badge(`${ageDays(q)} days open`, 'warn') : `${ageDays(q)} days`,
@@ -773,6 +800,7 @@ function requestsPage(r) {
           q.status === 'OPEN' && canAssign
             ? form({ action: `/admin/requests/${q.id}/update`, csrf: r.csrf, submit: 'Save update', body: field({ label: 'Progress update visible to member', name: 'progress_note', type: 'textarea', rows: 2, value: q.progress_note ?? '', placeholder: 'What has been checked or what happens next?' }) })
             : (q.progress_note || '—'),
+          officeRequestEventTimeline(eventsByRequest.get(q.id) ?? []),
           q.linked_work_order_count > 0
             ? html`<a href="/admin/work-orders">${q.linked_work_order_count} job(s) · ${q.linked_work_orders}</a>`
             : q.status === 'OPEN' && q.kind === 'MAINTENANCE' && canAssign
@@ -803,7 +831,19 @@ function assignRequest(r) {
     if (!one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeId)) throw new UserError('Choose an active committee officer.');
   }
   transaction(r.c.db, () => {
+    const now = new Date().toISOString();
     run(r.c.db, 'UPDATE member_requests SET assignee_user_id = ? WHERE id = ? AND status = \'OPEN\'', assigneeId, id);
+    if (row.assignee_user_id !== assigneeId) {
+      appendMemberRequestEvent(r.c.db, {
+        requestId: id,
+        eventType: 'OWNER_ASSIGNED',
+        actorUserId: r.user.id,
+        memberMessage: assigneeId
+          ? (row.assignee_user_id ? 'The office updated the officer responsible for your request.' : 'The office assigned an officer to coordinate your request.')
+          : 'Your request was returned to the office triage queue.',
+        createdAt: now,
+      });
+    }
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_ASSIGNED', entity: 'member_requests', entityId: id, payload: { from: row.assignee_user_id, to: assigneeId } });
   });
   flashRedirect(r, '/admin/requests', 'ok', assigneeId ? 'Request owner updated.' : 'Request returned to the triage queue.');
@@ -820,13 +860,20 @@ function updateRequestProgress(r) {
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
     run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
+    appendMemberRequestEvent(r.c.db, {
+      requestId: id,
+      eventType: 'PROGRESS_UPDATED',
+      actorUserId: r.user.id,
+      memberMessage: note,
+      createdAt: now,
+    });
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { noteLength: note.length, previousNoteLength: (row.progress_note ?? '').length } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Member-visible progress update saved.');
 }
 
 function resolveRequest(r) {
-  requireUser(r, 'admin.view');
+  requireUser(r, 'maintenance.manage');
   const id = idParam(r.params.id);
   const row = one(r.c.db, 'SELECT id, status, kind FROM member_requests WHERE id = ?', id);
   if (!row) throw new HttpError(404, 'That request could not be found.');
@@ -839,6 +886,14 @@ function resolveRequest(r) {
   const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
     run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
+    appendMemberRequestEvent(r.c.db, {
+      requestId: id,
+      eventType: 'RESOLVED',
+      actorUserId: r.user.id,
+      memberMessage: 'The office marked your request as resolved. You can now share feedback on the outcome.',
+      eventKey: `request:${id}:resolved`,
+      createdAt: resolvedAt,
+    });
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind, resolvedAt } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Request marked as resolved.');
