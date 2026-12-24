@@ -221,6 +221,8 @@
   // Installable app support. The service worker caches only the explicit public asset allow-list.
   const installButton = document.querySelector('[data-pwa-install]');
   let deferredInstallPrompt = null;
+  const iosInstallHint = document.querySelector('[data-ios-install-hint]');
+  if (iosInstallHint && /iPhone|iPad|iPod/i.test(navigator.userAgent) && !navigator.standalone) iosInstallHint.hidden = false;
   if (installButton) {
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
