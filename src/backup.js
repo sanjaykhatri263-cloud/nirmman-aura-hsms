@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { sha256Hex } from './crypto.js';
+import { keyFingerprint, sha256Hex } from './crypto.js';
 import { readTar, tarEnd, tarEntry } from './tar.js';
 
 /**
@@ -116,14 +116,49 @@ export async function verifyBackup({ file, passphrase, scratchDir = tmpdir() }) 
 }
 
 /**
+ * Checks that the configured application master key matches the key fingerprint stored
+ * in the backup database. This is separate from the backup archive passphrase.
+ * Backups containing vault files are refused when the key is absent or does not match.
+ * @param {{ file: string, passphrase: string, masterKey: Buffer|null, scratchDir?: string }} args
+ */
+export async function verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir = tmpdir() }) {
+  const entries = openArchive(await readFile(file), passphrase);
+  const vaultFiles = entries.filter((entry) => entry.path.startsWith('vault/'));
+  if (vaultFiles.length === 0) return { checked: false, vaultFiles: 0 };
+  if (!Buffer.isBuffer(masterKey) || masterKey.length !== 32) {
+    throw new Error('HSMS_MASTER_KEY is required to restore a backup containing encrypted documents.');
+  }
+  const dbEntry = entries.find((entry) => entry.path === 'db/hsms.db');
+  if (!dbEntry) throw new Error('Backup database is missing; cannot verify the document encryption key.');
+  await mkdir(scratchDir, { recursive: true });
+  const dir = await mkdtemp(join(scratchDir, 'hsms-key-check-'));
+  const dbPath = join(dir, 'check.db');
+  let db;
+  try {
+    await writeFile(dbPath, dbEntry.data);
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const stored = db.prepare('SELECT value FROM meta WHERE key = ?').get('key_fingerprint')?.value ?? null;
+    if (!stored) throw new Error('Backup has no stored master-key fingerprint; refusing to restore encrypted documents.');
+    if (stored !== keyFingerprint(masterKey)) {
+      throw new Error('Configured HSMS_MASTER_KEY does not match this backup; live data was not changed.');
+    }
+    return { checked: true, vaultFiles: vaultFiles.length };
+  } finally {
+    db?.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
  * Restores a verified backup over the live data. The application must be stopped first.
  * Before touching live data it writes a 'pre-restore' backup (when safetyBackupDir is given),
  * stages everything in a folder inside dataDir, and only then swaps it into place.
  * @param {{ file: string, passphrase: string, dataDir: string, vaultDir: string, dbPath: string, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
  */
-export async function restoreBackup({ file, passphrase, dataDir, vaultDir, dbPath, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
+export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
   const check = await verifyBackup({ file, passphrase, scratchDir: dataDir });
   if (!check.ok) throw new Error(`Backup failed verification: ${check.errors.join('; ')}`);
+  await verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir: dataDir });
   const entries = openArchive(await readFile(file), passphrase);
 
   let preRestoreBackup = null;
