@@ -34,7 +34,7 @@ async function liveSociety(dir) {
 
 /** Runs the restore engine only while holding its required society process lock. */
 async function restoreWithLock(args) {
-  const processLock = acquireProcessLock(args.dataDir);
+  const processLock = acquireProcessLock(args.dataDir, args.configDir);
   try {
     return await restoreBackup({ ...args, processLock });
   } finally {
