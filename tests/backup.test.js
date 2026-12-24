@@ -270,7 +270,7 @@ test('restore refuses a mismatched or missing master key before changing live da
 
 test('restore over a live database first writes a verified pre-restore backup', async () => {
   const src = await makeTempDir();
-  const { db, vaultDir, configDir } = await liveSociety(src);
+  const { db, vaultDir, configDir, vaultKey } = await liveSociety(src);
   const dst = await makeTempDir();
   try {
     const out = await createBackup({ db, vaultDir, configDir, backupDir: join(src, 'b'), passphrase: PASS });
