@@ -383,6 +383,8 @@ export async function writeRestoreJournal(journalPath, journal, options = {}) {
     }
 
     await rename(temporaryPath, targetPath);
+    // Test-only fault injection at the critical installed-but-not-yet-durable boundary.
+    await options?.onAfterRename?.();
     await assertUnchangedParentDirectory(directory, dirInfo, expectedDir);
     await dirHandle.sync();
   } catch (err) {
