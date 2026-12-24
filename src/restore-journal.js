@@ -23,6 +23,7 @@ const NEXT_PHASES = Object.freeze({
 const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[a-f0-9]{32}$/;
 const MAX_JOURNAL_BYTES = 64 * 1024;
+const COMPONENT_STATES = ['PENDING', 'PRESERVED', 'INSTALLED', 'RESTORED'];
 
 function hasOnlyKeys(value, allowed) {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -39,7 +40,7 @@ export function validateRestoreJournal(journal) {
   if (!journal || typeof journal !== 'object' || Array.isArray(journal)) {
     throw new Error('Restore journal must be an object.');
   }
-  if (!hasOnlyKeys(journal, ['version', 'transactionId', 'phase', 'createdAt', 'updatedAt', 'target', 'candidate'])) {
+  if (!hasOnlyKeys(journal, ['version', 'transactionId', 'phase', 'createdAt', 'updatedAt', 'target', 'candidate', 'components'])) {
     throw new Error('Restore journal contains unsupported fields.');
   }
   if (journal.version !== RESTORE_JOURNAL_VERSION) throw new Error('Unsupported restore journal version.');
@@ -64,6 +65,32 @@ export function validateRestoreJournal(journal) {
     || !HASH.test(candidate.configInventorySha256 || '')) {
     throw new Error('Restore journal candidate fingerprints are invalid.');
   }
+  if (!Array.isArray(journal.components) || journal.components.length === 0) {
+    throw new Error('Restore journal requires a non-empty component plan.');
+  }
+  const names = new Set();
+  for (const component of journal.components) {
+    if (!hasOnlyKeys(component, ['name', 'target', 'staged', 'rollback', 'priorExists', 'priorSha256', 'candidateSha256', 'state'])) {
+      throw new Error('Restore journal component contains unsupported fields.');
+    }
+    if (typeof component.name !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(component.name) || names.has(component.name)) {
+      throw new Error('Restore journal component name is invalid or duplicated.');
+    }
+    names.add(component.name);
+    const paths = [component.target, component.staged, component.rollback];
+    if (paths.some((path) => typeof path !== 'string' || !isAbsolute(path))) {
+      throw new Error(`Restore journal component paths must be absolute: ${component.name}.`);
+    }
+    if (new Set(paths).size !== paths.length || paths.some((path) => dirname(path) !== dirname(component.target))) {
+      throw new Error(`Restore journal component paths must be distinct siblings: ${component.name}.`);
+    }
+    if (typeof component.priorExists !== 'boolean'
+      || (component.priorExists ? !HASH.test(component.priorSha256 || '') : component.priorSha256 !== null)
+      || !HASH.test(component.candidateSha256 || '')
+      || !COMPONENT_STATES.includes(component.state)) {
+      throw new Error(`Restore journal component fingerprints or state are invalid: ${component.name}.`);
+    }
+  }
   return journal;
 }
 
@@ -71,7 +98,7 @@ export function validateRestoreJournal(journal) {
  * Create the initial PREPARED record. Fingerprints are hashes only; never put secrets or
  * document contents in a restore journal.
  */
-export function createRestoreJournal({ transactionId = randomBytes(16).toString('hex'), target, candidate, now = new Date() }) {
+export function createRestoreJournal({ transactionId = randomBytes(16).toString('hex'), target, candidate, components, now = new Date() }) {
   if (typeof target?.dataDir !== 'string' || !target.dataDir
     || typeof target?.configDir !== 'string' || !target.configDir) {
     throw new Error('Restore journal target directories are required.');
@@ -90,6 +117,16 @@ export function createRestoreJournal({ transactionId = randomBytes(16).toString(
       vaultInventorySha256: candidate?.vaultInventorySha256,
       configInventorySha256: candidate?.configInventorySha256,
     },
+    components: (components || []).map((component) => ({
+      name: component.name,
+      target: resolve(component.target),
+      staged: resolve(component.staged),
+      rollback: resolve(component.rollback),
+      priorExists: component.priorExists,
+      priorSha256: component.priorExists ? component.priorSha256 : null,
+      candidateSha256: component.candidateSha256,
+      state: 'PENDING',
+    })),
   });
 }
 
@@ -102,6 +139,24 @@ export function transitionRestoreJournal(journal, nextPhase, now = new Date()) {
   const updatedAt = now.toISOString();
   if (updatedAt < journal.updatedAt) throw new Error('Restore journal time cannot move backwards.');
   return validateRestoreJournal({ ...journal, phase: nextPhase, updatedAt });
+}
+
+/** Update one component's durable progress marker without mutating the existing journal. */
+export function transitionRestoreComponent(journal, name, nextState, now = new Date()) {
+  validateRestoreJournal(journal);
+  const index = journal.components.findIndex((component) => component.name === name);
+  if (index < 0) throw new Error(`Unknown restore component: ${name}.`);
+  const current = journal.components[index].state;
+  const permitted = (current === 'PENDING' && journal.phase === 'PRESERVED' && nextState === 'PRESERVED')
+    || (current === 'PRESERVED' && journal.phase === 'INSTALLING' && nextState === 'INSTALLED')
+    || (current === 'INSTALLED' && journal.phase === 'ROLLING_BACK' && nextState === 'RESTORED');
+  if (!permitted) {
+    throw new Error(`Invalid component transition for ${name}: ${current} -> ${nextState} during ${journal.phase}.`);
+  }
+  const updatedAt = now.toISOString();
+  if (updatedAt < journal.updatedAt) throw new Error('Restore journal time cannot move backwards.');
+  const components = journal.components.map((component, i) => i === index ? { ...component, state: nextState } : component);
+  return validateRestoreJournal({ ...journal, components, updatedAt });
 }
 
 /**
