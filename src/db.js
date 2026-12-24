@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 47;
+export const SCHEMA_VERSION = 48;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1340,6 +1340,21 @@ export function migrate(db) {
     CREATE TRIGGER IF NOT EXISTS gate_visit_events_no_update BEFORE UPDATE ON gate_visit_events BEGIN SELECT RAISE(ABORT, 'gate visit history is append-only'); END;
     CREATE TRIGGER IF NOT EXISTS gate_visit_events_no_delete BEFORE DELETE ON gate_visit_events BEGIN SELECT RAISE(ABORT, 'gate visit history is append-only'); END;
   `);
+  // Schema v48: append-only, member-safe progress history for service requests (v47 is reserved for document-uploader relation snapshotting).
+  db.exec(`CREATE TABLE IF NOT EXISTS member_request_events (
+    id INTEGER PRIMARY KEY,
+    request_id INTEGER NOT NULL REFERENCES member_requests(id),
+    event_type TEXT NOT NULL CHECK (event_type IN ('REQUEST_RECEIVED','OWNER_ASSIGNED','PROGRESS_UPDATED','WORK_ORDER_LINKED','WORK_ORDER_STATUS_CHANGED','RESOLVED')),
+    actor_user_id INTEGER REFERENCES users(id),
+    member_message TEXT NOT NULL CHECK (length(trim(member_message)) BETWEEN 1 AND 1000),
+    work_order_id INTEGER REFERENCES work_orders(id),
+    event_key TEXT UNIQUE CHECK (event_key IS NULL OR length(event_key) <= 180),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS member_request_events_history_idx ON member_request_events(request_id, created_at, id);
+  CREATE INDEX IF NOT EXISTS member_request_events_work_order_idx ON member_request_events(work_order_id, event_type);
+  CREATE TRIGGER IF NOT EXISTS member_request_events_no_update BEFORE UPDATE ON member_request_events BEGIN SELECT RAISE(ABORT, 'member request history is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS member_request_events_no_delete BEFORE DELETE ON member_request_events BEGIN SELECT RAISE(ABORT, 'member request history is append-only'); END`);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   const defaults = [['SECURITY','Security'],['HOUSEKEEPING','Housekeeping'],['ELECTRICITY','Common electricity'],['WATER','Water and tankers'],['LIFT','Lift and AMC'],['REPAIRS','Repairs and plumbing'],['GARDEN','Garden and amenities'],['DIESEL','DG and diesel'],['ADMIN','Administration'],['INSURANCE','Insurance and taxes'],['OTHER','Other expenses']];
   const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
