@@ -94,6 +94,7 @@ export async function extractText({ buffer, mime, filename = 'upload', langs = '
 export function extractBuiltinPdfText(buffer) {
   const latin = buffer.toString('latin1');
   const lines = [];
+  let extractedBytes = 0;
   let idx = 0;
   while ((idx = latin.indexOf('stream', idx)) !== -1) {
     if (latin.slice(Math.max(0, idx - 3), idx) === 'end') {
@@ -107,7 +108,7 @@ export function extractBuiltinPdfText(buffer) {
     if (end === -1) break;
     const raw = buffer.subarray(start, end);
     const streamHeader = latin.slice(Math.max(0, idx - 256), idx);
-    const compressed = /\\/FlateDecode\\b/.test(streamHeader);
+    const compressed = streamHeader.includes('/FlateDecode');
     let content;
     try {
       content = inflateSync(raw, { maxOutputLength: MAX_PDF_STREAM_BYTES }).toString('latin1');
@@ -118,9 +119,11 @@ export function extractBuiltinPdfText(buffer) {
     }
     if (content) {
       for (const line of textOperators(content)) {
-        const remaining = MAX_BUILTIN_PDF_TEXT_BYTES - lines.reduce((sum, item) => sum + item.length, 0);
+        const remaining = MAX_BUILTIN_PDF_TEXT_BYTES - extractedBytes;
         if (remaining <= 0) break;
-        lines.push(line.slice(0, remaining));
+        const bounded = line.slice(0, remaining);
+        lines.push(bounded);
+        extractedBytes += Buffer.byteLength(bounded, 'latin1');
       }
     }
     idx = end + 9;
