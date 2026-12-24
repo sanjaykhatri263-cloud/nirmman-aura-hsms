@@ -61,6 +61,15 @@ For each role/relationship (verified owner, verified co-owner, tenant, family/de
 
 Until the founder-approved policy and society validation exist, the expected result for disputed categories must remain **BLOCKED — policy decision required** rather than encoding a guessed business rule in tests.
 
-## 5. Review disposition
+## 5. Remaining review work before merge
+
+1. A second independent reviewer examines the complete cumulative diff and its threat model, especially OTP lifecycle, PDF parser limits, subprocess handling, document visibility, migration idempotency and backup/recovery interactions.
+2. Review exact route-level authorisation and tests for each role and relationship, including direct URL access and export/download paths.
+3. Run the full suite and demo safety audit on the exact cumulative candidate after any further change.
+4. Verify backup/restore in a fresh isolated environment; CI is not a substitute.
+5. Resolve F10 through founder decision and pilot-society/professional review.
+6. Record all findings and dispositions against the exact candidate SHA in the Release Evidence Ledger.
+
+## 6. Review disposition
 
 No implementation or access-policy change is made by this review. The candidate remains draft/no-merge/no-deploy pending F10 policy, full independent review and operational restore evidence.
