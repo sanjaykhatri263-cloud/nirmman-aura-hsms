@@ -91,6 +91,7 @@ test('stable event keys make linked-work-order events idempotent', () => {
 test('request events roll back with the state change and reject update/delete', () => {
   const { memberA, officer, requestId } = fixture();
   assert.throws(() => transaction(db, () => {
+    run(db, 'UPDATE member_requests SET progress_note = ? WHERE id = ?', 'pending office update', requestId);
     appendMemberRequestEvent(db, {
       requestId,
       eventType: 'OWNER_ASSIGNED',
@@ -99,6 +100,8 @@ test('request events roll back with the state change and reject update/delete', 
     });
     throw new Error('injected state-change failure');
   }), /injected state-change failure/);
+  assert.equal(one(db, 'SELECT status FROM member_requests WHERE id = ?', requestId).status, 'OPEN');
+  assert.equal(one(db, 'SELECT progress_note FROM member_requests WHERE id = ?', requestId).progress_note, null);
   assert.equal(one(db, 'SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ?', requestId).n, 0);
 
   appendMemberRequestEvent(db, {
