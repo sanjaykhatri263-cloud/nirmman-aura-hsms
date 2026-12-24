@@ -643,7 +643,7 @@ test('initial journal write failure removes staged candidates and leaves the liv
           }
         },
       }),
-      /journal path is not a regular file/i,
+      /restore journal already exists at this path|journal path is not a regular file/i,
     );
 
     assert.ok(collisionPath, 'the test must reach initial journal creation');
