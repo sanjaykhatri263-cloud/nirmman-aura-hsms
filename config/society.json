@@ -1,7 +1,7 @@
 {
-  "_note": "Society identity. Fields left empty must be filled from the registration certificate and the bank/UPI records before go-live. Values taken from the earlier Gemini spec are NOT used here because they were unverified.",
-  "name": "Nirmman Aura Co-operative Housing Society Ltd.",
-  "address": "Ambegaon Budruk, Tal. Haveli, Dist. Pune, Maharashtra",
+  "_note": "Public-safe starter template only. Never commit a real society name, address, registration number, tax identifier, bank/UPI detail, email or phone here. Production customer configuration belongs in the private persistent HSMS_CONFIG_DIR and must not be copied into public demo builds.",
+  "name": "Sample Housing Society",
+  "address": "Sample location, India",
   "registration_no": "",
   "gstin": "",
   "pan": "",
