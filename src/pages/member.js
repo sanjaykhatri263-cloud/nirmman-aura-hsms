@@ -45,8 +45,15 @@ function needFlat(r) {
 
 /** Documents the member may change: only those of their own flat. Other flats get a plain 404. */
 function ownDocument(r, id) {
-  const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ? AND flat_id = ?', id, r.user.flat_id ?? -1);
+  const doc = one(r.c.db, `SELECT d.*, uploader.relation AS uploader_relation
+    FROM documents d LEFT JOIN users uploader ON uploader.id = d.uploaded_by
+    WHERE d.id = ? AND d.flat_id = ? AND d.scope = 'FLAT'`, id, r.user.flat_id ?? -1);
   if (!doc) throw new HttpError(404, 'Document not found');
+  const relation = currentRelation(r);
+  const ownerOrCoOwner = relation === 'OWNER' || relation === 'CO_OWNER';
+  const ownerDocument = ownerOrCoOwner && !['TENANT', 'FAMILY'].includes(doc.uploader_relation);
+  const personalDocument = doc.uploaded_by === r.user.id;
+  if (!ownerDocument && !personalDocument) throw new HttpError(404, 'Document not found');
   return doc;
 }
 
@@ -55,14 +62,14 @@ function flatDocumentsVisibleTo(r, flatId) {
   const relation = currentRelation(r);
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
     return many(r.c.db, `SELECT d.* FROM documents d
-      WHERE d.flat_id = ?
+      WHERE d.flat_id = ? AND d.scope = 'FLAT'
         AND NOT EXISTS (
           SELECT 1 FROM users uploader
           WHERE uploader.id = d.uploaded_by AND uploader.relation IN ('TENANT','FAMILY')
         )
       ORDER BY d.created_at DESC, d.id DESC`, flatId);
   }
-  return many(r.c.db, 'SELECT * FROM documents WHERE flat_id = ? AND uploaded_by = ? ORDER BY created_at DESC, id DESC', flatId, r.user.id);
+  return many(r.c.db, "SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ? ORDER BY created_at DESC, id DESC", flatId, r.user.id);
 }
 
 /** A flat document is visible only within the member's relationship boundary. */
@@ -72,7 +79,7 @@ function readableDocument(r, id) {
     WHERE d.id = ?`, id);
   const relation = currentRelation(r);
   const ownerOrCoOwner = relation === 'OWNER' || relation === 'CO_OWNER';
-  const ownFlat = doc !== null && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
+  const ownFlat = doc !== null && doc.scope === 'FLAT' && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
   const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
   const ownerDocument = ownFlat && ownerOrCoOwner
     && !['TENANT', 'FAMILY'].includes(doc.uploader_relation);
@@ -151,7 +158,7 @@ function dashboard(r) {
     flat.id,
     fyStart,
   ).paise;
-  const docs = documentCompleteness(db, flat.id);
+  const docs = documentCompleteness(db, flat.id, currentRelation(r), r.user.id);
   const notices = noticesFor(r, 3);
 
   const checklist = REQUIRED_FLAT_DOCS.map((type) => {
@@ -791,7 +798,7 @@ function exportData(r) {
   const st = ownerOrCoOwner ? statementFor(db, flat.id, istDate()) : null;
   const documents = flatDocumentsVisibleTo(r, flat.id).map((d) => {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
-    return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
+    return { id: d.id, doc_type: d.doc_type, title: d.title, scope: d.scope, status: d.status, current_version: d.current_version, expiry_date: d.expiry_date, created_at: d.created_at, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
   const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
     f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at,
