@@ -1887,6 +1887,23 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('migration CSV template downloads work for canonical and India-register profiles', async () => {
+    const cases = [
+      ['/admin/migration/template?entity=FLATS', 'wing,number,floor,carpet_sqft,occupancy'],
+      ['/admin/migration/template?entity=FLATS&profile=india_register', 'building,flat_no,floor_no,carpet_area_sqft,occupancy_status'],
+      ['/admin/migration/template?entity=MEMBERS', 'wing,number,name,email,phone,relation'],
+      ['/admin/migration/template?entity=VENDORS', 'name,category,contact_person,phone,email,notes'],
+      ['/admin/migration/template?entity=ASSETS', 'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes'],
+    ];
+    for (const [path, expectedHeader] of cases) {
+      const response = await chair.get(path);
+      assert.equal(response.status, 200, path);
+      assert.match(response.headers.get('content-type') || '', /text\/csv/i, path);
+      assert.ok(response.text.includes(expectedHeader), path + ' should contain the expected CSV header');
+      assert.ok(response.text.includes('Sample only') || response.text.includes('Demo'), path + ' should contain a safe sample row');
+    }
+  });
+
   test('member migration stages verified-flat contacts as inactive accounts only', async () => {
     const flat = run(app.c.db, "INSERT INTO flats (wing,number,active) VALUES ('Z','901',1)").lastId;
     const page = await chair.get('/admin/migration');
