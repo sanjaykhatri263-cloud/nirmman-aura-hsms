@@ -61,8 +61,8 @@ function flatDocumentsVisibleTo(r, flatId) {
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
     return many(r.c.db, `SELECT d.* FROM documents d
       WHERE d.flat_id = ? AND d.scope = 'FLAT'
-        AND COALESCE(d.uploader_relation_at_upload, '') NOT IN ('TENANT','FAMILY')
-      ORDER BY d.created_at DESC, d.id DESC`, flatId);
+        AND (COALESCE(d.uploader_relation_at_upload, '') NOT IN ('TENANT','FAMILY') OR d.uploaded_by = ?)
+      ORDER BY d.created_at DESC, d.id DESC`, flatId, r.user.id);
   }
   return many(r.c.db, "SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ? ORDER BY created_at DESC, id DESC", flatId, r.user.id);
 }
