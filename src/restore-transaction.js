@@ -1,4 +1,5 @@
 import { lstat } from 'node:fs/promises';
+import { assertProcessLock } from './process-lock.js';
 import {
   readRestoreJournal,
   transitionRestoreComponent,
@@ -67,11 +68,12 @@ async function finishCommittedJournal(journalPath, journal) {
  * a durable journal update; a failure before COMMITTED triggers a reverse-order rollback.
  * verifyCandidate must perform the application-specific DB integrity/audit checks.
  */
-export async function executeRestoreTransaction({ journalPath, journal: initialJournal, verifyCandidate }) {
+export async function executeRestoreTransaction({ journalPath, journal: initialJournal, verifyCandidate, processLock }) {
   if (typeof verifyCandidate !== 'function') {
     throw new Error('A candidate verification callback is required before a restore can commit.');
   }
   let journal = initialJournal;
+  assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
   const existing = await lstat(journalPath).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -118,8 +120,9 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
  * Pre-commit transactions are rolled back conservatively. Committed transactions only
  * resume cleanup; they are never rolled back.
  */
-export async function recoverRestoreTransaction({ journalPath }) {
+export async function recoverRestoreTransaction({ journalPath, processLock }) {
   const journal = await readRestoreJournal(journalPath);
+  assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
   if (journal.phase === 'COMPLETE' || journal.phase === 'ROLLED_BACK') {
     return { phase: journal.phase, transactionId: journal.transactionId, recovered: false };
   }
