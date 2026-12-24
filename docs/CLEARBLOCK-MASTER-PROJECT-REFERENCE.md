@@ -425,6 +425,19 @@ Obtain an owner-authorised Git mirror or bundle in an environment with GitHub ac
 ### Publication decision
 The verified Render auto-deploy setting is a concrete blocker. Before any merge to legacy `main`, the owner must approve a coordinated freeze of Render and GitHub Pages publication, and the freeze must be independently verified. This follow-up does not change hosting settings, repository visibility, branch protection, PR state, deployment state or source history.
 
+
+### CI and narrow source-review follow-up — 24 December 2026
+
+After the v1.8 audit note was committed, exact-head CI was rechecked:
+
+- Policy/cutover PR #182 head `65ca519c90def09f430ea2830550d6fdcaf7e484`: push run `51601266912` and PR run `51601271173` both completed successfully.
+- Public-demo isolation PR #197 head `8ebb3d1d78f37516f7d0b9407adbd3a96092a2fe`: push run `51597673059` and PR run `51597681475` both completed successfully.
+- Private committee-roster PR #198 head `61c612c747f3ae48e9a871d1149399709a2cd934`: push run `51593956195` and PR run `51593962926` both completed successfully.
+
+A narrow source review of the changed files in #197 and #198 found the expected fail-closed public demo config guard, synthetic config, removal of the embedded roster, and optional external-file loader with repository-path rejection and field validation. No blocking defect was identified within that narrow diff review. This is not a full security audit, does not scan other branches/history, and does not establish that all public artifacts are clean.
+
+All three PRs remain draft and unmerged. Green CI does not authorise merge or publication. The Render/Pages publication freeze and complete all-ref history scan remain outstanding; cutover remains NO-GO.
+
 ## 13. Maintenance & change history
 
 Consult this document before material product decisions; update it whenever validated capabilities, pilot scope, positioning or trust boundaries change. Keep the change history below intact.
