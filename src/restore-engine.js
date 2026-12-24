@@ -163,9 +163,14 @@ export async function rollbackRestoreComponent(component) {
   const targetHash = await fingerprintRestorePath(paths.target);
   const rollbackHash = await fingerprintRestorePath(paths.rollback);
 
-  if (component.candidateExists && targetHash === component.candidateSha256) {
+  // If prior and candidate bytes are identical, a PREPARED transaction has not
+  // installed anything yet. With no rollback copy, preserve the live target as prior.
+  const targetIsUnmovedPrior = component.priorExists
+    && targetHash === component.priorSha256
+    && rollbackHash === null;
+  if (component.candidateExists && targetHash === component.candidateSha256 && !targetIsUnmovedPrior) {
     await rm(paths.target, { recursive: true, force: false });
-  } else if (targetHash !== null && !(component.priorExists && targetHash === component.priorSha256 && rollbackHash === null)) {
+  } else if (targetHash !== null && !targetIsUnmovedPrior) {
     throw new Error('Rollback target contains an unknown generation; refusing to delete it.');
   }
 
