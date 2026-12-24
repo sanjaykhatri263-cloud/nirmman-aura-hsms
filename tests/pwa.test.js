@@ -41,7 +41,14 @@ describe('installable app delivery', () => {
     assert.equal(manifest.start_url, '/login');
     assert.equal(manifest.scope, '/');
     assert.equal(manifest.display, 'standalone');
-    assert.ok(manifest.icons.some((icon) => icon.src === '/static/clearblock-mark.svg'));
+    assert.deepEqual(manifest.icons.map((icon) => icon.sizes).sort(), ['192x192', '512x512']);
+    assert.ok(manifest.icons.every((icon) => icon.type === 'image/svg+xml' && icon.purpose === 'any'));
+    for (const icon of manifest.icons) {
+      const asset = await fetch(new URL(icon.src, base));
+      assert.equal(asset.status, 200, `icon should be served: ${icon.src}`);
+      assert.match(asset.headers.get('content-type'), /image\/svg\+xml/);
+      assert.match(await asset.text(), /<svg/);
+    }
   });
 
   test('serves the worker at the origin root with an explicit root scope', async () => {
