@@ -3,7 +3,7 @@ import { appendAudit } from './audit.js';
 import { many, one, run, transaction } from './db.js';
 import { html, table, card, badge, inr } from './html.js';
 import { HttpError, sendDownload } from './http.js';
-import { flashRedirect, render, requireUser, text, UserError, parseCount, parseRupees, validDate } from './pages/common.js';
+import { csvCell, flashRedirect, render, requireUser, text, UserError, parseCount, parseRupees, validDate } from './pages/common.js';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const HEADERS = ['date', 'description', 'reference', 'debit', 'credit'];
@@ -36,11 +36,6 @@ function parseCsv(source) {
 }
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
-const csvCell = (value) => {
-  const s = String(value ?? '');
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-};
-
 /** Statement-period arithmetic is a control calculation, not proof that the bank export is complete. */
 export function bankPeriodSnapshot(db, periodId) {
   const period = one(db, 'SELECT * FROM bank_statement_periods WHERE id = ?', periodId);
