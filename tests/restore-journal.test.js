@@ -45,6 +45,7 @@ test('restore journal validates required identity, absolute targets and candidat
     assert.throws(() => validateRestoreJournal({ ...journal, passphrase: 'must-not-be-persisted' }), /unsupported fields/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], staged: join(root, 'other', 'candidate') }] }), /distinct siblings/);
     assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], priorSha256: null }] }), /fingerprints or state/);
+    assert.throws(() => validateRestoreJournal({ ...journal, components: [{ ...journal.components[0], target: join(root, 'outside', 'hsms.db'), staged: join(root, 'outside', '.candidate'), rollback: join(root, 'outside', '.rollback') }] }), /outside the locked society directories/);
     assert.throws(() => validateRestoreJournal({ ...journal, transactionId: 'not-an-id' }), /transaction ID/);
     assert.throws(() => validateRestoreJournal({ ...journal, target: { dataDir: 'relative', configDir: '/tmp/config' } }), /absolute/);
     assert.throws(() => validateRestoreJournal({ ...journal, candidate: { ...journal.candidate, databaseSha256: 'bad' } }), /fingerprints/);
