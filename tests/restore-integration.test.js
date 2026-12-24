@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createCipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, renameSync, symlinkSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -618,6 +618,61 @@ test('server startup fails closed when .restore-transactions contains a malforme
   }
 });
 
+
+test('restore refuses to commit when the config root is substituted during candidate verification', { skip: process.platform === 'win32' }, async () => {
+  const { target, candidateSrc, backup, prior } = await buildTwoGenerationFixtures();
+  const lock = acquireProcessLock(target.dataDir, target.configDir);
+  const movedConfig = join(target.root, 'config-original');
+  const replacementConfig = join(target.root, 'replacement-config');
+  await mkdir(replacementConfig, { mode: 0o700 });
+  let swapped = false;
+  try {
+    await assert.rejects(
+      () => restoreBackup({
+        file: backup.file,
+        passphrase: PASS,
+        masterKey: target.masterKey,
+        dataDir: target.dataDir,
+        vaultDir: target.vaultDir,
+        dbPath: target.dbPath,
+        configDir: target.configDir,
+        processLock: lock,
+        onStep: async (step) => {
+          if (step === 'before-verify') {
+            renameSync(target.configDir, movedConfig);
+            symlinkSync(replacementConfig, target.configDir, 'dir');
+            swapped = true;
+          }
+        },
+      }),
+      (error) => error instanceof AggregateError
+        && /Restore rollback is incomplete/i.test(error.message),
+    );
+
+    assert.equal(swapped, true, 'the fault injection must replace the config root after installation');
+    assert.equal(existsSync(join(target.dataDir, '.restore-transactions')), true);
+    await rm(target.configDir, { force: true });
+    renameSync(movedConfig, target.configDir);
+
+    const recovery = await recoverPendingRestoreTransactions({ processLock: lock });
+    assert.equal(recovery.phase, 'ROLLED_BACK');
+    const after = await snapshotLive(target);
+    assert.equal(after.generation, 'old');
+    assert.deepEqual(after.dbBytes, prior.dbBytes);
+    assert.deepEqual(after.walBytes, prior.walBytes);
+    assert.deepEqual(after.shmBytes, prior.shmBytes);
+    assert.deepEqual(after.vaultFiles, prior.vaultFiles);
+    assert.equal(after.societyJson, prior.societyJson);
+    assert.equal(after.rulesJson, prior.rulesJson);
+  } finally {
+    if (swapped && existsSync(movedConfig)) {
+      await rm(target.configDir, { force: true });
+      renameSync(movedConfig, target.configDir);
+    }
+    lock.release();
+    await cleanupFixtures(target, candidateSrc);
+  }
+});
 
 test('initial journal write failure removes staged candidates and leaves the live society untouched', async () => {
   const { target, candidateSrc, backup, prior } = await buildTwoGenerationFixtures();
