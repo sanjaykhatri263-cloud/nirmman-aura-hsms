@@ -1,6 +1,6 @@
 # Mobile app installation and distribution decision
 
-Status: approved product direction; implementation and release gates remain open.
+Status: product direction approved; first PWA implementation is in progress on PR #199. Automated and real-device acceptance gates remain open.
 
 ## Product outcome
 
@@ -49,8 +49,8 @@ Do not publish an APK from an unknown source or ask residents to enable Android 
 
 1. Confirm the production hostname and HTTPS origin; the public static demo is never the live application and must not be used for real member records.
 2. Confirm ClearBlock brand/icon assets and Nirmman Aura tenant naming.
-3. Implement manifest, icons, install UX and service worker on a dedicated feature branch.
-4. Add automated tests for manifest/icon responses, service-worker scope and cache allow-list, authenticated-route network-only behaviour, sign-out/account switching and install-prompt feature detection.
+3. Implemented in PR #199: standalone manifest, existing ClearBlock SVG launcher mark, root-scoped service worker, Android install-prompt affordance and iOS Safari Add to Home Screen hint. Final icon-size/platform validation remains open.
+4. Added automated tests in PR #199 for manifest response/MIME type, root service-worker scope, public-static cache allow-list and CSP. Additional browser-level tests for sign-out/account switching and install-prompt feature detection remain open.
 5. Run full application tests, security checks, public-demo build/audit and dependency/build checks.
 6. Perform manual Android Chrome and iOS Safari installation tests, then verify installed launch, sign-in, OTP, file upload/download, navigation, sign-out and account switching.
 7. Complete privacy policy, terms, support contact, app-store metadata, screenshots, age/content declarations, data-safety/privacy disclosures and developer-account ownership.
