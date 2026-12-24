@@ -31,6 +31,7 @@ async function main() {
       dataDir: config.dataDir,
       vaultDir: config.vaultDir,
       dbPath: config.dbPath,
+      processLock,
       configDir: config.configDir,
       safetyBackupDir: config.backupDir,
       appVersion: APP_VERSION,
