@@ -30,7 +30,7 @@ export function appendMemberRequestEvent(db, {
   if (!EVENT_TYPES.has(eventType)) throw new TypeError('Unsupported member-request event type.');
   if (actorUserId !== null) positiveId(actorUserId, 'Actor user ID');
   if (workOrderId !== null) positiveId(workOrderId, 'Work-order ID');
-  if (typeof memberMessage !== 'string' || !memberMessage.trim() || memberMessage.length > 500) {
+  if (typeof memberMessage !== 'string' || !memberMessage.trim() || memberMessage.length > 1000) {
     throw new TypeError('A concise member-safe event message is required (maximum 500 characters).');
   }
   if (eventKey !== null && (typeof eventKey !== 'string' || !eventKey.trim() || eventKey.length > 180)) {
