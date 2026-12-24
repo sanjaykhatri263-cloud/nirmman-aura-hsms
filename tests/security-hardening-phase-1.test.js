@@ -78,6 +78,19 @@ test('built-in PDF reader skips compressed streams that exceed the decompression
   assert.equal(extractBuiltinPdfText(bomb), '');
 });
 
+
+test('built-in PDF reader enforces an aggregate inflation budget across streams', () => {
+  const chunks = [Buffer.from('%PDF-1.4\\n')];
+  for (let i = 0; i < 12; i += 1) {
+    const payload = Buffer.from('BT (A) Tj ET' + ' '.repeat(900 * 1024));
+    chunks.push(Buffer.from('<< /Length 1 /Filter /FlateDecode >>\\nstream\\n'));
+    chunks.push(deflateSync(payload));
+    chunks.push(Buffer.from('\\nendstream\\nendobj\\n'));
+  }
+  const extracted = extractBuiltinPdfText(Buffer.concat(chunks));
+  assert.ok(extracted.split('A').length - 1 <= 8, 'aggregate inflated bytes are capped near 8 MiB');
+});
+
 test('migration correction and warning reports use the shared formula-safe CSV encoder', () => {
   const correction = buildCorrectionReport([{ row: 2, code: 'BAD', message: '   =1+1' }]);
   const warning = buildWarningReport([{ row: 3, code: 'WARN', message: '\\n=1+1' }]);
