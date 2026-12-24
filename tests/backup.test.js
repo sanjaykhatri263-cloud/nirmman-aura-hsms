@@ -206,7 +206,7 @@ test('mirror copy is written and matches the primary byte-for-byte', async () =>
 
 test('restore refuses a backup that fails verification and leaves the live database untouched', async () => {
   const src = await makeTempDir();
-  const { db, vaultDir, configDir } = await liveSociety(src);
+  const { db, vaultDir, configDir, vaultKey } = await liveSociety(src);
   const dst = await makeTempDir();
   try {
     const out = await createBackup({ db, vaultDir, configDir, backupDir: join(src, 'b'), passphrase: PASS });
