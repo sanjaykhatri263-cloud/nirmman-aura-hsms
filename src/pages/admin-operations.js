@@ -243,6 +243,14 @@ function createWorkOrder(r) {
   if (estimateRaw && (estimate === null || estimate <= 0)) throw new UserError('Enter a valid estimated cost in rupees, up to two decimal places.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
+    if (memberRequestId) {
+      const currentRequest = one(r.c.db, 'SELECT id, kind, status FROM member_requests WHERE id = ?', memberRequestId);
+      if (!currentRequest || currentRequest.kind !== 'MAINTENANCE' || currentRequest.status !== 'OPEN') {
+        throw new UserError('The linked request is no longer open. Refresh the service desk before creating a work order.');
+      }
+      const currentActiveLinked = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", memberRequestId).n;
+      if (currentActiveLinked > 0) throw new UserError('This request already has an active work order. Update that job instead of creating a duplicate.');
+    }
     const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, member_request_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
