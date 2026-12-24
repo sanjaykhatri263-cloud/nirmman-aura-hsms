@@ -171,3 +171,15 @@ A fresh check after the v1.7 plan produced the following evidence:
 
 **Gate state:** publication freeze = NOT RUN / demonstrably not in place; all-ref content/history scan = NOT RUN; cutover = NO-GO. No source, hosting, visibility, deployment or PR settings were changed by this audit.
 
+
+## 14. CI and source-review follow-up — 24 December 2026
+
+Exact-head CI was rechecked and both push and PR workflows completed successfully for:
+- PR #182, head `65ca519c90def09f430ea2830550d6fdcaf7e484`: runs `51601266912`, `51601271173`.
+- PR #197, head `8ebb3d1d78f37516f7d0b9407adbd3a96092a2fe`: runs `51597673059`, `51597681475`.
+- PR #198, head `61c612c747f3ae48e9a871d1149399709a2cd934`: runs `51593956195`, `51593962926`.
+
+A narrow source review of the changed files in #197/#198 found no blocking defect within those diffs. The review confirmed the public-demo config guard and synthetic identity config, the removal of the hard-coded source roster from the seed script, and the optional external roster loader's repository-path and record validation. This is not a full security audit or a complete scan of all repository refs, history or artifacts.
+
+Green CI and narrow source review do not authorise merge or deployment. All PRs remain draft/unmerged. Publication freeze and complete all-ref history scan remain outstanding; cutover stays NO-GO.
+
