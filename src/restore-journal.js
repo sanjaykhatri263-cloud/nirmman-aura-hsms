@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, readFile, rename, rm } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export const RESTORE_JOURNAL_VERSION = 1;
 export const RESTORE_PHASES = Object.freeze([
@@ -69,6 +69,7 @@ export function validateRestoreJournal(journal) {
     throw new Error('Restore journal requires a non-empty component plan.');
   }
   const names = new Set();
+  const allPaths = new Set();
   for (const component of journal.components) {
     if (!hasOnlyKeys(component, ['name', 'target', 'staged', 'rollback', 'priorExists', 'priorSha256', 'candidateSha256', 'state'])) {
       throw new Error('Restore journal component contains unsupported fields.');
@@ -81,9 +82,18 @@ export function validateRestoreJournal(journal) {
     if (paths.some((path) => typeof path !== 'string' || !isAbsolute(path))) {
       throw new Error(`Restore journal component paths must be absolute: ${component.name}.`);
     }
-    if (new Set(paths).size !== paths.length || paths.some((path) => dirname(path) !== dirname(component.target))) {
-      throw new Error(`Restore journal component paths must be distinct siblings: ${component.name}.`);
+    if (new Set(paths).size !== paths.length || paths.some((path) => resolve(path) !== path || dirname(path) !== dirname(component.target))) {
+      throw new Error(`Restore journal component paths must be normalized, distinct siblings: ${component.name}.`);
     }
+    for (const path of paths) {
+      if (allPaths.has(path)) throw new Error('Restore journal component paths must not overlap.');
+      allPaths.add(path);
+    }
+    const withinRoot = [target.dataDir, target.configDir].some((root) => {
+      const rel = relative(root, component.target);
+      return rel !== '' && rel !== '..' && !rel.startsWith(`..${process.platform === 'win32' ? '\\\\' : '/'}`) && !isAbsolute(rel);
+    });
+    if (!withinRoot) throw new Error(`Restore component target is outside the locked society directories: ${component.name}.`);
     if (typeof component.priorExists !== 'boolean'
       || (component.priorExists ? !HASH.test(component.priorSha256 || '') : component.priorSha256 !== null)
       || !HASH.test(component.candidateSha256 || '')
@@ -201,14 +211,19 @@ export async function writeRestoreJournal(journalPath, journal) {
 /** Read a bounded journal without following a symbolic link. */
 export async function readRestoreJournal(journalPath) {
   const targetPath = resolve(journalPath);
-  const info = await lstat(targetPath);
-  if (info.isSymbolicLink() || !info.isFile()) throw new Error('Restore journal is not a regular file.');
-  if (info.size > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
-  let parsed;
+  let handle;
   try {
-    parsed = JSON.parse(await readFile(targetPath, 'utf8'));
+    handle = await open(targetPath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('Restore journal is not a regular file.');
+    if (info.size > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
+    const parsed = JSON.parse(await handle.readFile('utf8'));
+    return validateRestoreJournal(parsed);
   } catch (err) {
-    throw new Error(`Restore journal is unreadable or malformed: ${err.message}`);
+    if (err.code === 'ELOOP') throw new Error('Restore journal is not a regular file.');
+    if (err instanceof SyntaxError) throw new Error(`Restore journal is unreadable or malformed: ${err.message}`);
+    throw err;
+  } finally {
+    await handle?.close();
   }
-  return validateRestoreJournal(parsed);
 }
