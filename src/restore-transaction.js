@@ -213,11 +213,15 @@ export async function executeRestoreTransaction({ journalPath, journal: initialJ
     const verifyingPhase = transitionRestoreJournal(journal, 'VERIFYING');
     await save(confined, verifyingPhase);
     journal = verifyingPhase;
+    assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
     await emitStep(onStep, 'before-verify', journal);
     await verifyCandidate({ journal });
+    assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
 
     // COMMITTED is the point of no return. Cleanup failures are resumed, never rolled back.
+    assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
     await emitStep(onStep, 'before-commit-save', journal);
+    assertProcessLock(processLock, journal.target.dataDir, journal.target.configDir);
     const committed = transitionRestoreJournal(journal, 'COMMITTED');
     await save(confined, committed);
     journal = committed;
