@@ -101,6 +101,21 @@ export function validateRestoreJournal(journal) {
       throw new Error(`Restore journal component fingerprints or state are invalid: ${component.name}.`);
     }
   }
+  const states = journal.components.map((component) => component.state);
+  const phaseStates = {
+    PREPARED: ['PENDING'],
+    PRESERVED: ['PENDING', 'PRESERVED'],
+    INSTALLING: ['PRESERVED', 'INSTALLED'],
+    VERIFYING: ['INSTALLED'],
+    COMMITTED: ['INSTALLED'],
+    CLEANING: ['INSTALLED'],
+    COMPLETE: ['INSTALLED'],
+    ROLLING_BACK: COMPONENT_STATES,
+    ROLLED_BACK: ['RESTORED'],
+  };
+  if (states.some((state) => !phaseStates[journal.phase].includes(state))) {
+    throw new Error(`Restore component states are inconsistent with transaction phase ${journal.phase}.`);
+  }
   return journal;
 }
 
