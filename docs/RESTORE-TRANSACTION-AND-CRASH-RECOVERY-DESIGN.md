@@ -204,3 +204,51 @@ A focused source review of the parent implementation confirms these additional c
 
 Implementation must add regression tests that demonstrate: two simultaneous server starts cannot both acquire ownership; restore and server startup cannot overlap; a restore attempt cannot slip between stale-PID inspection and lock acquisition; and lock release by an old process cannot remove a newer owner's lock. These are mandatory acceptance tests, not optional hardening.
 
+
+
+## 12. Candidate process-lock primitive for implementation review
+
+A promising implementation candidate is a **dedicated SQLite lock database**, separate from the society's operational database, held open for the full lifetime of the server or restore process.
+
+Why this candidate merits a prototype:
+
+- This codebase already requires Node.js >=22.13 and uses the built-in `node:sqlite` `DatabaseSync` API; no native npm lock dependency is necessarily required.
+- A dedicated lock DB can be located under the stable, environment-derived `dataDir`, before mutable society configuration is loaded.
+- In SQLite's normal rollback-journal locking mode, `BEGIN EXCLUSIVE` obtains an exclusive database lock. The owning process retains it by keeping the connection and transaction open.
+- The lock DB should be a permanent coordination file. Do not unlink it on release: release by rolling back/closing the owning connection, leaving a stable inode/path for other processes.
+- If a process exits or is killed, the operating system releases its SQLite file locks; the next process can attempt acquisition without guessing whether a PID is stale or risking removal of a successor's lock file.
+
+### Prototype evidence (not repository CI)
+
+A local Node.js 22.16.0 prototype using `node:sqlite` was exercised:
+
+1. Process/connection A opened a dedicated lock DB and executed `BEGIN EXCLUSIVE`.
+2. A second connection to the same file could not begin an exclusive transaction and received `database is locked`.
+3. After A rolled back and closed, a third connection acquired the exclusive transaction.
+4. In a separate-process test, a child acquired the exclusive transaction; after the child was killed, a new process acquired it successfully.
+
+This is useful feasibility evidence only. It is not a test of the repository implementation, production filesystem, multi-host behaviour, or the final lock lifecycle.
+
+### Required implementation shape
+
+- Add a small bootstrap path resolver that derives the canonical `dataDir` from environment variables/defaults only. It must not read `society.json`, `rules.json`, or other mutable configuration.
+- Create/open a dedicated lock DB under that directory with restrictive permissions. Keep it in rollback-journal mode; do not enable WAL for the lock DB unless a reviewer demonstrates why that is safe and necessary.
+- Set a bounded/zero busy timeout appropriate to the chosen UX. On contention, fail startup/restore with a clear "another process owns this society" error; never fall back to PID checks.
+- Acquire `BEGIN EXCLUSIVE` before `loadConfig()` in server startup and before `loadConfig()`/live-state inspection in the restore CLI. Keep the same connection open through server lifetime or through restore commit/rollback and cleanup to a safe journalled point.
+- On clean release, roll back the lock transaction and close the connection. Do not delete the lock DB or its journal file manually; let SQLite manage its own files.
+- Ensure every failure path closes/releases only the handle it acquired. Startup recovery should accept an already-held lock handle and must not acquire a second lock recursively.
+- Consider a narrow lock-owner wrapper with explicit acquire/release state; avoid an exported "skip lock" boolean or a public restore path that silently bypasses ownership.
+- The lock DB path must be canonicalized and checked against the society's intended data directory. Symlink/path substitution and directory-permission assumptions need tests and review.
+
+### Mandatory validation before accepting this approach
+
+1. Two separate server processes started concurrently: exactly one acquires ownership.
+2. Restore and server startup raced repeatedly: they never overlap their critical sections.
+3. A process killed while holding the lock: the next process can acquire it without deleting/recreating the lock DB.
+4. A failed startup after acquisition releases its own lock.
+5. A prior owner cannot release a later owner's lock (the lock DB is not unlinked or replaced).
+6. Lock contention has bounded behaviour and a clear operator-facing error.
+7. Test the actual deployment filesystem and document limitations. SQLite file locks must not be assumed reliable on arbitrary network filesystems or across hosts; if the deployment topology requires multi-host shared storage, use a proven distributed/OS locking primitive appropriate to that topology instead.
+8. Verify lock acquisition occurs before mutable configuration reads, SQLite application startup, scheduler startup, and any restore snapshot/cutover work.
+
+**Decision status:** candidate for implementation and independent review, not yet selected as the final production locking design. The prototype above must not be represented as repository test coverage or production certification.
