@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { existsSync } from 'node:fs';
+import { chmodSync, existsSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,20 @@ test('process lock excludes a second owner and can be reacquired after release',
     first.release(); // A previous owner must not release a successor's lock.
     assert.throws(() => acquireProcessLock(dir), /already owns this society/);
     next.release();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('process lock does not change permissions on an existing society data directory', { skip: process.platform === 'win32' }, async () => {
+  const dir = await makeTempDir();
+  try {
+    chmodSync(dir, 0o750);
+    const before = statSync(dir).mode & 0o777;
+    const lock = acquireProcessLock(dir);
+    const after = statSync(dir).mode & 0o777;
+    assert.equal(after, before, 'acquiring the lock must not alter existing data-directory permissions');
+    lock.release();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
