@@ -116,6 +116,7 @@ export async function preserveRestoreComponent(component) {
   if (component.priorExists) {
     if (rollbackHash === component.priorSha256) {
       await assertPathFingerprint(paths.target, null, 'Preserved target');
+      await syncDirectory(paths.target);
       return { preserved: true, alreadyApplied: true };
     }
     if (rollbackHash !== null) throw new Error('Rollback path contains an unknown generation; refusing to overwrite it.');
@@ -142,6 +143,7 @@ export async function installRestoreComponent(component) {
   if (component.candidateExists) {
     if (targetHash === component.candidateSha256) {
       await assertPathFingerprint(paths.staged, null, 'Consumed staged candidate');
+      await syncDirectory(paths.target);
       return { installed: true, alreadyApplied: true };
     }
     if (targetHash !== null) throw new Error('Install target contains an unknown generation; refusing to overwrite it.');
@@ -181,6 +183,7 @@ export async function rollbackRestoreComponent(component) {
     await assertPathFingerprint(paths.target, null, 'Previously absent target after rollback');
     if (rollbackHash !== null) throw new Error('Unexpected rollback data for a previously absent component.');
   }
+  await syncDirectory(paths.target);
   return { restored: true };
 }
 
@@ -197,6 +200,7 @@ export async function cleanupRestoreComponent(component) {
       throw new Error('Rollback copy does not match the recorded prior generation; refusing cleanup.');
     }
     // An absent rollback path means a previous cleanup attempt already completed.
+    await syncDirectory(paths.rollback);
   } else {
     await assertPathFingerprint(paths.rollback, null, 'Unexpected rollback generation');
   }
