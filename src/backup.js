@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { keyFingerprint, sha256Hex } from './crypto.js';
+import { assertProcessLock } from './process-lock.js';
 import { readTar, tarEnd, tarEntry } from './tar.js';
 
 /**
@@ -153,9 +154,10 @@ export async function verifyBackupMasterKey({ file, passphrase, masterKey, scrat
  * Restores a verified backup over the live data. The application must be stopped first.
  * Before touching live data it writes a 'pre-restore' backup (when safetyBackupDir is given),
  * stages everything in a folder inside dataDir, and only then swaps it into place.
- * @param {{ file: string, passphrase: string, masterKey: Buffer|null, dataDir: string, vaultDir: string, dbPath: string, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
+ * @param {{ file: string, passphrase: string, masterKey: Buffer|null, dataDir: string, vaultDir: string, dbPath: string, processLock: object, configDir?: string|null, safetyBackupDir?: string|null, appVersion?: string }} args
  */
-export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
+export async function restoreBackup({ file, passphrase, masterKey = null, dataDir, vaultDir, dbPath, processLock, configDir = null, safetyBackupDir = null, appVersion = '0.0.0' }) {
+  assertProcessLock(processLock, dataDir);
   const check = await verifyBackup({ file, passphrase, scratchDir: dataDir });
   if (!check.ok) throw new Error(`Backup failed verification: ${check.errors.join('; ')}`);
   await verifyBackupMasterKey({ file, passphrase, masterKey, scratchDir: dataDir });
