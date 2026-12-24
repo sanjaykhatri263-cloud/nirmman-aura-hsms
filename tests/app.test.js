@@ -704,6 +704,17 @@ describe('society app', () => {
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'RESOLVED'", maintenanceRequest.id).n, 1);
     const finalMemberTimeline = await member.get('/me/requests');
     assert.match(finalMemberTimeline.text, /Request resolved/);
+    const closedWorkOrdersPage = await chair.get('/admin/work-orders');
+    const lateLinkedJob = await chair.post('/admin/work-orders', {
+      _csrf: csrfOf(closedWorkOrdersPage.text),
+      member_request_id: String(maintenanceRequest.id),
+      title: 'Late job must be rejected',
+      description: 'A closed request must not receive a new linked job.',
+      asset_id: '', vendor_id: '', assignee_user_id: '', priority: 'MEDIUM', due_on: '', estimated_cost: '',
+    });
+    assert.equal(lateLinkedJob.status, 400);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ?', maintenanceRequest.id).n, 1);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'WORK_ORDER_LINKED'", maintenanceRequest.id).n, 1);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_CREATED' AND entity_id = ?", String(linkedJob.id)));
   });
 
