@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit.js';
+import { appendMemberRequestEvent, listMemberRequestEventsForResident } from '../member-request-events.js';
 import { istDate } from '../dates.js';
 import { many, one, run, transaction } from '../db.js';
 import { addDocumentVersion, confirmFields, documentCompleteness, readDocument, REQUIRED_FLAT_DOCS, storeNewDocument } from '../documents.js';
@@ -639,6 +640,35 @@ function acknowledgeNotice(r) {
   flashRedirect(r, '/me/notices', 'ok', 'Your acknowledgement has been recorded.');
 }
 
+function requestEventTimeline(events, legacyNote, legacyUpdatedAt) {
+  const labels = {
+    REQUEST_RECEIVED: 'Request received',
+    OWNER_ASSIGNED: 'Office owner assigned',
+    PROGRESS_UPDATED: 'Office update',
+    WORK_ORDER_LINKED: 'Maintenance job linked',
+    WORK_ORDER_STATUS_CHANGED: 'Maintenance job update',
+    RESOLVED: 'Request resolved',
+  };
+  if (events.length) {
+    return html`<ol class="request-progress-timeline">
+      ${events.map((event) => html`<li>
+        <strong>${labels[event.event_type] ?? 'Request update'}</strong>
+        <p>${event.member_message}</p>
+        <small class="muted">${fmtDateTime(event.created_at)}</small>
+      </li>`)}
+    </ol>`;
+  }
+  if (legacyNote) {
+    return html`<div class="request-progress-legacy">
+      <strong>Latest saved update</strong>
+      <p>${legacyNote}</p>
+      ${legacyUpdatedAt ? html`<small class="muted">Updated ${fmtDateTime(legacyUpdatedAt)}</small>` : ''}
+      <p class="muted">Earlier event history is not available for this older request.</p>
+    </div>`;
+  }
+  return html`<p class="muted">No progress events have been recorded yet.</p>`;
+}
+
 function requestsPage(r) {
   needFlat(r);
   const mine = many(r.c.db, `SELECT q.*, f.id AS feedback_id, f.rating AS feedback_rating, f.comment AS feedback_comment,
@@ -647,6 +677,13 @@ function requestsPage(r) {
       (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
     FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id = q.id
     WHERE q.user_id = ? ORDER BY q.id DESC LIMIT 50`, r.user.id);
+  const eventRows = listMemberRequestEventsForResident(r.c.db, mine.map((q) => q.id), r.user.id);
+  const eventsByRequest = new Map();
+  for (const event of eventRows) {
+    const items = eventsByRequest.get(event.request_id) ?? [];
+    items.push(event);
+    eventsByRequest.set(event.request_id, items);
+  }
   render(r, {
     title: 'Requests',
     body: html`
@@ -682,13 +719,13 @@ function requestsPage(r) {
       })}
       <h2>Your requests</h2>
       ${table(
-        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }, { label: 'Your feedback' }],
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Progress timeline' }, { label: 'Your feedback' }],
         mine.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           labelOf(REQUEST_LABEL, q.kind),
           html`${badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')}${q.resolved_at ? html`<br><small>Resolved ${fmtDate(q.resolved_at.slice(0,10))}</small>` : ''}`,
           q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked',
-          html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`,
+          requestEventTimeline(eventsByRequest.get(q.id) ?? [], q.progress_note, q.updated_at),
           q.feedback_id
             ? html`${badge('Feedback submitted','good')}<br><small>Rating: ${q.feedback_rating}/5</small>${q.feedback_comment ? html`<br>${q.feedback_comment}` : ''}`
             : q.status === 'DONE'
