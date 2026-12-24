@@ -101,3 +101,20 @@ Existing tests verify a successful fresh-folder restore, refusal of a corrupt/wr
 6. Record recovery outcome and exact backup/candidate identifiers without leaking secrets.
 
 **Disposition: high-priority release blocker pending implementation and fault-injection evidence.** This is a code-review finding based on the current implementation, not a claim of a production incident. No restore code or live data was changed during this review.
+
+
+## 8. Additional restore preflight finding: master-key mismatch is checked after cutover
+
+A review of `scripts/restore.js` shows that the restore CLI calls `restoreBackup()` first, then opens the restored database and compares its stored `key_fingerprint` with the configured `HSMS_MASTER_KEY`. If they differ, it prints a warning that stored documents cannot be opened. This check occurs after the database/vault/config replacement has already completed.
+
+The backup's encryption passphrase and the application's master key serve different purposes. Successfully decrypting and verifying the backup with `BACKUP_PASSPHRASE` does not establish that the configured `HSMS_MASTER_KEY` can decrypt the restored document vault.
+
+**Risk:** an operator can complete a destructive restore with a valid backup passphrase but the wrong application master key, and only then discover that the restored document payloads cannot be opened. This is a preflight-control gap; no such restore is known to have occurred.
+
+**Required remediation:** inspect the verified backup database in an isolated scratch location before cutover; read its stored key fingerprint; compare it with the configured master key fingerprint; fail closed before writing any live path if absent or mismatched (unless a separately designed, explicitly approved key-recovery workflow applies). Add a regression test with a valid backup passphrase and deliberately wrong master key that proves DB, WAL/SHM, vault and config bytes remain unchanged. Do not print or log keys or fingerprints unnecessarily.
+
+**Disposition: high-priority release blocker.** This is distinct from failure-atomic cutover: even a perfectly atomic switch must not switch to a generation whose documents the configured key cannot decrypt.
+
+## 9. Restore verification checklist expansion
+
+A successful restore should be followed by a read-only validation before the system is declared ready: database integrity and schema version; audit-chain verification; expected society identity; document inventory and decryption smoke test using the configured master key; config parse and required-key checks; no unexpected WAL/SHM residue; application startup health check; and a small synthetic read workflow. A restored generation that fails any mandatory check must remain quarantined and roll back, not be reported as successful.
