@@ -146,6 +146,16 @@ export function transitionRestoreJournal(journal, nextPhase, now = new Date()) {
   if (!NEXT_PHASES[journal.phase]?.includes(nextPhase)) {
     throw new Error(`Invalid restore journal transition: ${journal.phase} -> ${nextPhase}.`);
   }
+  if (nextPhase === 'INSTALLING' && journal.components.some((component) => component.state !== 'PRESERVED')) {
+    throw new Error('Every restore component must be preserved before installation begins.');
+  }
+  if (['VERIFYING', 'COMMITTED'].includes(nextPhase)
+    && journal.components.some((component) => component.state !== 'INSTALLED')) {
+    throw new Error('Every restore component must be installed before candidate verification or commit.');
+  }
+  if (nextPhase === 'ROLLED_BACK' && journal.components.some((component) => component.state !== 'RESTORED')) {
+    throw new Error('Every restore component must be restored before rollback is complete.');
+  }
   const updatedAt = now.toISOString();
   if (updatedAt < journal.updatedAt) throw new Error('Restore journal time cannot move backwards.');
   return validateRestoreJournal({ ...journal, phase: nextPhase, updatedAt });
@@ -159,7 +169,7 @@ export function transitionRestoreComponent(journal, name, nextState, now = new D
   const current = journal.components[index].state;
   const permitted = (current === 'PENDING' && journal.phase === 'PRESERVED' && nextState === 'PRESERVED')
     || (current === 'PRESERVED' && journal.phase === 'INSTALLING' && nextState === 'INSTALLED')
-    || (current === 'INSTALLED' && journal.phase === 'ROLLING_BACK' && nextState === 'RESTORED');
+    || (journal.phase === 'ROLLING_BACK' && ['PENDING', 'PRESERVED', 'INSTALLED'].includes(current) && nextState === 'RESTORED');
   if (!permitted) {
     throw new Error(`Invalid component transition for ${name}: ${current} -> ${nextState} during ${journal.phase}.`);
   }
