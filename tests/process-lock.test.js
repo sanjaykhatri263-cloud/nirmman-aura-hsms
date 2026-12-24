@@ -63,3 +63,49 @@ process.stdin.resume();`;
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('server acquires the lock before attempting to read mutable society configuration', async () => {
+  const dir = await makeTempDir();
+  const dataDir = join(dir, 'data');
+  const missingConfigDir = join(dir, 'not-created-config');
+  const serverPath = new URL('../src/server.js', import.meta.url);
+  try {
+    const result = spawn(process.execPath, [new URL(serverPath).pathname], {
+      env: { ...process.env, HSMS_DATA_DIR: dataDir, HSMS_CONFIG_DIR: missingConfigDir },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    result.stderr.setEncoding('utf8');
+    result.stderr.on('data', (chunk) => { stderr += chunk; });
+    const [code] = await once(result, 'exit');
+    assert.notEqual(code, 0);
+    assert.match(stderr, /society\.json|ENOENT/);
+    const lock = acquireProcessLock(dataDir);
+    lock.release();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('restore CLI acquires the lock before reading mutable society configuration', async () => {
+  const dir = await makeTempDir();
+  const dataDir = join(dir, 'data');
+  const missingConfigDir = join(dir, 'not-created-config');
+  const restorePath = new URL('../scripts/restore.js', import.meta.url);
+  try {
+    const child = spawn(process.execPath, [new URL(restorePath).pathname, join(dir, 'not-a-backup.hsmsbak'), '--yes'], {
+      env: { ...process.env, HSMS_DATA_DIR: dataDir, HSMS_CONFIG_DIR: missingConfigDir },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    const [code] = await once(child, 'exit');
+    assert.notEqual(code, 0);
+    assert.match(stderr, /society\.json|ENOENT/);
+    const lock = acquireProcessLock(dataDir);
+    lock.release();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
