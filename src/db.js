@@ -1045,11 +1045,26 @@ export function migrate(db) {
     AND (SELECT relation FROM users WHERE users.id = documents.uploaded_by) IS NOT NULL`);
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
-  const otpCleanup = run(db, `UPDATE notifications
-    SET body = 'One-time login code sent. The code is intentionally not retained.', error = NULL
-    WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
-      AND (body NOT LIKE '%intentionally not retained%' OR error IS NOT NULL)`);
-  if (otpCleanup.changes > 0) db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  // The durable marker makes the physical-erasure checkpoint restart-safe: a busy checkpoint
+  // must be retried on the next startup even though the redaction UPDATE then changes zero rows.
+  const otpCheckpointKey = 'otp_redaction_wal_checkpoint_pending';
+  transaction(db, () => {
+    const otpCleanup = run(db, `UPDATE notifications
+      SET body = 'One-time login code sent. The code is intentionally not retained.', error = NULL
+      WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
+        AND (body NOT LIKE '%intentionally not retained%' OR error IS NOT NULL)`);
+    if (otpCleanup.changes > 0) setMeta(db, otpCheckpointKey, '1');
+  });
+  if (getMeta(db, otpCheckpointKey) === '1') {
+    const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    const complete = checkpoint
+      && Number(checkpoint.busy) === 0
+      && (Number(checkpoint.log) < 0 || Number(checkpoint.checkpointed) >= Number(checkpoint.log));
+    if (!complete) {
+      throw new Error('OTP redaction WAL checkpoint is incomplete; retry database startup after readers release the WAL.');
+    }
+    transaction(db, () => run(db, 'DELETE FROM meta WHERE key = ?', otpCheckpointKey));
+  }
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
   if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
