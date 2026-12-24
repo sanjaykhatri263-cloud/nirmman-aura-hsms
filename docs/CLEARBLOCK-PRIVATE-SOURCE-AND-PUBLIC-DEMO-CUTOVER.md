@@ -156,3 +156,18 @@ Every item must be PASS with evidence, or the cutover is NO-GO.
 5. Do not merge, deploy, rename, privatize, archive, rewrite history or incur paid costs until the relevant explicit approval is given.
 
 **Current decision: NO-GO for cutover.** The plan is ready for review; the evidence, publication freeze, clean private source and artifact-only host are not yet complete.
+
+## 13. Follow-up audit evidence — 24 December 2026
+
+A fresh check after the v1.7 plan produced the following evidence:
+
+- Branch enumeration returned 201 refs over three non-empty pages (100 + 100 + 1), followed by an empty page. This is a verified ref inventory count only; it is not a scan of branch contents.
+- The Render static demo is still connected to the legacy public repository, tracks `main`, and has `autoDeploy=yes` with commit-triggered deployment. The build publishes `demo-site`. The publication freeze is therefore NOT IN PLACE.
+- The latest deploy record available remained the API-triggered deployment of commit `1e46a69e2178b284fb51b7e6a0d704dc2237d7d2`.
+- PRs #182, #197 and #198 remain draft and unmerged.
+- An attempt to acquire a full Git mirror from the available execution environment failed because the environment could not resolve GitHub's host. No complete mirror or Git bundle was acquired.
+
+**Interpretation:** branch count is verified, but branch-content scanning and full reachable-history scanning remain NOT RUN. Do not report the 201 refs as scanned. Tags, PR refs, forks, clones, caches, releases, all historical objects and all artifact surfaces remain to be inventoried and scanned.
+
+**Gate state:** publication freeze = NOT RUN / demonstrably not in place; all-ref content/history scan = NOT RUN; cutover = NO-GO. No source, hosting, visibility, deployment or PR settings were changed by this audit.
+
