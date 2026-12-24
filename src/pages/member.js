@@ -754,6 +754,7 @@ function postRequest(r) {
   if (body.length < 10) throw new UserError('Describe the request in at least 10 characters.');
   if (body.length > 2000) throw new UserError('Keep the request under 2,000 characters.');
   transaction(r.c.db, () => {
+    const now = new Date().toISOString();
     const { lastId } = run(
       r.c.db,
       'INSERT INTO member_requests (flat_id, user_id, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -762,8 +763,16 @@ function postRequest(r) {
       kind,
       body,
       'OPEN',
-      new Date().toISOString(),
+      now,
     );
+    appendMemberRequestEvent(r.c.db, {
+      requestId: lastId,
+      eventType: 'REQUEST_RECEIVED',
+      actorUserId: r.user.id,
+      memberMessage: 'Your request was received by the society office.',
+      eventKey: `request:${lastId}:received`,
+      createdAt: now,
+    });
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST', entity: 'member_requests', entityId: lastId, payload: { kind } });
   });
   flashRedirect(r, '/me/requests', 'ok', 'Sent to the office. You can see its status here.');
