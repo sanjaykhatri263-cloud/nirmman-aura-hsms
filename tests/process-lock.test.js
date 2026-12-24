@@ -14,12 +14,12 @@ import { makeTempDir } from './helpers.js';
 test('process lock excludes a second owner and can be reacquired after release', async () => {
   const dir = await makeTempDir();
   try {
-    const first = acquireProcessLock(dir);
-    assert.throws(() => acquireProcessLock(dir), /already owns this society/);
+    const first = acquireProcessLock(dir, join(dir, 'config'));
+    assert.throws(() => acquireProcessLock(dir, join(dir, 'config')), /already owns this society/);
     first.release();
-    const next = acquireProcessLock(dir);
+    const next = acquireProcessLock(dir, join(dir, 'config'));
     first.release(); // A previous owner must not release a successor's lock.
-    assert.throws(() => acquireProcessLock(dir), /already owns this society/);
+    assert.throws(() => acquireProcessLock(dir, join(dir, 'config')), /already owns this society/);
     next.release();
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -31,7 +31,7 @@ test('process lock does not change permissions on an existing society data direc
   try {
     chmodSync(dir, 0o750);
     const before = statSync(dir).mode & 0o777;
-    const lock = acquireProcessLock(dir);
+    const lock = acquireProcessLock(dir, join(dir, 'config'));
     const after = statSync(dir).mode & 0o777;
     assert.equal(after, before, 'acquiring the lock must not alter existing data-directory permissions');
     lock.release();
@@ -49,7 +49,7 @@ test('process lock refuses a pre-existing symbolic-link path', { skip: process.p
     targetDb.exec('CREATE TABLE sentinel (value TEXT); INSERT INTO sentinel VALUES (\'untouched\')');
     targetDb.close();
     symlinkSync(target, lockPath);
-    assert.throws(() => acquireProcessLock(dir), /not a regular file/);
+    assert.throws(() => acquireProcessLock(dir, join(dir, 'config')), /not a regular file/);
     assert.equal(lstatSync(lockPath).isSymbolicLink(), true);
     const checkDb = new (await import('node:sqlite')).DatabaseSync(target, { readOnly: true });
     assert.equal(checkDb.prepare('SELECT value FROM sentinel').get().value, 'untouched');
@@ -89,10 +89,10 @@ process.stdin.resume();`;
       });
     });
     assert.match(ready, /LOCK_HELD/);
-    assert.throws(() => acquireProcessLock(dir), /already owns this society/);
+    assert.throws(() => acquireProcessLock(dir, join(dir, 'config')), /already owns this society/);
     child.kill('SIGKILL');
     await once(child, 'exit');
-    const recovered = acquireProcessLock(dir);
+    const recovered = acquireProcessLock(dir, join(dir, 'config'));
     recovered.release();
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
@@ -120,7 +120,7 @@ test('server acquires the lock before attempting to read mutable society configu
     assert.notEqual(code, 0);
     assert.match(stderr, /society\.json|ENOENT/);
     assert.equal(existsSync(join(dataDir, '.hsms-process-lock.sqlite')), true, 'lock DB must exist before config parsing fails');
-    const lock = acquireProcessLock(dataDir);
+    const lock = acquireProcessLock(dataDir, missingConfigDir);
     lock.release();
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -144,7 +144,7 @@ test('restore CLI acquires the lock before reading mutable society configuration
     assert.notEqual(code, 0);
     assert.match(stderr, /society\.json|ENOENT/);
     assert.equal(existsSync(join(dataDir, '.hsms-process-lock.sqlite')), true, 'lock DB must exist before config parsing fails');
-    const lock = acquireProcessLock(dataDir);
+    const lock = acquireProcessLock(dataDir, missingConfigDir);
     lock.release();
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -183,7 +183,7 @@ process.stdin.once('data', () => {
     const owner = children[outcomes.indexOf('ACQUIRED')];
     owner.kill('SIGKILL');
     await once(owner, 'exit');
-    const recovered = acquireProcessLock(dir);
+    const recovered = acquireProcessLock(dir, join(dir, 'config'));
     recovered.release();
   } finally {
     for (const child of children) {
@@ -233,6 +233,32 @@ test('restore engine refuses database or vault targets outside the locked societ
     lock.release();
     await rm(dir, { recursive: true, force: true });
     await rm(other, { recursive: true, force: true });
+  }
+});
+
+test('restore engine refuses a config directory not covered by the active process lock', async () => {
+  const dir = await makeTempDir();
+  const lockedConfigDir = join(dir, 'config');
+  const otherConfigDir = join(dir, 'other-config');
+  const lock = acquireProcessLock(dir, lockedConfigDir);
+  try {
+    await assert.rejects(
+      () => restoreBackup({
+        file: join(dir, 'missing.hsmsbak'),
+        passphrase: 'not-used',
+        masterKey: null,
+        dataDir: dir,
+        vaultDir: join(dir, 'vault'),
+        dbPath: join(dir, 'hsms.db'),
+        configDir: otherConfigDir,
+        processLock: lock,
+      }),
+      /active society process lock is required/,
+    );
+    assert.equal(existsSync(join(dir, 'hsms.db')), false);
+  } finally {
+    lock.release();
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
