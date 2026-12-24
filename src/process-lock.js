@@ -8,6 +8,38 @@ function isContention(err) {
   return /database is locked|database is busy|SQLITE_BUSY|SQLITE_LOCKED/i.test(String(err?.message || ''));
 }
 
+function inspectConfigDirectory(configDir, { create = false } = {}) {
+  if (typeof configDir !== 'string' || !configDir) {
+    throw new Error('A stable society config directory is required when acquiring the process lock.');
+  }
+  const inputPath = resolve(configDir);
+  if (create) mkdirSync(inputPath, { recursive: true, mode: 0o700 });
+  const inputInfo = lstatSync(inputPath);
+  if (inputInfo.isSymbolicLink() || !inputInfo.isDirectory()) {
+    throw new Error('The society config path must be a real directory, not a symbolic link.');
+  }
+  const canonicalPath = realpathSync(inputPath);
+  const canonicalInfo = lstatSync(canonicalPath);
+  if (canonicalInfo.isSymbolicLink() || !canonicalInfo.isDirectory()
+    || canonicalInfo.dev !== inputInfo.dev || canonicalInfo.ino !== inputInfo.ino) {
+    throw new Error('The society config directory changed while it was being validated.');
+  }
+  return { inputPath, canonicalPath, dev: canonicalInfo.dev, ino: canonicalInfo.ino };
+}
+
+function assertConfigDirectoryIdentity(ownership) {
+  let current;
+  try {
+    current = inspectConfigDirectory(ownership.configInputPath);
+  } catch (error) {
+    throw new Error(`The locked society config directory is no longer safe: ${error.message}`, { cause: error });
+  }
+  if (current.canonicalPath !== ownership.configPath
+    || current.dev !== ownership.configDev || current.ino !== ownership.configIno) {
+    throw new Error('The locked society config directory was replaced after process-lock acquisition; refusing filesystem operations.');
+  }
+}
+
 /**
  * Holds an exclusive SQLite file lock for the lifetime of a server or restore operation.
  * The coordination database is permanent: release the SQLite transaction/connection, never
@@ -18,9 +50,11 @@ function isContention(err) {
  * @returns {{ path: string, release: () => void }}
  */
 export function acquireProcessLock(dataDir, configDir) {
-  if (typeof configDir !== 'string' || !configDir) throw new Error('A stable society config directory is required when acquiring the process lock.');
   mkdirSync(resolve(dataDir), { recursive: true, mode: 0o700 });
   const canonicalDir = realpathSync(resolve(dataDir));
+  // Pin the physical config directory as well as its canonical path. Creating a missing
+  // directory preserves bootstrap ordering while ensuring subsequent reads use this identity.
+  const configIdentity = inspectConfigDirectory(configDir, { create: true });
   // Do not chmod an existing society data directory: changing its permissions can break
   // mounted-volume access or other explicitly configured backup/operations processes.
   const path = join(canonicalDir, '.hsms-process-lock.sqlite');
@@ -69,9 +103,6 @@ export function acquireProcessLock(dataDir, configDir) {
       } catch (err) {
         closeError = err;
       }
-      // A successful rollback ends the exclusive transaction; a successful close also
-      // guarantees SQLite has released it. If both fail, retain ownership state so a caller
-      // can retry release rather than falsely treating this handle as safely released.
       if (!rollbackError || !closeError) {
         released = true;
         activeLocks.delete(handle);
@@ -83,24 +114,41 @@ export function acquireProcessLock(dataDir, configDir) {
       if (closeError) throw closeError;
     },
   };
-  activeLocks.set(handle, { path, configPath: resolve(configDir) });
+  activeLocks.set(handle, {
+    path,
+    configInputPath: configIdentity.inputPath,
+    configPath: configIdentity.canonicalPath,
+    configDev: configIdentity.dev,
+    configIno: configIdentity.ino,
+  });
   return handle;
 }
 
-/** Ensure a caller holds a live lock for this exact society data directory. */
+/** Ensure the active lock still refers to the same physical data and config directories. */
 export function assertProcessLock(processLock, dataDir, configDir) {
-  const expectedPath = join(realpathSync(resolve(dataDir)), '.hsms-process-lock.sqlite');
   const ownership = processLock && activeLocks.get(processLock);
-  if (!ownership || ownership.path !== expectedPath || typeof configDir !== 'string' || ownership.configPath !== resolve(configDir)) {
+  if (!ownership) throw new Error('An active society process lock is required before restoring live data.');
+  const expectedPath = join(realpathSync(resolve(dataDir)), '.hsms-process-lock.sqlite');
+  if (ownership.path !== expectedPath || typeof configDir !== 'string' || !configDir) {
     throw new Error('An active society process lock is required before restoring live data.');
+  }
+  assertConfigDirectoryIdentity(ownership);
+  let requested;
+  try {
+    requested = inspectConfigDirectory(configDir);
+  } catch (error) {
+    throw new Error(`The requested society config directory is not safe: ${error.message}`, { cause: error });
+  }
+  if (requested.canonicalPath !== ownership.configPath
+    || requested.dev !== ownership.configDev || requested.ino !== ownership.configIno) {
+    throw new Error('The requested config directory does not match the directory bound to the active process lock.');
   }
 }
 
 /** Return the canonical society directories bound to an active process lock. */
 export function getProcessLockScope(processLock) {
   const ownership = processLock && activeLocks.get(processLock);
-  if (!ownership) {
-    throw new Error('An active society process lock is required before restoring live data.');
-  }
+  if (!ownership) throw new Error('An active society process lock is required before restoring live data.');
+  assertConfigDirectoryIdentity(ownership);
   return { dataDir: dirname(ownership.path), configDir: ownership.configPath };
 }
