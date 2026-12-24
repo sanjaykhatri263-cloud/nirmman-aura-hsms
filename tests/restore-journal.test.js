@@ -1,0 +1,125 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  createRestoreJournal,
+  readRestoreJournal,
+  transitionRestoreJournal,
+  validateRestoreJournal,
+  writeRestoreJournal,
+} from '../src/restore-journal.js';
+
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+const HASH_C = 'c'.repeat(64);
+const HASH_D = 'd'.repeat(64);
+
+function makeJournal(root) {
+  return createRestoreJournal({
+    transactionId: '1'.repeat(32),
+    target: { dataDir: join(root, 'data'), configDir: join(root, 'config') },
+    candidate: {
+      backupSha256: HASH_A,
+      databaseSha256: HASH_B,
+      vaultInventorySha256: HASH_C,
+      configInventorySha256: HASH_D,
+    },
+    now: new Date('2026-12-24T08:00:00.000Z'),
+  });
+}
+
+test('restore journal validates required identity, absolute targets and candidate fingerprints', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
+  try {
+    const journal = makeJournal(root);
+    assert.equal(validateRestoreJournal(journal), journal);
+    assert.throws(() => validateRestoreJournal({ ...journal, version: 99 }), /version/);
+    assert.throws(() => validateRestoreJournal({ ...journal, transactionId: 'not-an-id' }), /transaction ID/);
+    assert.throws(() => validateRestoreJournal({ ...journal, target: { dataDir: 'relative', configDir: '/tmp/config' } }), /absolute/);
+    assert.throws(() => validateRestoreJournal({ ...journal, candidate: { ...journal.candidate, databaseSha256: 'bad' } }), /fingerprints/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('restore journal permits only forward commit or explicit rollback transitions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
+  try {
+    let journal = makeJournal(root);
+    const phases = ['PRESERVED', 'INSTALLING', 'VERIFYING', 'COMMITTED', 'CLEANING', 'COMPLETE'];
+    for (const phase of phases) {
+      journal = transitionRestoreJournal(journal, phase, new Date('2026-12-24T08:01:00.000Z'));
+      assert.equal(journal.phase, phase);
+    }
+    assert.throws(() => transitionRestoreJournal(journal, 'ROLLING_BACK'), /Invalid restore journal transition/);
+    assert.throws(() => transitionRestoreJournal(makeJournal(root), 'COMMITTED'), /Invalid restore journal transition/);
+
+    let rollback = transitionRestoreJournal(makeJournal(root), 'ROLLING_BACK');
+    rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK');
+    assert.equal(rollback.phase, 'ROLLED_BACK');
+    assert.throws(() => transitionRestoreJournal(rollback, 'PREPARED'), /Invalid restore journal transition/);
+    assert.throws(
+      () => transitionRestoreJournal(makeJournal(root), 'PRESERVED', new Date('2026-12-23T08:00:00.000Z')),
+      /time cannot move backwards/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('journal write is durable, private and round-trips validated state', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
+  try {
+    const directory = join(root, 'transactions');
+    await mkdir(directory, { mode: 0o700 });
+    const path = join(directory, 'restore.json');
+    const journal = makeJournal(root);
+    await writeRestoreJournal(path, journal);
+    const saved = await readRestoreJournal(path);
+    assert.deepEqual(saved, journal);
+    const stat = await (await import('node:fs/promises')).stat(path);
+    assert.equal(stat.mode & 0o777, 0o600);
+    const updated = transitionRestoreJournal(journal, 'ROLLING_BACK');
+    await writeRestoreJournal(path, updated);
+    assert.equal((await readRestoreJournal(path)).phase, 'ROLLING_BACK');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('journal reader rejects symlinks, malformed JSON and oversized files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
+  try {
+    const target = join(root, 'target.json');
+    const link = join(root, 'link.json');
+    await writeFile(target, '{}');
+    await symlink(target, link);
+    await assert.rejects(() => readRestoreJournal(link), /regular file/);
+
+    const malformed = join(root, 'malformed.json');
+    await writeFile(malformed, '{');
+    await assert.rejects(() => readRestoreJournal(malformed), /unreadable or malformed/);
+
+    const large = join(root, 'large.json');
+    await writeFile(large, ' '.repeat(64 * 1024 + 1));
+    await assert.rejects(() => readRestoreJournal(large), /size limit/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('journal writer refuses to replace a symbolic-link target', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'restore-journal-'));
+  try {
+    const target = join(root, 'target.json');
+    const link = join(root, 'link.json');
+    await writeFile(target, 'untouched');
+    await symlink(target, link);
+    await assert.rejects(() => writeRestoreJournal(link, makeJournal(root)), /regular file/);
+    assert.equal(await readFile(target, 'utf8'), 'untouched');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
