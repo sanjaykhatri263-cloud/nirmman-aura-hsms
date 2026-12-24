@@ -224,7 +224,7 @@ test('restore refuses a backup that fails verification and leaves the live datab
     const dbPath = join(dst, 'hsms.db');
     await writeFile(dbPath, 'LIVE DATA THAT MUST SURVIVE');
     await assert.rejects(
-      restoreBackup({ file: out.file, passphrase: 'wrong wrong wrong', masterKey: vaultKey, dataDir: dst, vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config') }),
+      restoreWithLock({ file: out.file, passphrase: 'wrong wrong wrong', masterKey: vaultKey, dataDir: dst, vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config') }),
       /failed verification/,
     );
     assert.equal(await readFile(dbPath, 'utf8'), 'LIVE DATA THAT MUST SURVIVE');
@@ -254,7 +254,7 @@ test('restore refuses a mismatched or missing master key before changing live da
     await writeFile(join(dst, 'config', 'live.json'), liveConfigBytes);
 
     await assert.rejects(
-      restoreBackup({
+      restoreWithLock({
         file: out.file, passphrase: PASS, masterKey: randomBytes(32), dataDir: dst,
         vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config'),
       }),
@@ -265,7 +265,7 @@ test('restore refuses a mismatched or missing master key before changing live da
     assert.deepEqual(await readFile(join(dst, 'config', 'live.json')), liveConfigBytes);
 
     await assert.rejects(
-      restoreBackup({
+      restoreWithLock({
         file: out.file, passphrase: PASS, dataDir: dst,
         vaultDir: join(dst, 'vault'), dbPath, configDir: join(dst, 'config'),
       }),
@@ -287,7 +287,7 @@ test('restore over a live database first writes a verified pre-restore backup', 
     const out = await createBackup({ db, vaultDir, configDir, backupDir: join(src, 'b'), passphrase: PASS });
     const dbPath = join(dst, 'hsms.db');
     openTestDb(dst).close();
-    const restored = await restoreBackup({
+    const restored = await restoreWithLock({
       file: out.file,
       passphrase: PASS,
       masterKey: vaultKey,
