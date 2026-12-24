@@ -400,12 +400,18 @@ export async function restoreBackup({
     const journalPath = join(journalDir, `${transactionId}.json`);
     if (typeof onStep === 'function') await onStep('before-journal-create', { transactionId, journalPath });
 
-    journalCreated = true;
+    // Mark staged files as journal-owned only after the first journal write has
+    // completed successfully. If journal creation itself fails, the catch block
+    // must remove the private candidate files because no recovery record exists yet.
+    const transactionOnStep = async (step, details) => {
+      if (step === 'after-journal-create') journalCreated = true;
+      if (typeof onStep === 'function') await onStep(step, details);
+    };
     result = await executeRestoreTransaction({
       journalPath,
       journal,
       processLock,
-      onStep,
+      onStep: transactionOnStep,
       verifyCandidate: async () => {
         if ((await fingerprintRestorePath(liveWalPath)) !== null || (await fingerprintRestorePath(liveShmPath)) !== null) {
           throw new Error('Stale SQLite WAL/SHM sidecar files remain after candidate install.');
