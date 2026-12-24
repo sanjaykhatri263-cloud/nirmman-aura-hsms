@@ -632,6 +632,8 @@ describe('society app', () => {
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'PROGRESS_UPDATED'", progressRequest.id).n, 2);
     const memberExport = await member.get('/me/export.json');
     assert.match(memberExport.text, /progress_note/);
+    assert.match(memberExport.text, /The ownership and area records are being checked/);
+    assert.match(memberExport.text, /"events":\[/);
     const closeAgain = await chair.post(`/admin/requests/${progressRequest.id}/done`, { _csrf: csrfOf(progressPage.text) });
     assert.equal(closeAgain.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
