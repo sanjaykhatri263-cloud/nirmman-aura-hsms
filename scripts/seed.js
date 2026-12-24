@@ -19,27 +19,11 @@ import { isValidIdentifier, normalizeIdentifier } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 import { one, run, transaction } from '../src/db.js';
 import { maskRecipient } from '../src/notify.js';
+import { loadPrivateCommitteeRoster } from '../src/private-committee-roster.js';
 import { syncComplianceCalendar } from '../src/ops.js';
 
 const FLOORS = 5;
 const FLATS_PER_FLOOR = 10;
-const SOURCE_ROSTER = [
-  ['श्री विवेक शिंदे','PRESIDENT','OFFICE_BEARER'],
-  ['श्री जयचंद देसाई','SECRETARY','OFFICE_BEARER'],
-  ['श्री नागनाथ दिंडोरे','TREASURER','OFFICE_BEARER'],
-  ['श्री कुमार कोंडे','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री सचिन झेंडे','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री स्वप्निल येऱळे','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री सुधीर कदम','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री चेतन पाटील','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री रोहित पेडणेकर','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री विठ्ठल वीर','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री मनोज पाटील','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['सौ. प्रिया पाटील','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['सौ. अन्नपूर्णा चासकर','COMMITTEE_MEMBER','COMMITTEE_MEMBER'],
-  ['श्री शंतनू दाभोळे','COMMITTEE_MEMBER','COOPTED_MEMBER'],
-  ['श्री सत्यजित शिंदे','COMMITTEE_MEMBER','COOPTED_MEMBER'],
-];
 const DEMO_RATES = [
   { code: 'MAINT', label: 'Maintenance (DEMO, per sq ft)', basis: 'SQFT', rate: 250 },
   { code: 'SINK', label: 'Sinking fund (DEMO)', basis: 'FLAT', rate: 30000 },
@@ -69,6 +53,11 @@ function main() {
   }
 
   const config = loadConfig();
+  // Optional source roster must be supplied as a private file outside the repository.
+  // Demo builds explicitly disable roster import and never read customer roster data.
+  const sourceRoster = contact && !demo && !process.argv.includes('--no-source-roster')
+    ? loadPrivateCommitteeRoster(process.env.HSMS_COMMITTEE_ROSTER_FILE, config.rootDir)
+    : [];
   const app = createApp(config);
   try {
     const { db } = app.c;
@@ -129,13 +118,12 @@ function main() {
           now,
         );
       }
-      if (initialChairmanId && !process.argv.includes('--no-source-roster')) {
-        const source = 'WhatsApp committee roster screenshot shared 2026-12-23';
-        const note = 'Transcribed from the supplied image. Confirm exact spelling, designation, term dates and appointment resolution before independent verification.';
-        for (const [personName, officeRole, membershipKind] of SOURCE_ROSTER) {
-          run(db, "INSERT INTO committee_roster(person_name,office_role,membership_kind,term_start,term_end,source_reference,note,review_status,created_by,created_at) VALUES(?,?,?,NULL,NULL,?,?,'PENDING',?,?)", personName, officeRole, membershipKind, source, note, initialChairmanId, now);
+      if (initialChairmanId && sourceRoster.length > 0) {
+        for (const member of sourceRoster) {
+          run(db, "INSERT INTO committee_roster(person_name,office_role,membership_kind,term_start,term_end,source_reference,note,review_status,created_by,created_at) VALUES(?,?,?,NULL,NULL,?,?, 'PENDING',?,?)",
+            member.person_name, member.office_role, member.membership_kind, member.source_reference, member.note, initialChairmanId, now);
         }
-        appendAudit(db, { actorId: initialChairmanId, action: 'COMMITTEE_ROSTER_SOURCE_IMPORTED', entity: 'committee_roster', payload: { count: SOURCE_ROSTER.length, source } });
+        appendAudit(db, { actorId: initialChairmanId, action: 'COMMITTEE_ROSTER_SOURCE_IMPORTED', entity: 'committee_roster', payload: { count: sourceRoster.length, source: 'private external roster file' } });
       }
       appendAudit(db, { actorId: null, action: 'SEED', entity: 'system', payload: { flats, demo, chairman: Boolean(contact), committeeRosterImported: Boolean(initialChairmanId) } });
       console.log(`Created ${flats} flats in wings ${wings.join(', ')}. Carpet areas are 0 until you enter them.`);
@@ -143,7 +131,7 @@ function main() {
 
     if (contact) console.log(`Chairman login created for ${maskRecipient(contact)}. Sign in at ${config.publicUrl}/login.`);
     if (demo) console.log('Demo data added: DEMO rates, a demo member on flat A-304 and a source-transcribed pending committee roster. Do not use this database for the real society.');
-    if (initialChairmanId && !process.argv.includes('--no-source-roster')) console.log(`Imported ${SOURCE_ROSTER.length} committee names as PENDING source records; no term dates or legal status have been assumed.`);
+    if (initialChairmanId && sourceRoster.length > 0) console.log(`Imported ${sourceRoster.length} private source-roster records as PENDING; no term dates or legal status have been assumed.`);
     const sync = syncComplianceCalendar(app.c);
     console.log(`Compliance calendar: ${sync.inserted} rows added for ${sync.fy}.`);
     if (!demo) console.log('Next: enter the monthly rates on the Billing page, then each flat\'s carpet area.');
