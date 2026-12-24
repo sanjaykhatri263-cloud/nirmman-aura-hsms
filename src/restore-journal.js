@@ -71,7 +71,7 @@ export function validateRestoreJournal(journal) {
   const names = new Set();
   const allPaths = new Set();
   for (const component of journal.components) {
-    if (!hasOnlyKeys(component, ['name', 'target', 'staged', 'rollback', 'priorExists', 'priorSha256', 'candidateSha256', 'state'])) {
+    if (!hasOnlyKeys(component, ['name', 'target', 'staged', 'rollback', 'priorExists', 'priorSha256', 'candidateExists', 'candidateSha256', 'state'])) {
       throw new Error('Restore journal component contains unsupported fields.');
     }
     if (typeof component.name !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(component.name) || names.has(component.name)) {
@@ -96,7 +96,8 @@ export function validateRestoreJournal(journal) {
     if (!withinRoot) throw new Error(`Restore component target is outside the locked society directories: ${component.name}.`);
     if (typeof component.priorExists !== 'boolean'
       || (component.priorExists ? !HASH.test(component.priorSha256 || '') : component.priorSha256 !== null)
-      || !HASH.test(component.candidateSha256 || '')
+      || typeof component.candidateExists !== 'boolean'
+      || (component.candidateExists ? !HASH.test(component.candidateSha256 || '') : component.candidateSha256 !== null)
       || !COMPONENT_STATES.includes(component.state)) {
       throw new Error(`Restore journal component fingerprints or state are invalid: ${component.name}.`);
     }
@@ -149,7 +150,8 @@ export function createRestoreJournal({ transactionId = randomBytes(16).toString(
       rollback: resolve(component.rollback),
       priorExists: component.priorExists,
       priorSha256: component.priorExists ? component.priorSha256 : null,
-      candidateSha256: component.candidateSha256,
+      candidateExists: component.candidateExists,
+      candidateSha256: component.candidateExists ? component.candidateSha256 : null,
       state: 'PENDING',
     })),
   });
