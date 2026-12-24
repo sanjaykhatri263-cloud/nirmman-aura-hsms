@@ -67,13 +67,13 @@ test('restore journal permits only forward commit or explicit rollback transitio
     assert.throws(() => transitionRestoreJournal(makeJournal(root), 'COMMITTED'), /Invalid restore journal transition/);
 
     let componentJournal = transitionRestoreJournal(makeJournal(root), 'PRESERVED');
-    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'PRESERVED');
+    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'PRESERVED', new Date('2026-12-24T08:01:10.000Z'));
     componentJournal = transitionRestoreJournal(componentJournal, 'INSTALLING');
-    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'INSTALLED');
+    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'INSTALLED', new Date('2026-12-24T08:01:20.000Z'));
     componentJournal = transitionRestoreJournal(componentJournal, 'ROLLING_BACK');
-    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'RESTORED');
+    componentJournal = transitionRestoreComponent(componentJournal, 'database', 'RESTORED', new Date('2026-12-24T08:01:30.000Z'));
     assert.equal(componentJournal.components.find((item) => item.name === 'database').state, 'RESTORED');
-    assert.throws(() => transitionRestoreComponent(componentJournal, 'vault', 'RESTORED'), /Invalid component transition/);
+    assert.throws(() => transitionRestoreComponent(componentJournal, 'vault', 'RESTORED', new Date('2026-12-24T08:01:30.000Z')), /Invalid component transition/);
 
     let rollback = transitionRestoreJournal(makeJournal(root), 'ROLLING_BACK');
     rollback = transitionRestoreJournal(rollback, 'ROLLED_BACK');
@@ -100,7 +100,7 @@ test('journal write is durable, private and round-trips validated state', async 
     assert.deepEqual(saved, journal);
     const stat = await (await import('node:fs/promises')).stat(path);
     assert.equal(stat.mode & 0o777, 0o600);
-    const updated = transitionRestoreJournal(journal, 'ROLLING_BACK');
+    const updated = transitionRestoreJournal(journal, 'ROLLING_BACK', new Date('2026-12-24T08:01:00.000Z'));
     await writeRestoreJournal(path, updated);
     assert.equal((await readRestoreJournal(path)).phase, 'ROLLING_BACK');
   } finally {
