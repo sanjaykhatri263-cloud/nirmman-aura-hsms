@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRestoreJournal, readRestoreJournal, transitionRestoreJournal, transitionRestoreComponent, writeRestoreJournal } from '../src/restore-journal.js';
 import { fingerprintRestorePath } from '../src/restore-engine.js';
 import { executeRestoreTransaction, recoverRestoreTransaction } from '../src/restore-transaction.js';
+import { installRestoreComponent, preserveRestoreComponent } from '../src/restore-engine.js';
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'restore-transaction-'));
@@ -89,10 +90,8 @@ test('startup recovery rolls back a crash after one component was preserved', as
     journal = transitionRestoreJournal(journal, 'PRESERVED');
     await writeRestoreJournal(journalPath, journal);
     const first = journal.components[0];
-    const { preserveRestoreComponent } = await import('../src/restore-engine.js');
     await preserveRestoreComponent(first);
-    journal = transitionRestoreComponent(journal, first.name, 'PRESERVED');
-    await writeRestoreJournal(journalPath, journal);
+    // Simulate process death after the rename but before the component state is journaled.
     const result = await recoverRestoreTransaction({ journalPath });
     assert.equal(result.phase, 'ROLLED_BACK');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
@@ -111,7 +110,6 @@ test('startup recovery resumes committed cleanup without rolling back the candid
     journal = transitionRestoreJournal(journal, 'PRESERVED');
     await writeRestoreJournal(journalPath, journal);
     for (const c of journal.components) {
-      const { preserveRestoreComponent } = await import('../src/restore-engine.js');
       await preserveRestoreComponent(c);
       journal = transitionRestoreComponent(journal, c.name, 'PRESERVED');
       await writeRestoreJournal(journalPath, journal);
@@ -119,9 +117,7 @@ test('startup recovery resumes committed cleanup without rolling back the candid
     journal = transitionRestoreJournal(journal, 'INSTALLING');
     await writeRestoreJournal(journalPath, journal);
     for (const c of journal.components) {
-      const { installRestoreComponent } = await import('../src/restore-engine.js');
-      const { installRestoreComponent: install } = await import('../src/restore-engine.js');
-      await install(c);
+      await installRestoreComponent(c);
       journal = transitionRestoreComponent(journal, c.name, 'INSTALLED');
       await writeRestoreJournal(journalPath, journal);
     }
