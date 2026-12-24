@@ -2007,3 +2007,8 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
     padding-left: 1.35rem;
   }
 }
+
+
+/* Progressive-install controls remain hidden until the matching platform supports them. */
+[data-pwa-install][hidden], [data-ios-install-hint][hidden] { display: none !important; }
+[data-ios-install-hint] { max-width: 15rem; color: var(--muted, #9aa8bb); font-size: .75rem; line-height: 1.35; }
