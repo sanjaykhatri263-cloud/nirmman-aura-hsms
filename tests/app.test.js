@@ -617,7 +617,7 @@ describe('society app', () => {
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
     assert.equal(request.status, 'OPEN');
-    run(app.c.db, 'UPDATE member_requests SET created_at = ? WHERE id = ?', new Date(Date.now() - 10 * 86400000).toISOString(), request.id);
+    run(app.c.db, 'UPDATE member_requests SET created_at = ?, progress_note = ?, updated_at = ? WHERE id = ?', new Date(Date.now() - 10 * 86400000).toISOString(), 'Legacy progress note retained from before the timeline rollout.', new Date().toISOString(), request.id);
     const page = await chair.get('/admin/requests');
     assert.equal(page.status, 200);
     assert.match(page.text, /Society service desk/);
@@ -645,6 +645,8 @@ describe('society app', () => {
     assert.equal(assigned.status, 303);
     assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 1);
+    const memberHistoryWithLegacy = await member.get('/me/requests');
+    assert.match(memberHistoryWithLegacy.text, /Legacy progress note retained from before the timeline rollout/, 'a legacy progress note remains visible alongside newer event history');
     const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id;
     const reassignPage = await chair.get('/admin/requests');
     const reassigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(reassignPage.text), assignee_user_id: String(secretaryId) });
