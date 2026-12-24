@@ -12,8 +12,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { restoreBackup } from '../src/backup.js';
 import { APP_VERSION, loadConfig } from '../src/config.js';
-import { keyFingerprint } from '../src/crypto.js';
-import { getMeta, openDatabase } from '../src/db.js';
 
 function isAlive(pid) {
   try {
@@ -39,6 +37,7 @@ async function main() {
   const result = await restoreBackup({
     file: resolve(file),
     passphrase: config.backupPassphrase,
+    masterKey: config.masterKey,
     dataDir: config.dataDir,
     vaultDir: config.vaultDir,
     dbPath: config.dbPath,
@@ -49,19 +48,6 @@ async function main() {
   console.log(`Restored ${result.vaultFiles} vault files and ${result.configFiles} config files.`);
   if (result.preRestoreBackup) console.log(`The data from before the restore was saved as: ${result.preRestoreBackup}`);
 
-  if (config.masterKey) {
-    const db = openDatabase(config.dbPath);
-    try {
-      const stored = getMeta(db, 'key_fingerprint');
-      if (stored && stored !== keyFingerprint(config.masterKey)) {
-        console.warn(
-          'WARNING: this backup was made with a different HSMS_MASTER_KEY. Set the original key before starting the server, or the stored documents cannot be opened.',
-        );
-      }
-    } finally {
-      db.close();
-    }
-  }
   console.log('Restore complete. Start the server again.');
 }
 
