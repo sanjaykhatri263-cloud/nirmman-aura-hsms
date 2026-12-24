@@ -128,7 +128,8 @@ export function extractBuiltinPdfText(buffer) {
           content = inflated.toString('latin1');
         }
       } catch {
-        // A failed/oversized compressed stream is skipped, never parsed as plain text.
+        // A failed/oversized compressed stream exhausts the aggregate budget; stop scanning it.
+        inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
       }
     } else {
       content = raw.toString('latin1');
