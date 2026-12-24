@@ -36,6 +36,7 @@ test('restore journal validates required identity, absolute targets and candidat
     const journal = makeJournal(root);
     assert.equal(validateRestoreJournal(journal), journal);
     assert.throws(() => validateRestoreJournal({ ...journal, version: 99 }), /version/);
+    assert.throws(() => validateRestoreJournal({ ...journal, passphrase: 'must-not-be-persisted' }), /unsupported fields/);
     assert.throws(() => validateRestoreJournal({ ...journal, transactionId: 'not-an-id' }), /transaction ID/);
     assert.throws(() => validateRestoreJournal({ ...journal, target: { dataDir: 'relative', configDir: '/tmp/config' } }), /absolute/);
     assert.throws(() => validateRestoreJournal({ ...journal, candidate: { ...journal.candidate, databaseSha256: 'bad' } }), /fingerprints/);
