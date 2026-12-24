@@ -12,6 +12,11 @@ import { inflateSync } from 'node:zlib';
 
 let enginesPromise = null;
 
+const MAX_PDF_STREAM_BYTES = 1024 * 1024;
+const MAX_BUILTIN_PDF_TEXT_BYTES = 2 * 1024 * 1024;
+const MAX_PROCESS_STDOUT_BYTES = 2 * 1024 * 1024;
+const MAX_PROCESS_STDERR_BYTES = 256 * 1024;
+
 /**
  * Detects which external tools exist. Cached after the first call. Never throws.
  * @returns {Promise<{ pdftotext: boolean, tesseract: boolean, tesseractLangs: string[] }>}
@@ -101,13 +106,23 @@ export function extractBuiltinPdfText(buffer) {
     const end = latin.indexOf('endstream', start);
     if (end === -1) break;
     const raw = buffer.subarray(start, end);
+    const streamHeader = latin.slice(Math.max(0, idx - 256), idx);
+    const compressed = /\\/FlateDecode\\b/.test(streamHeader);
     let content;
     try {
-      content = inflateSync(raw).toString('latin1');
+      content = inflateSync(raw, { maxOutputLength: MAX_PDF_STREAM_BYTES }).toString('latin1');
     } catch {
-      content = raw.toString('latin1');
+      // Never fall back to treating a failed compressed stream as plain text. A decompression
+      // limit or malformed stream is skipped; uploaded bytes are still retained in the vault.
+      content = compressed ? '' : raw.toString('latin1');
     }
-    lines.push(...textOperators(content));
+    if (content) {
+      for (const line of textOperators(content)) {
+        const remaining = MAX_BUILTIN_PDF_TEXT_BYTES - lines.reduce((sum, item) => sum + item.length, 0);
+        if (remaining <= 0) break;
+        lines.push(line.slice(0, remaining));
+      }
+    }
     idx = end + 9;
   }
   return lines.join('\n');
@@ -154,6 +169,14 @@ function capture(cmd, args, timeoutMs = 5000) {
     let stdout = '';
     let stderr = '';
     let child;
+    let outputExceeded = false;
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
     try {
       child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch {
@@ -161,15 +184,27 @@ function capture(cmd, args, timeoutMs = 5000) {
       return;
     }
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
-    child.on('error', () => {
-      clearTimeout(timer);
-      resolve({ code: -1, stdout, stderr });
+    child.stdout.on('data', (d) => {
+      const remaining = MAX_PROCESS_STDOUT_BYTES - Buffer.byteLength(stdout);
+      if (d.length > remaining) {
+        stdout += d.subarray(0, Math.max(0, remaining)).toString('utf8');
+        outputExceeded = true;
+        child.kill('SIGKILL');
+      } else stdout += d.toString('utf8');
     });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code: code ?? -1, stdout, stderr });
+    child.stderr.on('data', (d) => {
+      const remaining = MAX_PROCESS_STDERR_BYTES - Buffer.byteLength(stderr);
+      if (d.length > remaining) {
+        stderr += d.subarray(0, Math.max(0, remaining)).toString('utf8');
+        outputExceeded = true;
+        child.kill('SIGKILL');
+      } else stderr += d.toString('utf8');
     });
+    child.on('error', () => finish({ code: -1, stdout, stderr: outputExceeded ? 'Process output limit exceeded.' : stderr }));
+    child.on('close', (code) => finish({
+      code: outputExceeded ? -1 : (code ?? -1),
+      stdout,
+      stderr: outputExceeded ? 'Process output limit exceeded.' : stderr,
+    }));
   });
 }
