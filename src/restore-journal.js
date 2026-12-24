@@ -217,7 +217,10 @@ export async function readRestoreJournal(journalPath) {
     const info = await handle.stat();
     if (!info.isFile()) throw new Error('Restore journal is not a regular file.');
     if (info.size > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
-    const parsed = JSON.parse(await handle.readFile('utf8'));
+    const buffer = Buffer.alloc(MAX_JOURNAL_BYTES + 1);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    if (bytesRead > MAX_JOURNAL_BYTES) throw new Error('Restore journal exceeds the size limit.');
+    const parsed = JSON.parse(buffer.subarray(0, bytesRead).toString('utf8'));
     return validateRestoreJournal(parsed);
   } catch (err) {
     if (err.code === 'ELOOP') throw new Error('Restore journal is not a regular file.');
