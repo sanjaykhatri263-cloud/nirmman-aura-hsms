@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v46 adds procurement decision lineage and preserves committee controls and legacy migration history',()=>{
+test('schema v47 adds member-safe request history and preserves existing records',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -16,7 +16,7 @@ test('schema v46 adds procurement decision lineage and preserves committee contr
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,46);
+  assert.equal(one(db,'PRAGMA user_version').user_version,47);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(db.prepare('PRAGMA table_info(procurement_requests)').all().some(column=>column.name==='resolution_id'));
   assert.ok(db.prepare('PRAGMA index_list(procurement_requests)').all().some(index=>index.name==='procurement_requests_resolution_idx'));
@@ -25,6 +25,10 @@ test('schema v46 adds procurement decision lineage and preserves committee contr
   assert.ok(db.prepare('PRAGMA table_info(vouchers)').all().some(column=>column.name==='vendor_id'));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='vendor_invoice_voucher_links'"));
   assert.ok(db.prepare('PRAGMA table_info(member_requests)').all().some(column=>column.name==='resolved_at'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index=>index.name==='member_request_events_history_idx'));
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_update'").get());
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_delete'").get());
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_feedback'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='notice_acknowledgements'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='utility_invoice_lines'"));
