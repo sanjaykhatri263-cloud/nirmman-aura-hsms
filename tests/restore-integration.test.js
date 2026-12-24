@@ -225,6 +225,70 @@ test('staging failure cleans only candidate files, creates no journal, and leave
   }
 });
 
+test('post-rename journal failure preserves every referenced candidate and recovery rolls back safely', async () => {
+  const { target, candidateSrc, backup, prior } = await buildTwoGenerationFixtures();
+  const lock = acquireProcessLock(target.dataDir, target.configDir);
+  let journalPath = null;
+  const stagedPaths = [];
+  try {
+    await assert.rejects(
+      () => restoreBackup({
+        file: backup.file,
+        passphrase: PASS,
+        masterKey: target.masterKey,
+        dataDir: target.dataDir,
+        vaultDir: target.vaultDir,
+        dbPath: target.dbPath,
+        configDir: target.configDir,
+        processLock: lock,
+        onStep: async (step, details) => {
+          if (step === 'after-stage') stagedPaths.push(...details.stagedPaths);
+          if (step === 'after-journal-rename') {
+            journalPath = join(target.dataDir, RESTORE_JOURNAL_DIRNAME, `${details.transactionId}.json`);
+            throw new Error('injected failure after final journal rename');
+          }
+        },
+      }),
+      /injected failure after final journal rename/,
+    );
+
+    assert.ok(journalPath, 'the final journal path must have been captured');
+    const installed = await readRestoreJournal(journalPath);
+    assert.equal(installed.phase, 'PREPARED');
+    assert.ok(stagedPaths.length > 0);
+    for (const path of stagedPaths) {
+      assert.equal(existsSync(path), true, `staged candidate must be preserved: ${path}`);
+    }
+    for (const component of installed.components.filter((item) => item.candidateExists)) {
+      assert.equal(
+        await fingerprintRestorePath(component.staged),
+        component.candidateSha256,
+        `journal candidate must remain intact: ${component.name}`,
+      );
+    }
+
+    const recovered = await recoverPendingRestoreTransactions({ processLock: lock });
+    assert.equal(recovered.recovered, true);
+    assert.equal(recovered.phase, 'ROLLED_BACK');
+    assert.equal((await readRestoreJournal(journalPath)).phase, 'ROLLED_BACK');
+
+    const after = await snapshotLive(target);
+    assert.equal(after.generation, 'old');
+    assert.equal(after.audit.ok, true);
+    assert.equal(after.audit.head, prior.audit.head);
+    assert.deepEqual(after.dbBytes, prior.dbBytes);
+    assert.deepEqual(after.walBytes, prior.walBytes);
+    assert.deepEqual(after.shmBytes, prior.shmBytes);
+    assert.deepEqual(after.vaultFiles, prior.vaultFiles);
+    assert.equal(after.societyJson, prior.societyJson);
+    assert.equal(after.rulesJson, prior.rulesJson);
+    assert.equal(after.unrelatedJson, prior.unrelatedJson);
+  } finally {
+    lock.release();
+    await cleanupFixtures(target, candidateSrc);
+  }
+});
+
 for (const faultStep of [
   'after-preserve-fs:database',
   'after-install-fs:database',
