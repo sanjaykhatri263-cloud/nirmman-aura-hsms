@@ -5,15 +5,8 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const RESTORE_JOURNAL_VERSION = 1;
 export const RESTORE_PHASES = Object.freeze([
-  'PREPARED',
-  'PRESERVED',
-  'INSTALLING',
-  'VERIFYING',
-  'COMMITTED',
-  'CLEANING',
-  'COMPLETE',
-  'ROLLING_BACK',
-  'ROLLED_BACK',
+  'PREPARED', 'PRESERVED', 'INSTALLING', 'VERIFYING', 'COMMITTED',
+  'CLEANING', 'COMPLETE', 'ROLLING_BACK', 'ROLLED_BACK',
 ]);
 
 const NEXT_PHASES = Object.freeze({
@@ -50,7 +43,9 @@ export function validateRestoreJournal(journal) {
     throw new Error('Restore journal timestamps are invalid.');
   }
   const target = journal.target;
-  if (!target || typeof target !== 'object' || !isAbsolute(target.dataDir) || !isAbsolute(target.configDir)) {
+  if (!target || typeof target !== 'object'
+    || typeof target.dataDir !== 'string' || !isAbsolute(target.dataDir)
+    || typeof target.configDir !== 'string' || !isAbsolute(target.configDir)) {
     throw new Error('Restore journal target paths must be absolute.');
   }
   const candidate = journal.candidate;
@@ -69,6 +64,10 @@ export function validateRestoreJournal(journal) {
  * document contents in a restore journal.
  */
 export function createRestoreJournal({ transactionId = randomBytes(16).toString('hex'), target, candidate, now = new Date() }) {
+  if (typeof target?.dataDir !== 'string' || !target.dataDir
+    || typeof target?.configDir !== 'string' || !target.configDir) {
+    throw new Error('Restore journal target directories are required.');
+  }
   const timestamp = now.toISOString();
   return validateRestoreJournal({
     version: RESTORE_JOURNAL_VERSION,
@@ -76,7 +75,7 @@ export function createRestoreJournal({ transactionId = randomBytes(16).toString(
     phase: 'PREPARED',
     createdAt: timestamp,
     updatedAt: timestamp,
-    target: { dataDir: resolve(target?.dataDir || ''), configDir: resolve(target?.configDir || '') },
+    target: { dataDir: resolve(target.dataDir), configDir: resolve(target.configDir) },
     candidate: {
       backupSha256: candidate?.backupSha256,
       databaseSha256: candidate?.databaseSha256,
