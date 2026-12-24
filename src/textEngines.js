@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
@@ -13,8 +13,9 @@ import { inflateSync } from 'node:zlib';
 let enginesPromise = null;
 
 const MAX_PDF_STREAM_BYTES = 1024 * 1024;
-const MAX_TOTAL_INFLATED_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_INFLATED_BYTES = 8 * 1000 * 1000;
 const MAX_PDF_STREAMS = 200;
+const MAX_FAILED_COMPRESSED_STREAMS = 5;
 const MAX_BUILTIN_PDF_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_PROCESS_STDOUT_BYTES = 2 * 1024 * 1024;
 const MAX_PROCESS_STDERR_BYTES = 256 * 1024;
@@ -55,7 +56,16 @@ export async function extractText({ buffer, mime, filename = 'upload', langs = '
         const input = join(dir, 'input.pdf');
         await writeFile(input, buffer);
         const res = await capture('pdftotext', ['-layout', '-enc', 'UTF-8', input, '-'], 30000);
-        text = res.code === 0 ? res.stdout : '';
+        if (res.outputExceeded) {
+          return { text: '', engine: 'none', warnings: [...warnings, 'PDF text extraction stopped because output exceeded the safety limit. Check the document directly.'] };
+        }
+        if (res.timedOut) {
+          return { text: '', engine: 'none', warnings: [...warnings, 'PDF text extraction timed out. Check the document directly or try a smaller PDF.'] };
+        }
+        if (res.code !== 0) {
+          return { text: '', engine: 'none', warnings: [...warnings, 'PDF text extraction failed. Check the document directly.'] };
+        }
+        text = res.stdout;
         engine = 'pdftotext';
       } else {
         text = extractBuiltinPdfText(buffer);
@@ -78,12 +88,46 @@ export async function extractText({ buffer, mime, filename = 'upload', langs = '
       const useLangs = usable.length ? usable.join('+') : 'eng';
       if (useLangs !== langs) warnings.push(`Language packs missing for ${langs}; used ${useLangs}.`);
       const res = await capture('tesseract', [input, 'stdout', '-l', useLangs], 60000);
+      if (res.outputExceeded) {
+        return { text: res.stdout, engine: 'tesseract', warnings: [...warnings, `OCR output exceeded the safety limit for ${filename}; extracted text was truncated.`] };
+      }
+      if (res.timedOut) {
+        return { text: '', engine: 'tesseract', warnings: [...warnings, `OCR timed out for ${filename}. Check the document directly.`] };
+      }
       return { text: res.stdout, engine: 'tesseract', warnings: res.code === 0 ? warnings : [...warnings, `OCR failed for ${filename}`] };
     }
     return { text: '', engine: 'none', warnings: [`No text reader for ${mime}`] };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Extracts the dictionary slice immediately preceding a `stream` token, respecting nested
+ * `<< ... >>` dictionaries such as `/DecodeParms`.
+ * @param {string} latin
+ * @param {number} streamIdx
+ * @param {number} objectStart
+ * @returns {string}
+ */
+function findStreamDictionary(latin, streamIdx, objectStart) {
+  const floor = Math.max(0, objectStart);
+  let pos = streamIdx - 1;
+  while (pos >= floor && /\s/.test(latin[pos])) pos -= 1;
+  if (pos >= floor + 1 && latin[pos] === '>' && latin[pos - 1] === '>') {
+    let depth = 0;
+    for (let i = pos - 1; i >= floor; i -= 1) {
+      if (latin[i] === '>' && latin[i + 1] === '>') {
+        depth += 1;
+        i -= 1;
+      } else if (latin[i] === '<' && latin[i + 1] === '<') {
+        depth -= 1;
+        if (depth === 0) return latin.slice(i, pos + 1);
+        i -= 1;
+      }
+    }
+  }
+  return latin.slice(floor, streamIdx);
 }
 
 /**
@@ -98,16 +142,17 @@ export function extractBuiltinPdfText(buffer) {
   let extractedBytes = 0;
   let inflatedBytes = 0;
   let streamCount = 0;
+  let failedCompressedStreams = 0;
   let idx = 0;
   while (extractedBytes < MAX_BUILTIN_PDF_TEXT_BYTES
     && inflatedBytes < MAX_TOTAL_INFLATED_BYTES
     && streamCount < MAX_PDF_STREAMS
     && (idx = latin.indexOf('stream', idx)) !== -1) {
-    streamCount += 1;
     if (latin.slice(Math.max(0, idx - 3), idx) === 'end') {
       idx += 6;
       continue;
     }
+    streamCount += 1;
     let start = idx + 6;
     if (latin[start] === '\r') start += 1;
     if (latin[start] === '\n') start += 1;
@@ -115,32 +160,39 @@ export function extractBuiltinPdfText(buffer) {
     if (end === -1) break;
     const raw = buffer.subarray(start, end);
     const objectStart = Math.max(latin.lastIndexOf('endobj', idx), latin.lastIndexOf('endstream', idx));
-    const dictionaryStart = latin.lastIndexOf('<<', idx);
-    const streamHeader = dictionaryStart > objectStart ? latin.slice(dictionaryStart, idx) : '';
-    const compressed = /\/Filter\b[\s\S]*?\/FlateDecode\b/.test(streamHeader);
+    const streamHeader = findStreamDictionary(latin, idx, objectStart);
+    const compressed = /\/Filter\b\s*(?:\/FlateDecode\b|\[[^\]]*\/FlateDecode\b)/.test(streamHeader);
     let content = '';
     if (compressed) {
-      try {
-        const remainingInflate = Math.min(MAX_PDF_STREAM_BYTES, MAX_TOTAL_INFLATED_BYTES - inflatedBytes);
-        if (remainingInflate > 0) {
+      const remainingInflate = Math.min(MAX_PDF_STREAM_BYTES, MAX_TOTAL_INFLATED_BYTES - inflatedBytes);
+      if (remainingInflate > 0) {
+        try {
           const inflated = inflateSync(raw, { maxOutputLength: remainingInflate });
-          // Charge the full per-stream allowance so repeated small streams cannot evade the aggregate cap.
-          inflatedBytes += remainingInflate;
+          // Charge actual inflated bytes so many small valid streams still extract cleanly.
+          inflatedBytes += inflated.length;
           content = inflated.toString('latin1');
+        } catch (err) {
+          if (err?.code === 'ERR_BUFFER_TOO_LARGE') {
+            // Genuine per-stream or aggregate decompression ceiling breach: stop safely.
+            inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
+          } else {
+            // Corrupt/malformed stream: skip it without discarding valid later streams,
+            // while bounding repeated malformed compressed streams.
+            failedCompressedStreams += 1;
+            inflatedBytes += Math.min(raw.length, remainingInflate);
+            if (failedCompressedStreams >= MAX_FAILED_COMPRESSED_STREAMS) {
+              inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
+            }
+          }
         }
-      } catch {
-        // A failed/oversized compressed stream exhausts the aggregate budget; stop scanning it.
-        inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
       }
     } else if (raw.length <= MAX_PDF_STREAM_BYTES
       && raw.length <= MAX_TOTAL_INFLATED_BYTES - inflatedBytes) {
       content = raw.toString('latin1');
       inflatedBytes += raw.length;
-    } else {
-      inflatedBytes = MAX_TOTAL_INFLATED_BYTES;
     }
     if (content) {
-      for (const line of textOperators(content)) {
+      for (const line of textOperators(content, MAX_BUILTIN_PDF_TEXT_BYTES - extractedBytes)) {
         const remaining = MAX_BUILTIN_PDF_TEXT_BYTES - extractedBytes;
         if (remaining <= 0) break;
         const bounded = line.slice(0, remaining);
@@ -153,25 +205,147 @@ export function extractBuiltinPdfText(buffer) {
   return lines.join('\n');
 }
 
-function textOperators(content) {
-  const out = [];
-  for (const m of content.matchAll(/\[((?:\\.|[^\]\\])*)\]\s*TJ/g)) {
-    const parts = [...m[1].matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map((p) => decodePdfString(p[1]));
-    out.push(parts.join(''));
-  }
-  for (const m of content.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)) {
-    out.push(decodePdfString(m[1]));
-  }
-  return out.filter((s) => s.trim() !== '');
+function isPdfDelimiterOrSpace(ch) {
+  return ch === undefined || /[\s()<>[\]{}/%]/.test(ch);
 }
 
-function decodePdfString(s) {
-  return s
-    .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)))
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\([()\\])/g, '$1');
+/**
+ * Reads one PDF literal string starting at `openIdx` (`(`) in O(n) time, handling escaped
+ * characters, octal escapes, line continuations, and balanced nested parentheses.
+ * @param {string} content
+ * @param {number} openIdx
+ * @returns {{ value: string|null, next: number }}
+ */
+function readPdfLiteralString(content, openIdx) {
+  let depth = 1;
+  let i = openIdx + 1;
+  let out = '';
+  const len = content.length;
+  while (i < len && depth > 0) {
+    const ch = content[i];
+    if (ch === '\\') {
+      i += 1;
+      if (i >= len) break;
+      const esc = content[i];
+      if (esc === 'n') { out += '\n'; i += 1; }
+      else if (esc === 'r') { out += '\r'; i += 1; }
+      else if (esc === 't') { out += '\t'; i += 1; }
+      else if (esc === 'b') { out += '\b'; i += 1; }
+      else if (esc === 'f') { out += '\f'; i += 1; }
+      else if (esc === '\r') {
+        i += 1;
+        if (i < len && content[i] === '\n') i += 1;
+      } else if (esc === '\n') {
+        i += 1;
+      } else if (esc >= '0' && esc <= '7') {
+        let oct = esc;
+        i += 1;
+        if (i < len && content[i] >= '0' && content[i] <= '7') { oct += content[i]; i += 1; }
+        if (i < len && content[i] >= '0' && content[i] <= '7') { oct += content[i]; i += 1; }
+        out += String.fromCharCode(parseInt(oct, 8) & 0xff);
+      } else {
+        out += esc;
+        i += 1;
+      }
+    } else if (ch === '(') {
+      depth += 1;
+      out += ch;
+      i += 1;
+    } else if (ch === ')') {
+      depth -= 1;
+      if (depth > 0) out += ch;
+      i += 1;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  if (depth !== 0) return { value: null, next: len };
+  return { value: out, next: i };
+}
+
+function matchOperatorAfter(content, startIdx, op) {
+  let i = startIdx;
+  while (i < content.length && /\s/.test(content[i])) i += 1;
+  if (!content.startsWith(op, i)) return -1;
+  const after = content[i + op.length];
+  if (!isPdfDelimiterOrSpace(after)) return -1;
+  return i + op.length;
+}
+
+/**
+ * Linear-time, bounded scanner for PDF `Tj` and `TJ` literal string operators.
+ * Avoids regex backtracking on malformed or unmatched parentheses/brackets.
+ * @param {string} content
+ * @param {number} [maxBytes=MAX_BUILTIN_PDF_TEXT_BYTES]
+ * @returns {string[]}
+ */
+export function textOperators(content, maxBytes = MAX_BUILTIN_PDF_TEXT_BYTES) {
+  const out = [];
+  let outBytes = 0;
+  let i = 0;
+  const len = content.length;
+  while (i < len && outBytes < maxBytes) {
+    const ch = content[i];
+    if (ch === '(') {
+      const lit = readPdfLiteralString(content, i);
+      i = lit.next;
+      if (lit.value !== null) {
+        const opEnd = matchOperatorAfter(content, i, 'Tj');
+        if (opEnd !== -1) {
+          i = opEnd;
+          if (lit.value.trim() !== '') {
+            const bounded = lit.value.slice(0, maxBytes - outBytes);
+            out.push(bounded);
+            outBytes += bounded.length;
+          }
+        }
+      }
+    } else if (ch === '[') {
+      const parts = [];
+      let j = i + 1;
+      let closed = false;
+      let arrayBytes = 0;
+      while (j < len) {
+        const cur = content[j];
+        if (cur === '(') {
+          const lit = readPdfLiteralString(content, j);
+          j = lit.next;
+          if (lit.value === null) {
+            j = len;
+            break;
+          }
+          const remaining = maxBytes - outBytes - arrayBytes;
+          if (remaining > 0) {
+            const bounded = lit.value.slice(0, remaining);
+            parts.push(bounded);
+            arrayBytes += bounded.length;
+          }
+        } else if (cur === ']') {
+          closed = true;
+          j += 1;
+          break;
+        } else {
+          j += 1;
+        }
+      }
+      if (!closed) break;
+      const opEnd = matchOperatorAfter(content, j, 'TJ');
+      if (opEnd !== -1) {
+        i = opEnd;
+        const joined = parts.join('');
+        if (joined.trim() !== '') {
+          out.push(joined);
+          outBytes += joined.length;
+        }
+      } else {
+        i = j;
+      }
+    } else {
+      i += 1;
+    }
+  }
+  return out;
 }
 
 function countLetters(text) {
@@ -183,59 +357,141 @@ function probe(cmd, args) {
 }
 
 /**
- * Runs a command and collects its output. Resolves with code -1 when the command is missing.
+ * Strips any trailing incomplete UTF-8 multibyte sequence so a strict byte cap does not
+ * leave a trailing replacement character when decoding.
+ * @param {Buffer} buf
+ * @returns {Buffer}
+ */
+function trimTrailingIncompleteUtf8(buf) {
+  let end = buf.length;
+  let cont = 0;
+  while (end > 0 && cont < 4 && (buf[end - 1] & 0xc0) === 0x80) {
+    end -= 1;
+    cont += 1;
+  }
+  if (end === 0) return buf;
+  const lead = buf[end - 1];
+  let expected = 1;
+  if ((lead & 0xe0) === 0xc0) expected = 2;
+  else if ((lead & 0xf0) === 0xe0) expected = 3;
+  else if ((lead & 0xf8) === 0xf0) expected = 4;
+  else if ((lead & 0x80) !== 0) return buf;
+  const have = buf.length - (end - 1);
+  return have < expected ? buf.subarray(0, end - 1) : buf;
+}
+
+function killChild(child) {
+  if (!child?.pid) return;
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+      return;
+    } catch {
+      // Fallback to direct PID termination if the process group already exited.
+    }
+  }
+  try {
+    child.kill('SIGKILL');
+  } catch {
+    // Process already exited.
+  }
+}
+
+/**
+ * Runs a command and collects its bounded output. Resolves with code -1 when missing,
+ * timed out, or over the output limit.
  * @param {string} cmd
  * @param {string[]} args
  * @param {number} [timeoutMs=5000]
- * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ * @param {{ maxStdoutBytes?: number, maxStderrBytes?: number }} [limits]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string, timedOut: boolean, outputExceeded: boolean }>}
  */
-function capture(cmd, args, timeoutMs = 5000) {
+export function capture(cmd, args, timeoutMs = 5000, limits = {}) {
+  const maxStdoutBytes = limits.maxStdoutBytes ?? MAX_PROCESS_STDOUT_BYTES;
+  const maxStderrBytes = limits.maxStderrBytes ?? MAX_PROCESS_STDERR_BYTES;
   return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     let child;
     let outputExceeded = false;
+    let timedOut = false;
     let settled = false;
-    const finish = (result) => {
+
+    const decode = (chunks, truncated) => {
+      if (!chunks.length) return '';
+      const combined = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+      return (truncated ? trimTrailingIncompleteUtf8(combined) : combined).toString('utf8');
+    };
+
+    const finish = (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve(result);
+      const stdout = decode(stdoutChunks, outputExceeded && stdoutBytes >= maxStdoutBytes);
+      let stderr = decode(stderrChunks, outputExceeded && stderrBytes >= maxStderrBytes);
+      if (outputExceeded) stderr = 'Process output limit exceeded.';
+      else if (timedOut) stderr = stderr || 'Process timed out.';
+      resolve({
+        code: outputExceeded || timedOut ? -1 : (code ?? -1),
+        stdout,
+        stderr,
+        timedOut,
+        outputExceeded,
+      });
     };
+
     try {
-      child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(cmd, args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
+      });
     } catch {
-      resolve({ code: -1, stdout, stderr: 'spawn failed' });
+      resolve({ code: -1, stdout: '', stderr: 'spawn failed', timedOut: false, outputExceeded: false });
       return;
     }
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
-    let stdoutBytes = 0;
-    let stderrBytes = 0;
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killChild(child);
+    }, timeoutMs);
+
     child.stdout.on('data', (d) => {
-      if (outputExceeded) return;
-      const remaining = MAX_PROCESS_STDOUT_BYTES - stdoutBytes;
-      if (d.length > remaining) {
-        stdout += d.subarray(0, Math.max(0, remaining)).toString('utf8');
+      if (outputExceeded || timedOut) return;
+      const chunk = Buffer.isBuffer(d) ? d : Buffer.from(d);
+      const remaining = maxStdoutBytes - stdoutBytes;
+      if (chunk.length > remaining) {
+        if (remaining > 0) {
+          stdoutChunks.push(chunk.subarray(0, remaining));
+          stdoutBytes += remaining;
+        }
         outputExceeded = true;
-        child.kill('SIGKILL');
-      } else stdout += d.toString('utf8');
-      stdoutBytes += d.length;
+        killChild(child);
+        return;
+      }
+      stdoutChunks.push(chunk);
+      stdoutBytes += chunk.length;
     });
+
     child.stderr.on('data', (d) => {
-      if (outputExceeded) return;
-      const remaining = MAX_PROCESS_STDERR_BYTES - stderrBytes;
-      if (d.length > remaining) {
-        stderr += d.subarray(0, Math.max(0, remaining)).toString('utf8');
+      if (outputExceeded || timedOut) return;
+      const chunk = Buffer.isBuffer(d) ? d : Buffer.from(d);
+      const remaining = maxStderrBytes - stderrBytes;
+      if (chunk.length > remaining) {
+        if (remaining > 0) {
+          stderrChunks.push(chunk.subarray(0, remaining));
+          stderrBytes += remaining;
+        }
         outputExceeded = true;
-        child.kill('SIGKILL');
-      } else stderr += d.toString('utf8');
-      stderrBytes += d.length;
+        killChild(child);
+        return;
+      }
+      stderrChunks.push(chunk);
+      stderrBytes += chunk.length;
     });
-    child.on('error', () => finish({ code: -1, stdout, stderr: outputExceeded ? 'Process output limit exceeded.' : stderr }));
-    child.on('close', (code) => finish({
-      code: outputExceeded ? -1 : (code ?? -1),
-      stdout,
-      stderr: outputExceeded ? 'Process output limit exceeded.' : stderr,
-    }));
+
+    child.on('error', () => finish(-1));
+    child.on('close', (code) => finish(code));
   });
 }

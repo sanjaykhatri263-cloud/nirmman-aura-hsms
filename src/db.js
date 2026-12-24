@@ -1017,6 +1017,25 @@ CREATE TABLE IF NOT EXISTS audit_log (
 `;
 
 /**
+ * Forces a WAL truncate checkpoint after scrubbing sensitive rows and fails safely if another
+ * reader keeps the WAL busy across bounded retries.
+ * @param {DatabaseSync} db
+ * @param {number} [maxAttempts=3]
+ */
+function checkpointWalTruncate(db, maxAttempts = 3) {
+  const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+  let result = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    result = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    if (!result || Number(result.busy) === 0) return result;
+    if (attempt < maxAttempts) Atomics.wait(sleepBuf, 0, 0, 20);
+  }
+  throw new Error(
+    `Legacy OTP rows were scrubbed, but WAL truncation could not complete because another reader held a snapshot (busy=${result?.busy}, log=${result?.log}, checkpointed=${result?.checkpointed}). Close other database connections and re-run migration/startup.`,
+  );
+}
+
+/**
  * Opens (or creates) the database file with safe pragmas.
  * @param {string} path
  * @returns {DatabaseSync}
@@ -1038,18 +1057,34 @@ export function migrate(db) {
   if (!documentColumns.includes('uploader_relation_at_upload')) {
     db.exec('ALTER TABLE documents ADD COLUMN uploader_relation_at_upload TEXT');
   }
-  // Idempotent backfill also repairs an interrupted first migration.
-  db.exec(`UPDATE documents SET uploader_relation_at_upload = (
-    SELECT relation FROM users WHERE users.id = documents.uploaded_by
-  ) WHERE uploader_relation_at_upload IS NULL
-    AND (SELECT relation FROM users WHERE users.id = documents.uploaded_by) IS NOT NULL`);
+  // One-time atomic backfill (schema v47): the meta marker is written in the same transaction
+  // as the backfill so an interrupted migration retries cleanly, while later startups never
+  // overwrite NULL on post-v47 office/admin uploads if that account later changes role.
+  const v47BackfillKey = 'migration:v47_uploader_relation_backfilled';
+  if (!getMeta(db, v47BackfillKey)) {
+    transaction(db, () => {
+      db.exec(`UPDATE documents SET uploader_relation_at_upload = (
+        SELECT relation FROM users WHERE users.id = documents.uploaded_by
+      ) WHERE uploader_relation_at_upload IS NULL
+        AND (SELECT relation FROM users WHERE users.id = documents.uploaded_by) IS NOT NULL`);
+      setMeta(db, v47BackfillKey, '1');
+    });
+  }
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
-  const otpCleanup = run(db, `UPDATE notifications
-    SET body = 'One-time login code sent. The code is intentionally not retained.', error = NULL
-    WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
-      AND (body NOT LIKE '%intentionally not retained%' OR error IS NOT NULL)`);
-  if (otpCleanup.changes > 0) db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  const redactedLoginBody = 'One-time login code sent. The code is intentionally not retained.';
+  const otpCleanup = run(
+    db,
+    `UPDATE notifications
+       SET body = ?, error = NULL
+     WHERE (template = 'login_code' OR idempotency_key LIKE 'otp:%')
+       AND (body != ? OR error IS NOT NULL)`,
+    redactedLoginBody,
+    redactedLoginBody,
+  );
+  if (otpCleanup.changes > 0) {
+    checkpointWalTruncate(db);
+  }
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
   if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
