@@ -64,6 +64,7 @@ test('transaction runner durably journals each stage and completes after verific
     }
   } finally {
     f.processLock.release();
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -73,13 +74,14 @@ test('verification failure rolls back all components and retains the failed tran
   const journalPath = join(f.journalDir, 'transaction.json');
   try {
     await assert.rejects(() => executeRestoreTransaction({
-      journalPath, journal: f.journal,
+      journalPath, journal: f.journal, processLock: f.processLock,
       verifyCandidate: async () => { throw new Error('synthetic integrity failure'); },
     }), /synthetic integrity failure/);
     assert.equal((await readFile(f.specs[0].target, 'utf8')), 'old database');
     assert.equal((await readFile(f.specs[1].target, 'utf8')), '{"name":"old"}');
     assert.equal((await readRestoreJournal(journalPath)).phase, 'ROLLED_BACK');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -100,6 +102,7 @@ test('startup recovery rolls back a crash after one component was preserved', as
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
     assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"old"}');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -130,11 +133,12 @@ test('startup recovery resumes committed cleanup without rolling back the candid
     await writeRestoreJournal(journalPath, journal);
     journal = transitionRestoreJournal(journal, 'CLEANING');
     await writeRestoreJournal(journalPath, journal);
-    const result = await recoverRestoreTransaction({ journalPath });
+    const result = await recoverRestoreTransaction({ journalPath, processLock: f.processLock });
     assert.equal(result.phase, 'COMPLETE');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'new database');
     assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"new"}');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -157,11 +161,12 @@ test('startup recovery rolls back a crash after install rename but before journa
     await writeRestoreJournal(journalPath, journal);
     await installRestoreComponent(journal.components[0]);
     // Simulate process death after candidate rename and before INSTALLED is persisted.
-    const result = await recoverRestoreTransaction({ journalPath });
+    const result = await recoverRestoreTransaction({ journalPath, processLock: f.processLock });
     assert.equal(result.phase, 'ROLLED_BACK');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
     assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"old"}');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -176,6 +181,7 @@ test('transaction runner refuses to overwrite an existing recovery journal', asy
     }), /refusing to overwrite recovery evidence/);
     assert.equal((await readRestoreJournal(journalPath)).phase, 'PREPARED');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -209,11 +215,12 @@ test('startup recovery resumes rollback after filesystem restoration but before 
     const last = [...journal.components].reverse()[0];
     await rollbackRestoreComponent(last);
     // Simulate process death after prior bytes are restored but before RESTORED is journaled.
-    const result = await recoverRestoreTransaction({ journalPath });
+    const result = await recoverRestoreTransaction({ journalPath, processLock: f.processLock });
     assert.equal(result.phase, 'ROLLED_BACK');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'old database');
     assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"old"}');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -247,11 +254,12 @@ test('startup recovery resumes committed cleanup after one rollback copy was del
 
     await cleanupRestoreComponent(journal.components[0]);
     // Simulate process death after deletion and before any separate cleanup progress marker.
-    const result = await recoverRestoreTransaction({ journalPath });
+    const result = await recoverRestoreTransaction({ journalPath, processLock: f.processLock });
     assert.equal(result.phase, 'COMPLETE');
     assert.equal(await readFile(f.specs[0].target, 'utf8'), 'new database');
     assert.equal(await readFile(f.specs[1].target, 'utf8'), '{"name":"new"}');
   } finally {
+    f.processLock.release();
     await rm(f.root, { recursive: true, force: true });
   }
 });
