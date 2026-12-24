@@ -1314,7 +1314,7 @@ export function migrate(db) {
     request_id INTEGER NOT NULL REFERENCES member_requests(id),
     event_type TEXT NOT NULL CHECK (event_type IN ('REQUEST_RECEIVED','OWNER_ASSIGNED','PROGRESS_UPDATED','WORK_ORDER_LINKED','WORK_ORDER_STATUS_CHANGED','RESOLVED')),
     actor_user_id INTEGER REFERENCES users(id),
-    member_message TEXT NOT NULL CHECK (length(trim(member_message)) BETWEEN 1 AND 500),
+    member_message TEXT NOT NULL CHECK (length(trim(member_message)) BETWEEN 1 AND 1000),
     work_order_id INTEGER REFERENCES work_orders(id),
     event_key TEXT UNIQUE CHECK (event_key IS NULL OR length(event_key) <= 180),
     created_at TEXT NOT NULL
