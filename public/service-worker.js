@@ -6,7 +6,9 @@ const CACHE_NAME = 'clearblock-public-static-v1';
 const STATIC_ASSETS = new Set([
   '/static/app.css',
   '/static/app.js',
-  '/static/clearblock-mark.svg'
+  '/static/clearblock-mark.svg',
+  '/static/clearblock-icon-192.svg',
+  '/static/clearblock-icon-512.svg'
 ]);
 
 self.addEventListener('install', (event) => {
