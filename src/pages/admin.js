@@ -831,20 +831,24 @@ function assignRequest(r) {
     if (!one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeId)) throw new UserError('Choose an active committee officer.');
   }
   transaction(r.c.db, () => {
+    const current = one(r.c.db, 'SELECT id, status, assignee_user_id FROM member_requests WHERE id = ?', id);
+    if (!current) throw new HttpError(404, 'That request could not be found.');
+    if (current.status !== 'OPEN') throw new UserError('Only open requests can be assigned. Reopen the request through the approved process before changing ownership.');
     const now = new Date().toISOString();
-    run(r.c.db, 'UPDATE member_requests SET assignee_user_id = ? WHERE id = ? AND status = \'OPEN\'', assigneeId, id);
-    if (row.assignee_user_id !== assigneeId) {
+    const changed = run(r.c.db, 'UPDATE member_requests SET assignee_user_id = ? WHERE id = ? AND status = \'OPEN\'', assigneeId, id);
+    if (changed.changes !== 1) throw new UserError('The request changed while you were assigning it. Refresh and try again.');
+    if (current.assignee_user_id !== assigneeId) {
       appendMemberRequestEvent(r.c.db, {
         requestId: id,
         eventType: 'OWNER_ASSIGNED',
         actorUserId: r.user.id,
         memberMessage: assigneeId
-          ? (row.assignee_user_id ? 'The office updated the officer responsible for your request.' : 'The office assigned an officer to coordinate your request.')
+          ? (current.assignee_user_id ? 'The office updated the officer responsible for your request.' : 'The office assigned an officer to coordinate your request.')
           : 'Your request was returned to the office triage queue.',
         createdAt: now,
       });
     }
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_ASSIGNED', entity: 'member_requests', entityId: id, payload: { from: row.assignee_user_id, to: assigneeId } });
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_ASSIGNED', entity: 'member_requests', entityId: id, payload: { from: current.assignee_user_id, to: assigneeId } });
   });
   flashRedirect(r, '/admin/requests', 'ok', assigneeId ? 'Request owner updated.' : 'Request returned to the triage queue.');
 }
@@ -859,7 +863,11 @@ function updateRequestProgress(r) {
   if (note.length < 5) throw new UserError('Write a useful progress update of at least 5 characters.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
+    const current = one(r.c.db, 'SELECT id, status, progress_note FROM member_requests WHERE id = ?', id);
+    if (!current) throw new HttpError(404, 'That request could not be found.');
+    if (current.status !== 'OPEN') throw new UserError('Progress updates can only be added to an open request.');
+    const changed = run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
+    if (changed.changes !== 1) throw new UserError('The request changed while saving this update. Refresh and try again.');
     appendMemberRequestEvent(r.c.db, {
       requestId: id,
       eventType: 'PROGRESS_UPDATED',
@@ -867,7 +875,7 @@ function updateRequestProgress(r) {
       memberMessage: note,
       createdAt: now,
     });
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { noteLength: note.length, previousNoteLength: (row.progress_note ?? '').length } });
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { noteLength: note.length, previousNoteLength: (current.progress_note ?? '').length } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Member-visible progress update saved.');
 }
