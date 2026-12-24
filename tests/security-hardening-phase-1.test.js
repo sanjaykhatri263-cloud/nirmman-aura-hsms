@@ -58,8 +58,8 @@ test('login-code notifications deliver the code but never persist it in SQLite',
   }
 });
 
-test('OTP WAL checkpoint remains pending while a reader holds a snapshot and retries on startup', () => {
-  const dir = makeTempDir('clearblock-otp-wal-retry-');
+test('OTP WAL checkpoint remains pending while a reader holds a snapshot and retries on startup', async () => {
+  const dir = await makeTempDir('clearblock-otp-wal-retry-');
   const db = openTestDb(dir);
   const reader = openDatabase(join(dir, 'hsms.db'));
   const marker = 'otp_redaction_wal_checkpoint_pending';
