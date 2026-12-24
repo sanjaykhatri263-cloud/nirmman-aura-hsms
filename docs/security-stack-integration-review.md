@@ -42,21 +42,25 @@ A source inspection of `src/pages/member.js` at the candidate branch confirms:
 
 **Disposition:** keep F10 as a release blocker. Do not assume the export restriction solves it. Agree an explicit, society-validated entitlement policy, then enforce it server-side consistently across HTML pages, receipts, exports, downloads and future AI tools. Add direct-route tests for each role/relationship and verify immediate revocation.
 
-## 4. Remaining review work before merge
 
-The following work is still required; it is not claimed complete by this preliminary review:
+## 4. Test-coverage cross-check for F10
 
-1. A second independent reviewer examines the complete cumulative diff and its threat model, especially OTP lifecycle, PDF parser limits, subprocess handling, document visibility, migration idempotency and backup/recovery interactions.
-2. Review exact route-level authorization and tests for each role and relationship, including direct URL access and export/download paths.
-3. Run the full suite and demo safety audit on the exact cumulative candidate after any further change.
-4. Verify backup/restore in a fresh isolated environment; CI is not a substitute.
-5. Resolve F10 through founder decision and pilot-society/professional review.
-6. Record all findings and dispositions against the exact candidate SHA in the Release Evidence Ledger.
+A targeted review of `tests/app.test.js` on the cumulative security branch found a useful tenant-privacy integration test (the test named `tenant document access and personal export respect the flat relationship boundary`). It verifies tenant document isolation, personal export omits bills/payments/deposits, and the tenant action-centre route returns HTTP 200. However, the action-centre assertion checks only the status and absence of a document-verification message; it does **not** assert that financial figures, bill summaries, payment details or receipt links are absent.
 
-## 5. Decision
+The same test does not exercise the tenant directly against:
+- `GET /me` (dashboard financial summary),
+- `GET /me/statement` (bills, payments, deposits and opening balances),
+- `GET /me/receipts/:id` (receipt and payment detail),
+- direct URL access after a relationship change or grant revocation.
 
-**Recommendation: retain PR #181 as draft; do not merge or deploy yet.**
+The existing test is meaningful evidence for document privacy and restricted JSON export. It is not evidence that all financial routes enforce a consistent entitlement policy. This makes the F10 finding more precise: **the current automated coverage does not close the identified same-flat financial visibility gap**.
 
-Reason: the cumulative branch has useful integrated CI evidence and a clean mainline comparison, but F10 is still a confirmed residual privacy gap and the full independent review and operational recovery evidence are incomplete.
+### Required route-level matrix after policy approval
 
-No production data, paid services, customer notifications or deployment were used for this review.
+For each role/relationship (verified owner, verified co-owner, tenant, family/delegate, committee roles and auditor), test dashboard, action centre, statement, receipt, JSON export, document download and any future AI read tool. Include direct URL access, forged/other-flat IDs, expired/revoked grants, inactive users, and relationship changes. Assert both HTTP result and response body: no protected amounts, bill identifiers, payment references, deposit details or receipt metadata may leak when access is not granted.
+
+Until the founder-approved policy and society validation exist, the expected result for disputed categories must remain **BLOCKED — policy decision required** rather than encoding a guessed business rule in tests.
+
+## 5. Review disposition
+
+No implementation or access-policy change is made by this review. The candidate remains draft/no-merge/no-deploy pending F10 policy, full independent review and operational restore evidence.
