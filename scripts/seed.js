@@ -130,7 +130,7 @@ function main() {
     });
 
     if (contact) console.log(`Chairman login created for ${maskRecipient(contact)}. Sign in at ${config.publicUrl}/login.`);
-    if (demo) console.log('Demo data added: DEMO rates, a demo member on flat A-304 and a source-transcribed pending committee roster. Do not use this database for the real society.');
+    if (demo) console.log('Demo data added: DEMO rates and a synthetic member on flat A-304. Do not use this database for the real society.');
     if (initialChairmanId && sourceRoster.length > 0) console.log(`Imported ${sourceRoster.length} private source-roster records as PENDING; no term dates or legal status have been assumed.`);
     const sync = syncComplianceCalendar(app.c);
     console.log(`Compliance calendar: ${sync.inserted} rows added for ${sync.fy}.`);
