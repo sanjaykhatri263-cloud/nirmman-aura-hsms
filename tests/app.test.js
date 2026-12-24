@@ -484,6 +484,33 @@ describe('society app', () => {
     const ownerExport = JSON.parse((await member.get('/me/export.json')).text);
     assert.ok(ownerExport.documents.some((d) => d.id === docId));
     assert.ok(!ownerExport.documents.some((d) => d.id === tenantDocId));
+
+    // The review, version and confirmation routes must enforce the same relationship boundary.
+    assert.equal((await tenant.get(`/me/documents/${docId}/review`)).status, 404);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}/review`)).status, 404);
+    assert.equal((await tenant.post(`/me/documents/${docId}/confirm`, { _csrf: csrfOf(tenantDocs.text) })).status, 404);
+    assert.equal((await member.post(`/me/documents/${tenantDocId}/confirm`, { _csrf: csrfOf(ownerDocs.text) })).status, 404);
+    const blockedVersion = new FormData();
+    blockedVersion.append('_csrf', csrfOf(tenantDocs.text));
+    blockedVersion.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'blocked.pdf');
+    assert.equal((await tenant.upload(`/me/documents/${docId}/version`, blockedVersion)).status, 404);
+
+    const dashboard = await tenant.get('/me');
+    assert.equal(dashboard.status, 200);
+    assert.doesNotMatch(dashboard.text, /Documents awaiting office verification/);
+  });
+
+  test('migration template HTTP endpoints return a valid CSV download', async () => {
+    for (const entity of ['FLATS', 'VENDORS', 'ASSETS', 'MEMBERS']) {
+      const response = await chair.get(`/admin/migration/template?entity=${entity}`);
+      assert.equal(response.status, 200, entity);
+      assert.match(response.headers.get('content-type'), /text\\/csv/);
+      assert.ok(response.text.startsWith('\\uFEFF'), entity + ' includes a UTF-8 BOM');
+      assert.ok(response.text.includes('\\r\\n'), entity + ' includes CRLF rows');
+    }
+    const india = await chair.get('/admin/migration/template?entity=FLATS&profile=india_register');
+    assert.equal(india.status, 200);
+    assert.match(india.text, /building,flat_no,floor_no,carpet_area_sqft,occupancy_status/);
   });
 
   test("a member cannot see or decide another flat's Gate alert", async () => {
