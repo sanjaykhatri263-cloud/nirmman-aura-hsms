@@ -18,6 +18,9 @@ function isContention(err) {
 export function acquireProcessLock(dataDir) {
   mkdirSync(resolve(dataDir), { recursive: true, mode: 0o700 });
   const canonicalDir = realpathSync(resolve(dataDir));
+  try { chmodSync(canonicalDir, 0o700); } catch {
+    // Some mounted volumes do not permit chmod; the lock file itself is still restricted to 0o600.
+  }
   const path = join(canonicalDir, '.hsms-process-lock.sqlite');
 
   try {
