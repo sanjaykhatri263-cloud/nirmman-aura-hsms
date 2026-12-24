@@ -99,6 +99,14 @@ export function acquireProcessLock(dataDir, configDir) {
       throw new Error('The society process-lock database must use SQLite DELETE journal mode.');
     }
     db.exec('BEGIN EXCLUSIVE');
+    // Ensure the directory identity did not change between initial resolution and
+    // acquisition of the SQLite lock connection.
+    assertDataDirectoryIdentity({
+      dataInputPath,
+      dataPath: canonicalDir,
+      dataDev: dataInfo.dev,
+      dataIno: dataInfo.ino,
+    });
   } catch (err) {
     try { db?.close(); } catch {}
     if (isContention(err)) {
