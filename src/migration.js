@@ -5,7 +5,7 @@ import { normalizeIdentifier, isValidIdentifier } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { html, table, badge } from './html.js';
 import { HttpError, sendDownload } from './http.js';
-import { flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
+import { csvCell, flashRedirect, render, requireUser, text, UserError } from './pages/common.js';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const SPECS = {
@@ -44,7 +44,6 @@ function parseCsv(source) {
   if(quoted) throw new UserError('CSV has an unclosed quoted field.');
   row.push(cell); if(row.some(v=>v.trim()))rows.push(row); return rows;
 }
-const csvCell=v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 const sha=buffer=>createHash('sha256').update(buffer).digest('hex');
 const validDate=v=>!v || /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v+'T00:00:00Z'));
 
