@@ -14,12 +14,13 @@ test('login-code notifications deliver the code but never persist it in SQLite',
       (idempotency_key, channel, recipient, template, body, status, error, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     'legacy-otp', 'sms', '9999999999', 'login_code',
-    'Your login code is 123456. It expires in 10 minutes.', 'SENT', null, new Date().toISOString());
+    'Your login code is 123456. It expires in 10 minutes.', 'FAILED', 'provider echoed 123456', new Date().toISOString());
 
     const notifier = createNotifier({ db, provider: 'memory', dryRun: false });
     const legacy = one(db, 'SELECT body FROM notifications WHERE idempotency_key = ?', 'legacy-otp');
     assert.doesNotMatch(legacy.body, /123456/);
     assert.match(legacy.body, /intentionally not retained/);
+    assert.equal(one(db, 'SELECT error FROM notifications WHERE idempotency_key = ?', 'legacy-otp').error, null);
 
     const code = '654321';
     const result = await notifier.send({
