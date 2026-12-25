@@ -27,7 +27,7 @@ class FakeGitDataClient {
     const sha = `tree-${++this.sequence}`; this.trees.set(sha, tree); return sha;
   }
   async createCommit(_message, treeSha, parentSha) {
-    const sha = @commit-${++this.sequence}`; this.commits.set(sha, { treeSha, parentSha }); return sha;
+    const sha = `commit-${++this.sequence}`; this.commits.set(sha, { treeSha, parentSha }); return sha;
   }
   async createRef(ref, sha) {
     if (this.refs.has(ref)) throw new GitHubGitDataError('reference exists', 422);
