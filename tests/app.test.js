@@ -1234,6 +1234,18 @@ describe('society app', () => {
     ].join('\n');
     const page = await chair.get('/admin/bank-reconciliation');
     assert.equal(page.status, 200);
+
+    // A quote must terminate a field; stray text after it is malformed and must not be imported.
+    const malformedUpload = new FormData();
+    malformedUpload.append('_csrf', csrfOf(page.text));
+    malformedUpload.append('account_label', 'Demo society current account');
+    malformedUpload.append('csv', new Blob([
+      'date,description,reference,debit,credit\\n' +
+      istDate() + ',"Member UPI collection"x,BANK-RECON-BAD-QUOTE,,2000.00',
+    ], { type: 'text/csv' }), 'malformed-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', malformedUpload)).status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
     const upload = new FormData();
     upload.append('_csrf', csrfOf(page.text));
     upload.append('account_label', 'Demo society current account');
