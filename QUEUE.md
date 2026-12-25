@@ -23,6 +23,17 @@ Status: Proposed queue on PR #202; becomes the operating source of truth only af
 - Active implementation slots: **not assigned yet**. First complete dependency reconciliation and independent review. This is an explicit backlog-control state, not a claim that the existing PRs are complete.
 - PR #202 is the governance/queue carrier and remains a draft. Its own CI must pass on the final queue commit before it is review-ready.
 
+## Fast-pilot quality rails — adopted as proposed delivery doctrine
+
+- Cut breadth and cosmetics, never correctness. Authentication/permissions, privacy, financial maths, auditability, backup/restore and accessibility fundamentals remain mandatory.
+- Target 66 pilot steps at world-grade acceptance, 33 deferred and one committee decision. This is the target to reconcile, not permission to relabel the current register: it still contains 67 pilot / 22 defer / 1 decision / 10 scope_review.
+- Draft rulebook added as `AGENTS.md` on this branch. It is not on main until this PR is independently reviewed and approved.
+- Detailed rails and gaps are recorded in `docs/fast-pilot-quality-rails.md`: external acceptance oracles, CA/advocate sign-off sheets, route-permission tests, finance property/mutation tests, parallel-safe CI, two Playwright journeys (English/Marathi), and early old-register reconciliation.
+- No evidence yet that the new test rails are implemented. Current CI is a single sequential job running `npm test`; `tests/app.test.js` is approximately 124 KB and includes a shared-state journey. Do not split it mechanically or parallelise stateful tests.
+- Current package has zero runtime dependencies and uses Node's built-in test runner. fast-check, Stryker and Playwright are proposed development-only tools; adoption requires pinned versions, lockfile/security review and CI evidence.
+- External source pack, signed CA/advocate decisions, ten approved financial scenarios, committee demo script, named daily pilot participants and reconciliation baseline remain outstanding.
+- Keep migrations, `src/db.js`, shared auth/permissions and shared finance invariants single-agent/serial. No overlapping agents or parallel PRs may edit these shared areas.
+
 ## Priority queue
 
 | Priority | Work item | Status | PR / exact head | Dependencies and blocker | Next safe action |
