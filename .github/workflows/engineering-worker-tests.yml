@@ -1,0 +1,49 @@
+name: engineering-worker-tests
+
+on:
+  push:
+    paths:
+      - "engineering-worker/**"
+      - "package.json"
+      - ".github/workflows/engineering-worker-tests.yml"
+  pull_request:
+    paths:
+      - "engineering-worker/**"
+      - "package.json"
+      - ".github/workflows/engineering-worker-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-worker-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-tests:
+    name: worker tests / ${{ matrix.lane }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: policy
+            test_file: policy.test.js
+          - lane: github-queue
+            test_file: github-queue.test.js
+          - lane: git-ref-lease
+            test_file: git-ref-lease.test.js
+          - lane: runtime
+            test_file: worker.test.js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated worker test lane
+        run: node --test engineering-worker/test/${{ matrix.test_file }}
+        env:
+          NODE_OPTIONS: --disable-warning=ExperimentalWarning
+        # Keep the matrix mapping explicit and reviewable.
+        # Each lane owns one independent worker module's tests.
+        
