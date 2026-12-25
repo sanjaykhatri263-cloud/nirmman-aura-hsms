@@ -18,7 +18,8 @@
     "backup:verify": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/backup.js verify",
     "restore": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/restore.js",
     "preflight": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/preflight.js",
-    "bootstrap-config": "node scripts/bootstrap-config.js"
+    "bootstrap-config": "node scripts/bootstrap-config.js",
+    "worker:start": "node --env-file-if-exists=.env engineering-worker/src/worker.js"
   },
   "license": "UNLICENSED"
 }
