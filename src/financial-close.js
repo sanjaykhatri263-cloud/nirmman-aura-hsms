@@ -62,6 +62,62 @@ function controls(db,period){
   ];
   return {controls:result,summary:{receipts,bills,bankRows,unmatched,voucherCount,pendingVouchers,complianceCount,openCompliance,observationCount,openObservations,budgetCategories,activeCategories,auditRows:audit.rows,auditHead:audit.head,auditOk:audit.ok}};
 }
+
+/**
+ * Build a traceability index from the close checklist and live control counts.
+ * A reference being recorded does not mean that its document contents, legal effect,
+ * completeness or accounting treatment have been independently verified.
+ */
+export function buildEvidenceIndex(tasks,summary){
+  const byCode=new Map(tasks.map(task=>[task.task_code,task]));
+  const taskRow=(code,title,sourceRoute,recordCount=null,exceptionCount=null)=> {
+    const task=byCode.get(code);
+    const status=task?.status==='NOT_APPLICABLE'?'NOT_APPLICABLE_RECORDED':task?.evidence_reference?'REFERENCE_RECORDED':'SOURCE_REQUIRED';
+    return {
+      code,title,status,task_status:task?.status||'NOT_STARTED',
+      evidence_reference:task?.evidence_reference||null,
+      completion_note:task?.completion_note||null,
+      record_count:recordCount,exception_count:exceptionCount,source_route:sourceRoute,
+      interpretation:status==='REFERENCE_RECORDED'
+        ?'A reference was entered in the checklist; the source document and its contents are not verified by this index.'
+        :status==='NOT_APPLICABLE_RECORDED'
+          ?'A not-applicable decision was recorded by the checklist owner; obtain professional confirmation where legal or statutory applicability is involved.'
+          :'No evidence reference is recorded for this area in this close checklist.'
+    };
+  };
+  return [
+    taskRow('BANK_STATEMENTS','Bank statements','/admin/bank-reconciliation',summary.bankRows,null),
+    taskRow('BANK_RECON','Bank-to-ledger matching','/admin/bank-reconciliation',summary.bankRows,summary.unmatched),
+    taskRow('RECEIPTS','Receipts and member allocations','/admin/finance',summary.receipts,null),
+    taskRow('BILLS','Bills and receivable balances','/admin/finance',summary.bills,null),
+    taskRow('VOUCHERS','Vendor vouchers and approvals','/admin/approvals',summary.voucherCount,summary.pendingVouchers),
+    taskRow('DEPOSITS','Member deposits and liabilities','/admin/deposits',null,null),
+    taskRow('ASSETS','Common assets and commitments','/admin/assets',null,null),
+    taskRow('COMPLIANCE','Statutory and tax filing evidence','/admin/compliance',summary.complianceCount,summary.openCompliance),
+    taskRow('GOVERNANCE','AGM and committee minutes/resolutions','/admin/governance',null,null),
+    taskRow('AUDIT','Audit observations and responses','/admin/assurance',summary.observationCount,summary.openObservations),
+    taskRow('MEMBER_BALANCES','Member-wise balance confirmations','/admin/member-ledger',null,null),
+    taskRow('MANAGEMENT_SIGNOFF','Management representation and handover','/admin/financial-close',null,null),
+    {
+      code:'REGISTERED_BYLAWS',title:'Society registered bye-laws and amendments',status:'SOURCE_REQUIRED',
+      task_status:'NOT_ESTABLISHED',evidence_reference:null,completion_note:null,record_count:null,exception_count:null,
+      source_route:'/admin/documents',
+      interpretation:'The society-registered copy and amendment history have not been established by this index. A model bye-law or reference-library link is not a substitute.'
+    },
+    {
+      code:'STATUTORY_APPLICABILITY',title:'Statutory applicability, filing forms and due dates',status:'EXPERT_CONFIRMATION_REQUIRED',
+      task_status:'NOT_ESTABLISHED',evidence_reference:null,completion_note:null,record_count:null,exception_count:null,
+      source_route:'/admin/statutory-library',
+      interpretation:'The reference library is informational. Current applicability, amendments, Registrar directions and due dates require written CA/Registrar confirmation; no date is inferred here.'
+    },
+    {
+      code:'AGM_VALIDITY',title:'AGM notice, quorum, voting and resolution validity',status:'EXPERT_CONFIRMATION_REQUIRED',
+      task_status:'NOT_ESTABLISHED',evidence_reference:null,completion_note:null,record_count:null,exception_count:null,
+      source_route:'/admin/governance',
+      interpretation:'Meeting records may be linked in the governance register; legal validity and compliance have not been independently established by this index.'
+    }
+  ];
+}
 function closePage(r){
   requireUser(r,'admin.view');
   const db=r.c.db,periods=many(db,`SELECT p.*,u.name creator,ru.name reviewer,
@@ -77,6 +133,7 @@ function closePage(r){
   const selected=periods.find(p=>String(p.id)===String(selectedId))||periods[0]||null;
   const computed=selected?controls(db,selected):null;
   const selectedTasks=selected?tasks.filter(t=>t.period_id===selected.id):[];
+  const evidenceIndex=selected?buildEvidenceIndex(selectedTasks,computed.summary):[];
   const allTasksDone=selectedTasks.length>0&&selectedTasks.every(t=>['COMPLETED','NOT_APPLICABLE'].includes(t.status));
   const allControlsPass=computed?.controls.every(c=>c.status==='PASS')??false;
   render(r,{title:'Annual financial close & audit pack',body:html`
@@ -126,6 +183,11 @@ function closePage(r){
         ${table([{label:'Control'},{label:'Result'},{label:'Records / exceptions'},{label:'Interpretation'},{label:'Source'}],
           computed.controls.map(c=>[c.title,badge(c.status,c.status==='PASS'?'good':c.status==='EXCEPTION'?'bad':'muted'),String(c.count),c.detail,html`<a href="${c.href}">Open source ↗</a>`]),
           {empty:'No controls configured.'})}
+        <h3>Audit & AGM evidence index</h3>
+        <p class="muted">This index separates recorded references from missing sources and matters requiring professional confirmation. A recorded reference is not proof that a document is authentic, complete or legally applicable.</p>
+        ${table([{label:'Evidence area'},{label:'Index status'},{label:'Records'},{label:'Exceptions'},{label:'Evidence reference'},{label:'Source'}],
+          evidenceIndex.map(item=>[html`<strong>${item.title}</strong><br><small>${item.interpretation}</small>`,badge(item.status,item.status==='REFERENCE_RECORDED'?'good':item.status==='NOT_APPLICABLE_RECORDED'?'muted':'warn'),item.record_count===null?'Not established':String(item.record_count),item.exception_count===null?'—':String(item.exception_count),item.evidence_reference||'Not recorded',html`<a href="${item.source_route}">Open source ↗</a>`]),
+          {empty:'No evidence index is available.'})}
         <h3>Manual close checklist</h3>
         ${table([{label:'Task'},{label:'Owner'},{label:'Due'},{label:'Status'},{label:'Evidence / note'},{label:'Update'}],
           selectedTasks.map(t=>[html`<strong>${t.title}</strong><br><small>${t.description}</small>`,t.owner_name||'Unassigned',t.due_on?fmtDate(t.due_on):'—',badge(t.status,t.status==='COMPLETED'?'good':t.status==='NOT_APPLICABLE'?'muted':'warn'),(t.evidence_reference||'—')+' · '+(t.completion_note||''),editable&&!['REVIEWED','READY_FOR_REVIEW'].includes(selected.status)?form({action:`/admin/financial-close/tasks/${t.id}`,csrf:r.csrf,submit:'Save',body:html`
@@ -190,7 +252,8 @@ function prepareSnapshot(r){
   const result=controls(db,period);
   const blockers=result.controls.filter(c=>c.status!=='PASS');
   if(blockers.length)throw new UserError('Snapshot blocked by '+blockers.length+' automated control(s): '+blockers.map(x=>x.title+' ['+x.status+']').join('; '));
-  const payload={financial_year:period.financial_year,from_on:period.from_on,to_on:period.to_on,captured_at:new Date().toISOString(),summary:result.summary,controls:result.controls,tasks:taskRows};
+  const evidenceIndex=buildEvidenceIndex(taskRows,result.summary);
+  const payload={financial_year:period.financial_year,from_on:period.from_on,to_on:period.to_on,captured_at:new Date().toISOString(),summary:result.summary,controls:result.controls,tasks:taskRows,evidence_index:evidenceIndex};
   const json=JSON.stringify(payload),hash=createHash('sha256').update(json).digest('hex');
   transaction(db,()=>{
     run(db,"UPDATE financial_close_periods SET status='READY_FOR_REVIEW',snapshot_json=?,snapshot_hash=?,snapshot_at=?,updated_at=? WHERE id=?",json,hash,payload.captured_at,payload.captured_at,id);
