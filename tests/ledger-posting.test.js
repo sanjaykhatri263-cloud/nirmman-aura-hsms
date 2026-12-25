@@ -111,6 +111,8 @@ test('period cannot be locked while drafts remain and locked periods reject new 
   postJournalDraft(f.db,{entryId:d.entryId,checkerId:f.treasurerId});
   lockAccountingPeriod(f.db,{periodId:f.periodId,actorId:f.treasurerId,note:'Month-end close review complete'});
   assert.equal(one(f.db,'SELECT status FROM accounting_periods WHERE id=?',f.periodId).status,'LOCKED');
+  assert.throws(()=>run(f.db,'UPDATE accounting_periods SET start_on=? WHERE id=?','2026-04-02',f.periodId),/identity and locked close evidence are immutable/);
+  assert.throws(()=>run(f.db,'UPDATE accounting_periods SET lock_note=? WHERE id=?','tampered close evidence',f.periodId),/identity and locked close evidence are immutable/);
   assert.throws(()=>createJournalDraft(f.db,{draft:receiptDraft('AFTER-LOCK'),periodId:f.periodId,makerId:f.secretaryId}),/locked/);
   assert.throws(()=>lockAccountingPeriod(f.db,{periodId:f.periodId,actorId:f.secretaryId,note:'Try reopening a locked period'}),/already locked/);
  }finally{await f.close();}
