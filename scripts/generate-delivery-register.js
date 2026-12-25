@@ -125,12 +125,12 @@ export function validateRegister(data) {
   return errors;
 }
 
-const cell = value => String(value ?? '').replace(/\\|/g, '\\\\|').replace(/\\r?\\n/g, ' ').trim();
+const cell = value => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
 const list = values => (values ?? []).map(cell).join('; ');
 
 export function renderRegister(data) {
   const errors = validateRegister(data);
-  if (errors.length) throw new Error(errors.join('\\n'));
+  if (errors.length) throw new Error(errors.join('\n'));
   const controls = data.delivery_system_head.items;
   const steps = data.steps;
   const counts = Object.fromEntries(['pilot', 'defer', 'decision', 'scope_review'].map(key => [key, steps.filter(item => item.disposition === key).length]));
@@ -171,7 +171,7 @@ export function renderRegister(data) {
     '- Data: ' + cell(data.pilot_policy.data),
     ''
   ];
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -181,17 +181,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (process.argv.includes('--check')) {
       const current = readFileSync(OUTPUT, 'utf8');
       if (current !== generated) {
-        process.stderr.write('Delivery register is stale. Regenerate docs/DELIVERY-REGISTER.md from project/steps.yml.\\n');
+        process.stderr.write('Delivery register is stale. Regenerate docs/DELIVERY-REGISTER.md from project/steps.yml.\n');
         process.exitCode = 1;
       } else {
-        process.stdout.write('Delivery register matches project/steps.yml.\\n');
+        process.stdout.write('Delivery register matches project/steps.yml.\n');
       }
     } else {
       writeFileSync(OUTPUT, generated);
-      process.stdout.write('Generated docs/DELIVERY-REGISTER.md.\\n');
+      process.stdout.write('Generated docs/DELIVERY-REGISTER.md.\n');
     }
   } catch (error) {
-    process.stderr.write(error.message + '\\n');
+    process.stderr.write(error.message + '\n');
     process.exitCode = 1;
   }
 }
