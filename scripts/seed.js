@@ -64,7 +64,6 @@ function main() {
       console.warn(`config/society.json expects ${config.society.flats_expected} flats, but this seed creates ${expected}. Check the wings before go-live.`);
     }
     const now = new Date().toISOString();
-    let initialChairmanId = null;
 
     transaction(db, () => {
       let flats = 0;
@@ -87,7 +86,6 @@ function main() {
           'CHAIRMAN',
           now,
         );
-        initialChairmanId = chairman.lastId;
       }
       if (demo) {
         for (const rate of DEMO_RATES) {
