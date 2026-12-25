@@ -3,6 +3,7 @@ import { appendAudit, verifyAuditChain } from './audit.js';
 import { can } from './auth.js';
 import { many, one, run, transaction } from './db.js';
 import { badge, card, field, fmtDate, form, html, inr, table } from './html.js';
+import { HttpError, sendDownload } from './http.js';
 import { flashRedirect, idParam, optionalDate, parseCount, render, requireUser, text, UserError } from './pages/common.js';
 
 const TASKS=[
@@ -138,7 +139,7 @@ function closePage(r){
         ${editable&&['IN_PROGRESS','REOPENED'].includes(selected.status)?html`
           <form class="form" method="post" action="/admin/financial-close/${selected.id}/snapshot"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit">Prepare immutable readiness snapshot</button></form>
         `:''}
-        ${selected.snapshot_hash?html`<p class="notice">Snapshot hash: <code>${selected.snapshot_hash}</code> · Captured ${fmtDate(selected.snapshot_at.slice(0,10))}. Any new review must refer to this exact snapshot.</p>`:''}
+        ${selected.snapshot_hash?html`<p class="notice">Snapshot hash: <code>${selected.snapshot_hash}</code> · Captured ${fmtDate(selected.snapshot_at.slice(0,10))}. Any new review must refer to this exact snapshot.</p><p><a class="button" href="/admin/financial-close/${selected.id}/export">Download immutable evidence snapshot (JSON) ↗</a></p>`:''}
         ${reviewer&&selected.status==='READY_FOR_REVIEW'&&selected.created_by!==r.user.id?form({action:`/admin/financial-close/${selected.id}/review`,csrf:r.csrf,submit:'Record independent close review',body:html`
           ${field({label:'Decision',name:'decision',type:'select',options:[{value:'REVIEWED',label:'Reviewed — controls and evidence reviewed'},{value:'RETURNED',label:'Return for correction / further evidence'}]})}
           ${field({label:'Review note',name:'review_note',type:'textarea',required:true})}
@@ -214,6 +215,19 @@ function reviewSnapshot(r){
   });
   flashRedirect(r,'/admin/financial-close?period='+id,'ok',decision==='REVIEWED'?'Independent review recorded. This is not a statutory audit opinion.':'Close returned for correction; the previous snapshot remains in the review history.');
 }
+function exportSnapshot(r){
+  requireUser(r,'admin.view');
+  const db=r.c.db,id=idParam(r.params.id);
+  const period=one(db,'SELECT * FROM financial_close_periods WHERE id=?',id);
+  if(!period||!period.snapshot_json||!period.snapshot_hash)throw new HttpError(404,'Readiness snapshot not found.');
+  const actualHash=createHash('sha256').update(period.snapshot_json).digest('hex');
+  if(actualHash!==period.snapshot_hash)throw new HttpError(409,'Snapshot integrity check failed. Do not export this record; ask the technical operator to investigate.');
+  let snapshot;
+  try{snapshot=JSON.parse(period.snapshot_json);}catch{throw new HttpError(409,'Snapshot content is not valid JSON. Do not export this record.');}
+  const payload=JSON.stringify({snapshot_hash:period.snapshot_hash,snapshot},null,2);
+  appendAudit(db,{actorId:r.user.id,action:'FINANCIAL_CLOSE_SNAPSHOT_EXPORTED',entity:'financial_close_periods',entityId:id,payload:{financial_year:period.financial_year,snapshot_hash:period.snapshot_hash,format:'JSON'}});
+  sendDownload(r.res,{buffer:Buffer.from(payload,'utf8'),contentType:'application/json; charset=utf-8',filename:'clearblock-financial-close-'+period.financial_year+'.json'});
+}
 function reopenPeriod(r){
   requireUser(r,'financial.close.reopen');
   const db=r.c.db,id=idParam(r.params.id),reason=text(r.fields.reason,1500);
@@ -227,6 +241,7 @@ function reopenPeriod(r){
 }
 export function financialCloseRoutes(router){
   router.get('/admin/financial-close',closePage)
+    .get('/admin/financial-close/:id/export',exportSnapshot)
     .post('/admin/financial-close',createPeriod,{back:'/admin/financial-close'})
     .post('/admin/financial-close/tasks/:id',updateTask,{back:'/admin/financial-close'})
     .post('/admin/financial-close/:id/snapshot',prepareSnapshot,{back:'/admin/financial-close'})
