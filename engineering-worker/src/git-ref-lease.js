@@ -44,7 +44,7 @@ export class GitHubGitDataClient {
     } catch {
       throw new GitHubGitDataError('GitHub Git Data request failed before a response was received.');
     }
-    if (!response?.ok) throw new GitHubGitDataError("GitHub Git Data returned HTTP ${response?.status ?? 'unknown'}.`, response?.status ?? null);
+    if (!response?.ok) throw new GitHubGitDataError(`GitHub Git Data returned HTTP ${response?.status ?? 'unknown'}.`, response?.status ?? null);
     if (response.status === 204) return null;
     try { return await response.json(); }
     catch { throw new GitHubGitDataError('GitHub Git Data returned invalid JSON.'); }
