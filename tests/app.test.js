@@ -660,7 +660,7 @@ describe('society app', () => {
     const pendingResolvePage = await chair.get('/admin/requests');
     const pendingResolve = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(pendingResolvePage.text) });
     assert.equal(pendingResolve.status, 303);
-    assert.match((await chair.get('/admin/requests')).text, /awaiting independent acceptance/i);
+    assert.match((await chair.get('/admin/requests')).text, /not been independently accepted/i);
     const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Work Order Reviewer','work-order-reviewer@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
     await signIn(secretary, 'work-order-reviewer@example.invalid');
     const acceptancePage = await secretary.get('/admin/work-orders');
