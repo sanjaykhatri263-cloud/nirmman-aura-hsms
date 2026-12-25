@@ -662,9 +662,10 @@ describe('society app', () => {
     assert.equal(pendingResolve.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /not been independently accepted/i);
     const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Work Order Reviewer','work-order-reviewer@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
-    await signIn(secretary, 'work-order-reviewer@example.invalid');
-    const acceptancePage = await secretary.get('/admin/work-orders');
-    const accepted = await secretary.post(`/admin/work-orders/${linkedJob.id}/review`, {
+    const workOrderReviewer = makeClient();
+    await signIn(workOrderReviewer, 'work-order-reviewer@example.invalid');
+    const acceptancePage = await workOrderReviewer.get('/admin/work-orders');
+    const accepted = await workOrderReviewer.post(`/admin/work-orders/${linkedJob.id}/review`, {
       _csrf: csrfOf(acceptancePage.text), decision: 'VERIFIED', review_note: 'Inspected the synthetic completion report and confirmed the pump operation test.'
     });
     assert.equal(accepted.status, 303);
