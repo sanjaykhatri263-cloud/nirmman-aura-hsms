@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v46 adds procurement decision lineage and preserves committee controls and legacy migration history',()=>{
+test('schema v47 adds work-order acceptance and procurement decision lineage and preserves committee controls and legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
