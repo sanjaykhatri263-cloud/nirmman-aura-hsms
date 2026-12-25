@@ -22,6 +22,11 @@ Status: Proposed operating baseline; not a release approval.
 - Security chain: PR #180 has diverged from the current PR #179 base (one commit ahead, 18 behind; GitHub reports it not mergeable). PRs #181 and #183 descend from #180, and the restore stack descends from #183. Their historical exact-head CI runs passed, but this does not resolve the ancestry conflict. Do not rebase, cherry-pick or merge this chain without an independent security review and fresh exact-head verification.
 - Restore stack: retain fail-closed master-key mismatch and restore path confinement protections. Pilot target is restore into a fresh volume, verify row counts and hashes, then controlled maintenance-window cutover. Park the in-place journaled restore engine unless a security review identifies a necessary pilot dependency. The restore stack remains blocked behind the PR #180 ancestry reconciliation.
 
+
+- PR #13: old architecture proposal is 3 commits ahead and 167 behind current main, and GitHub reports it not mergeable. Preserve its unique Drive-storage/procurement material, but park pending a fresh hosting/storage decision and documentation reconciliation with #182.
+- PR #182: broad 12-document bundle is 30 commits ahead of main with historical PR CI green; its product-roadmap file overlaps #13. Park pending one-source-of-truth review of roadmap, security and pilot statements.
+- PR #189: visual-experience branch changes app CSS/JS also touched by PWA #199. Park until the PWA/security integration is reconciled; then review styling, accessibility and device behaviour together.
+
 ## Pilot exclusions and decisions
 
 - Payment execution and payment gateway: OUT of the Nirmman Aura pilot. No payment execution feature is authorised by this plan.
