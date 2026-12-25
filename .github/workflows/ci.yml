@@ -24,6 +24,9 @@ jobs:
       - name: Install text tools used by document extraction
         run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-mar
 
+      - name: Validate canonical delivery register and generated view
+        run: ruby scripts/validate-delivery-register.rb --check
+
       - name: Run tests
         run: npm test
 
