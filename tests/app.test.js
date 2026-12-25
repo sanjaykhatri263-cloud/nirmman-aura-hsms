@@ -1306,6 +1306,11 @@ describe('society app', () => {
     assert.match(memberStatement.text, /bank-statement\.csv/);
     assert.match(memberStatement.text, /SHA-256/);
     assert.match(memberStatement.text, /matched by/);
+    const bankCsv = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101') + '/export');
+    assert.equal(bankCsv.status, 200);
+    assert.match(bankCsv.text, /bank-statement\\.csv/);
+    assert.match(bankCsv.text, /SHA-256/);
+    assert.match(bankCsv.text, /bank line/i);
     const memberSelfStatement = await b101.get('/me/statement');
     assert.equal(memberSelfStatement.status, 200);
     assert.match(memberSelfStatement.text, /bank-statement\.csv/);
@@ -2022,9 +2027,9 @@ describe('society app', () => {
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /text\/csv/);
     assert.match(csv.text, /opening snapshot/i);
-    assert.match(csv.text, /recorded by/i);
-    assert.match(csv.text, /bank-statement\.csv/);
-    assert.match(csv.text, /SHA-256/);
+    assert.match(csv.text, /opening record/i);
+    assert.match(csv.text, /submitted by/i);
+    assert.match(csv.text, /reviewed by/i);
 
     // A later approved snapshot replaces the earlier as-at position; it is not added to it.
     run(app.c.db, `INSERT INTO opening_balance_records
