@@ -78,7 +78,7 @@ test('publishes only a confirmed draft after fresh queue and lease checks', asyn
   });
   const result = await subject.publishDraft(input());
   assert.deepEqual(result, { status: 'published', published: true, pullRequestNumber: 300 });
-  assert.deepEqual(order, ['pr-count', 'lease-check', 'publish']);
+  assert.deepEqual(order, ['pr-count', 'lease-check', 'lease-check', 'publish']);
 });
 
 test('does not publish while another host holds the durable global publisher lease', async () => {
