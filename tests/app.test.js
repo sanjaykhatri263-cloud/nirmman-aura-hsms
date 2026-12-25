@@ -664,7 +664,8 @@ describe('society app', () => {
         _csrf: csrfOf(racePage.text), event_type: 'INSPECTION', note: 'Synthetic race-condition check',
         member_safe_message: 'RACE-CONDITION-RESIDENT-MESSAGE'
       });
-      assert.notEqual(racedPublish.status, 303, 'a stale resident publication must not report success');
+      assert.equal(racedPublish.status, 303, 'validation failures use the standard flash redirect');
+      assert.match((await chair.get('/admin/work-orders')).text,/changed before publication/i,'the user sees why the stale update was rejected');
       assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id=?', maintenanceRequest.id).status, 'OPEN', 'failed publication rolls back the concurrent state change');
       assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM work_order_events WHERE work_order_id=?', linkedJob.id).n, beforeRaceEvents, 'failed publication leaves no activity event');
       assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?", String(maintenanceRequest.id)).n, beforeRaceAudit, 'failed publication leaves no publication audit event');
