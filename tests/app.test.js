@@ -597,6 +597,9 @@ describe('society app', () => {
     assert.equal(closeAgain.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
 
+    const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email='secretary@example.invalid'").id;
+    assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
+
     // A maintenance request can deliberately spawn one linked work order.
     const maintenanceSubmit = await member.post('/me/requests', {
       _csrf: csrfOf(memberStatus.text),
@@ -639,14 +642,24 @@ describe('society app', () => {
     const linkedWorkPage = await chair.get('/admin/work-orders');
     const startedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, { _csrf: csrfOf(linkedWorkPage.text), status: 'IN_PROGRESS' });
     assert.equal(startedLinked.status, 303);
-    const inProgressLinked = await chair.get('/admin/work-orders');
-    const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, {
-      _csrf: csrfOf(inProgressLinked.text),
-      status: 'COMPLETED',
-      closure_note: 'Technician inspected the pump, tightened the mounting and confirmed normal operation.',
+    const activityPage = await chair.get(`/admin/work-orders/${linkedJob.id}/activity`);
+    const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/completion`, {
+      _csrf: csrfOf(activityPage.text),
+      outcome: 'Technician inspected the pump, tightened the mounting and confirmed normal operation.',
+      evidence_reference: 'SYNTHETIC-PUMP-REPORT-001',
     });
     assert.equal(completedLinked.status, 303);
-    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', linkedJob.id).status, 'COMPLETED');
+    assert.equal(one(app.c.db, 'SELECT acceptance_status FROM work_orders WHERE id = ?', linkedJob.id).acceptance_status, 'PENDING');
+    const pendingResolvePage = await chair.get('/admin/requests');
+    const blockedPendingAcceptance = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(pendingResolvePage.text) });
+    assert.equal(blockedPendingAcceptance.status, 303);
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', maintenanceRequest.id).status, 'OPEN');
+    const reviewerPage = await secretary.get(`/admin/work-orders/${linkedJob.id}/activity`);
+    const acceptedLinked = await secretary.post(`/admin/work-orders/${linkedJob.id}/acceptance`, {
+      _csrf: csrfOf(reviewerPage.text), decision: 'VERIFIED', note: 'Inspected the service report and confirmed the pump test result.',
+    });
+    assert.equal(acceptedLinked.status, 303);
+    assert.equal(one(app.c.db, 'SELECT acceptance_status FROM work_orders WHERE id = ?', linkedJob.id).acceptance_status, 'VERIFIED');
     const resolvedAfterJob = await chair.get('/admin/requests');
     const requestResolved = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(resolvedAfterJob.text) });
     assert.equal(requestResolved.status, 303);
@@ -709,14 +722,28 @@ describe('society app', () => {
     const started = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(refreshed.text), status: 'IN_PROGRESS' });
     assert.equal(started.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'IN_PROGRESS');
-    const inProgress = await chair.get('/admin/work-orders');
-    const noEvidence = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(inProgress.text), status: 'COMPLETED' });
+    const activity = await chair.get(`/admin/work-orders/${job.id}/activity`);
+    assert.equal(activity.status, 200);
+    assert.match(activity.text, /Traceable evidence reference/);
+    const noEvidence = await chair.post(`/admin/work-orders/${job.id}/completion`, {
+      _csrf: csrfOf(activity.text), outcome: 'Technician inspected the motor mount and confirmed vibration is within normal limits.', evidence_reference: '',
+    });
     assert.equal(noEvidence.status, 303);
-    assert.match((await chair.get('/admin/work-orders')).text, /service report or completion evidence/i);
-    const evidencePage = await chair.get('/admin/work-orders');
-    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(evidencePage.text), status: 'COMPLETED', closure_note: 'Technician inspected the motor mount and confirmed vibration is within normal limits.' });
+    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'IN_PROGRESS');
+    const evidencePage = await chair.get(`/admin/work-orders/${job.id}/activity`);
+    const completed = await chair.post(`/admin/work-orders/${job.id}/completion`, {
+      _csrf: csrfOf(evidencePage.text),
+      outcome: 'Technician inspected the motor mount and confirmed vibration is within normal limits.',
+      evidence_reference: 'SYNTHETIC-LIFT-REPORT-002',
+    });
     assert.equal(completed.status, 303);
-    assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'COMPLETED');
+    assert.equal(one(app.c.db, 'SELECT acceptance_status FROM work_orders WHERE id = ?', job.id).acceptance_status, 'PENDING');
+    const reviewPage = await secretary.get(`/admin/work-orders/${job.id}/activity`);
+    const accepted = await secretary.post(`/admin/work-orders/${job.id}/acceptance`, {
+      _csrf: csrfOf(reviewPage.text), decision: 'VERIFIED', note: 'Checked the service report and confirmed the motor mount test.',
+    });
+    assert.equal(accepted.status, 303);
+    assert.equal(one(app.c.db, 'SELECT acceptance_status FROM work_orders WHERE id = ?', job.id).acceptance_status, 'VERIFIED');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_STATUS_CHANGED' AND entity_id = ?", String(job.id)));
 
     const servicePrefill = await chair.get(`/admin/asset-lifecycle?work_order_id=${job.id}`);
