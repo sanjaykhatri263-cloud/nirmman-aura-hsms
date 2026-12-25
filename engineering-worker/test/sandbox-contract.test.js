@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSandboxExecutionBoundary, SandboxContractError } from '../src/sandbox-contract.js';
+
+const issue = {
+  number: 321,
+  state: 'open',
+  labels: [{ name: 'worker:ready' }, { name: 'task:tests' }, { name: 'risk:routine' }],
+  body: '## Acceptance Criteria\n- Run the focused tests\n',
+};
+const handle = {
+  id: 'sandbox_12345678',
+  expiresAt: '2027-01-01T00:00:00.000Z',
+  networkPolicy: 'deny-all',
+  filesystemMode: 'ephemeral',
+};
+const results = [{ command: 'tests:unit', exitCode: 0, summary: 'passed' }];
+
+function makeAdapter(overrides = {}) {
+  const calls = [];
+  return {
+    calls,
+    adapter: {
+      async createWorkspace(input) { calls.push(['create', input]); return handle; },
+      async runChecks(input) { calls.push(['run', input]); return results; },
+      async destroyWorkspace(input) { calls.push(['destroy', input]); },
+      ...overrides,
+    },
+  };
+}
+
+test('runs only fixed checks in a deny-all ephemeral workspace and always destroys it', async () => {
+  const { adapter, calls } = makeAdapter();
+  let leaseChecks = 0;
+  const execute = createSandboxExecutionBoundary({ adapter });
+  const outcome = await execute({ issue, assertLeaseCurrent: async () => { leaseChecks += 1; } });
+
+  assert.equal(outcome.status, 'checks-passed');
+  assert.equal(outcome.mode, 'sandbox-adapter-contract');
+  assert.equal(outcome.publishEligible, false);
+  assert.equal(outcome.repositoryChanged, false);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'run', 'destroy']);
+  assert.equal(calls[0][1].networkPolicy, 'deny-all');
+  assert.equal(calls[0][1].filesystemMode, 'ephemeral');
+  assert.deepEqual(calls[0][1].credentials, []);
+  assert.deepEqual(calls[1][1].commands, ['tests:unit']);
+  assert.equal(leaseChecks, 3);
+});
+
+test('rejects a workspace that does not prove deny-all network isolation', async () => {
+  const { adapter, calls } = makeAdapter({
+    async createWorkspace() { return { ...handle, networkPolicy: 'allow-all' }; },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
+  assert.deepEqual(calls.map(call => call[0]), ['create']);
+});
+
+test('destroys workspace when check execution fails', async () => {
+  const { adapter, calls } = makeAdapter({
+    async runChecks() { throw new Error('synthetic runner failure'); },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), /synthetic runner failure/);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'run', 'destroy']);
+});
+
+test('destroys workspace and rejects stale lease after checks', async () => {
+  const { adapter, calls } = makeAdapter();
+  let checks = 0;
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({
+    issue,
+    assertLeaseCurrent: async () => {
+      checks += 1;
+      if (checks === 3) throw new Error('lease lost');
+    },
+  }), /lease lost/);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'run', 'destroy']);
+});
+
+test('rejects malformed command results and still destroys workspace', async () => {
+  const { adapter, calls } = makeAdapter({
+    async runChecks() { return [{ command: 'arbitrary-shell', exitCode: 0 }]; },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'run', 'destroy']);
+});
+
+test('does not attempt workspace creation for an ineligible task', async () => {
+  const { adapter, calls } = makeAdapter();
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({
+    issue: { ...issue, labels: [{ name: 'task:security' }, { name: 'risk:high' }] },
+    assertLeaseCurrent: async () => {},
+  }), SandboxContractError);
+  assert.deepEqual(calls, []);
+});
+
+test('surfaces cleanup failure rather than reporting successful execution', async () => {
+  const { adapter } = makeAdapter({
+    async destroyWorkspace() { throw new Error('cleanup failed'); },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), /cleanup failed/);
+});
