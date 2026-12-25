@@ -5,7 +5,7 @@ import { createTaskPlanner, createDeterministicMockProvider, PlannerError } from
 const issue = {
   number: 88,
   title: "Improve routine documentation",
-  body: "## Acceptance criteria\n- Add clear documentation",
+  body: "## Worker classification\ntype: docs\nrisk: routine\n\n## Acceptance criteria\n- Add clear documentation",
   labels: ["worker:ready", "type:docs", "risk:routine"],
 };
 
