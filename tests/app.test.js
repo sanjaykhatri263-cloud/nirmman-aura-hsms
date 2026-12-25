@@ -651,6 +651,26 @@ describe('society app', () => {
     const residentProgressPage = await member.get('/me/requests');
     assert.match(residentProgressPage.text,/The technician inspected the pump\. A replacement part is being arranged\./);
     assert.doesNotMatch(residentProgressPage.text,/SYNTHETIC-INTERNAL-TECHNICIAN-NOTE/);
+    // Simulate a concurrent request closure between the in-transaction read and publication write.
+    app.c.db.exec(`CREATE TRIGGER simulate_request_close_before_progress_publish
+      BEFORE INSERT ON work_order_events
+      WHEN NEW.member_safe_message = 'RACE-CONDITION-RESIDENT-MESSAGE'
+      BEGIN UPDATE member_requests SET status='DONE' WHERE id=${maintenanceRequest.id}; END`);
+    try {
+      const beforeRaceEvents = one(app.c.db, 'SELECT COUNT(*) AS n FROM work_order_events WHERE work_order_id=?', linkedJob.id).n;
+      const beforeRaceAudit = one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?", String(maintenanceRequest.id)).n;
+      const racePage = await chair.get('/admin/work-orders');
+      const racedPublish = await chair.post(`/admin/work-orders/${linkedJob.id}/activity`, {
+        _csrf: csrfOf(racePage.text), event_type: 'INSPECTION', note: 'Synthetic race-condition check',
+        member_safe_message: 'RACE-CONDITION-RESIDENT-MESSAGE'
+      });
+      assert.notEqual(racedPublish.status, 303, 'a stale resident publication must not report success');
+      assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id=?', maintenanceRequest.id).status, 'OPEN', 'failed publication rolls back the concurrent state change');
+      assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM work_order_events WHERE work_order_id=?', linkedJob.id).n, beforeRaceEvents, 'failed publication leaves no activity event');
+      assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?", String(maintenanceRequest.id)).n, beforeRaceAudit, 'failed publication leaves no publication audit event');
+    } finally {
+      app.c.db.exec('DROP TRIGGER IF EXISTS simulate_request_close_before_progress_publish');
+    }
     const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, {
       _csrf: csrfOf(inProgressLinked.text),
       status: 'COMPLETED',
