@@ -36,7 +36,7 @@ This is the canonical 100-step roadmap. Step numbers are permanent identifiers. 
 | 5 | Database design and migration strategy | Partial |
 | 6 | Navigation, dashboard and design system | Partial |
 | 7 | Mobile-first and multilingual standards | Pending |
-| 8 | Acceptance criteria and master documentation | In progress |
+| 8 | Acceptance criteria and master documentation | Done |
 
 ## H2 — Security, privacy and permissions
 | Step | Deliverable | Status |
@@ -168,12 +168,13 @@ This is the canonical 100-step roadmap. Step numbers are permanent identifiers. 
 
 ## Active evidence register — 2026-12-25
 
-1. Step 13 / PR #196: latest head e0fdc0f266b08eec822b227f4edef512d9c26fde. Push CI run 51702330299 and pull-request CI run 51702335234 passed. Branch comparison: 23 commits ahead and 8 behind security base. Five overlapping files require reconciliation and targeted review. No merge or force-push performed.
-2. Steps 28 and 33 / PR #196: append-only resident-safe request events and request timeline are implemented in the integration branch; final integration and acceptance remain.
-3. Steps 63–67 / PR #199: manifest, install prompt, SVG icons and public-static-only service-worker allow-list exist. PNG and Apple touch icons, current-base reconciliation, fresh CI and real-device testing remain. Historical CI is not current release evidence.
-4. Step 94 / PR #192: code safeguards and CI exist; controlled restore drill on a disposable copy remains mandatory.
-5. Step 92: observed Render service is a sample-data demo, not the production society application.
-6. Step 73: AI Companion is a planned product workstream; no production AI agent is claimed as delivered.
+1. Step 8: canonical 100-step master roadmap committed at 4a6de1dec7ebd315afc6e18fe58eca4956c9d956. Exact-head push CI run 51703770993 and pull-request CI run 51703774891 both passed. Documentation acceptance criteria and progress register are published.
+2. Step 13 / PR #196: latest reviewed head 4a6de1dec7ebd315afc6e18fe58eca4956c9d956. Exact-head push CI run 51703770993 and pull-request CI run 51703774891 passed. Branch comparison remains 24 commits ahead and 8 behind security base; divergence is unresolved. Five overlapping files require reconciliation and targeted review. No merge or force-push performed.
+3. Steps 28 and 33 / PR #196: append-only resident-safe request events and request timeline are implemented in the integration branch; final integration and acceptance remain.
+4. Steps 63–67 / PR #199: manifest, install prompt, SVG icons and public-static-only service-worker allow-list exist. PNG and Apple touch icons, current-base reconciliation, fresh CI and real-device testing remain. Historical CI is not current release evidence.
+5. Step 94 / PR #192: code safeguards and CI exist; controlled restore drill on a disposable copy remains mandatory.
+6. Step 92: observed Render service is a sample-data demo, not the production society application.
+7. Step 73: AI Companion is a planned product workstream; no production AI agent is claimed as delivered.
 
 ## Operating and release rules
 - GitHub is the source of truth. Link implementation claims to commits, PRs, CI runs or acceptance evidence.
