@@ -1282,6 +1282,41 @@ describe('society app', () => {
     assert.match(exceptionPage.text, /BANK-RECON-UNKNOWN-01/);
     assert.equal(one(app.c.db, 'SELECT match_type FROM bank_statement_lines WHERE id = ?', unknownLine.id).match_type, null);
 
+    // Statement-period balance control requires a different authorised officer to review.
+    const periodDate = istDate();
+    const openingPaise = 1000000;
+    const closingPaise = openingPaise + payment.amount_paise + 99999 - voucher.net_paise;
+    const periodPage = await chair.get('/admin/bank-reconciliation');
+    const periodSaved = await chair.post('/admin/bank-reconciliation/periods', {
+      _csrf: csrfOf(periodPage.text),
+      account_label: 'Demo society current account',
+      from_on: periodDate,
+      to_on: periodDate,
+      opening_balance: (openingPaise / 100).toFixed(2),
+      closing_balance: (closingPaise / 100).toFixed(2),
+      evidence_reference: 'DOC-SYNTHETIC-BANK-PERIOD-01',
+      note: 'Synthetic period balance control for integration regression.',
+    });
+    assert.equal(periodSaved.status, 303);
+    const period = one(app.c.db, "SELECT * FROM bank_statement_periods WHERE evidence_reference='DOC-SYNTHETIC-BANK-PERIOD-01'");
+    assert.ok(period);
+    assert.equal(period.reviewed_by, null);
+    const selfReview = await chair.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
+      _csrf: csrfOf((await chair.get('/admin/bank-reconciliation')).text),
+      review_note: 'Attempted self review.',
+    });
+    assert.equal(selfReview.status, 303);
+    assert.equal(one(app.c.db, 'SELECT reviewed_by FROM bank_statement_periods WHERE id=?', period.id).reviewed_by, null);
+
+    assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
+    const independentReview = await treasurer.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
+      _csrf: csrfOf((await treasurer.get('/admin/bank-reconciliation')).text),
+      review_note: 'Independently checked synthetic statement arithmetic.',
+    });
+    assert.equal(independentReview.status, 303);
+    assert.equal(one(app.c.db, 'SELECT reviewed_by FROM bank_statement_periods WHERE id=?', period.id).reviewed_by,
+      one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id);
+
     const duplicateUpload = new FormData();
     duplicateUpload.append('_csrf', csrfOf((await chair.get('/admin/bank-reconciliation')).text));
     duplicateUpload.append('account_label', 'Demo society current account');
