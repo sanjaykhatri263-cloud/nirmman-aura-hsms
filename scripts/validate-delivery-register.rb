@@ -23,7 +23,7 @@ end
 h0 = data.dig("delivery_system_head", "items")
 abort "H0 must contain exactly H0-01..H0-10" unless h0.is_a?(Array) && h0.map { |x| x["id"] }.sort == (1..10).map { |n| "H0-%02d" % n }
 abort "duplicate H0 IDs" unless h0.map { |x| x["id"] }.uniq.length == 10
-esc = ->(v) { v.to_s.gsub("|", "\\|").gsub("\\n", " ") }
+esc = ->(v) { v.to_s.gsub("|", "\\|").gsub("\n", " ") }
 lines = []
 lines << "# ClearBlock delivery register"
 lines << ""
@@ -52,7 +52,7 @@ lines << "- This is a planning register, not evidence of completion."
 lines << "- `scope_review` means no pilot/defer decision has been inferred."
 lines << "- A step is not verified done until the approved merge, exact-commit checks and required evidence are all present."
 lines << "- Production release remains subject to explicit human approval."
-rendered = lines.join("\\n") + "\\n"
+rendered = lines.join("\n") + "\n"
 if ARGV == ["--write"]
   File.write(out, rendered)
   puts "Wrote #{out}"
