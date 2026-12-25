@@ -48,9 +48,15 @@ This is a prototype coordination mechanism, not yet integrated into a write-capa
 
 `src/coordinator.js` adds a mock-driven orchestration boundary. One coordinator cycle reads the complete issue queue and open-PR count, admits only policy-approved routine issues, and reserves at most two independent issue leases. It reduces builder slots to the remaining two-PR capacity, skips tasks already leased by another coordinator, and releases each lease after execution.
 
-The executor is injected; this module does not invoke a model, spawn a process, write repository contents, publish a PR, or provision a sandbox. Each executor receives `assertLeaseCurrent()` and must call it immediately before any external side effect. A stale lease prevents execution; executor and release failures are surfaced in the cycle report rather than reported as success. A single serialized publisher and stale-worker fencing are still required before any write-capable adapter is enabled.
+The executor is injected; this module does not invoke a model, spawn a process, write repository contents, publish a PR, or provision a sandbox. Each executor receives `assertLeaseCurrent()` and must call it immediately before any external side effect. A stale lease prevents execution; executor and release failures are surfaced in the cycle report rather than reported as success. A serialized publisher and stale-worker fencing are still required before any write-capable adapter is enabled.
 
 The coordinator's initial hard ceiling is two builders. Parallel test lanes do not themselves constitute multiple AI agents. The tests use synthetic issues and an in-memory lease double only.
+
+## Serialized draft-publisher boundary
+
+`src/publisher.js` provides a default-off draft publication boundary. It serializes calls within one Node.js process, re-reads the open issue queue and PR count inside the critical section, refuses publication at the fixed two-open-PR ceiling, checks that the issue remains open and routine-eligible, validates the task branch prefix (`clearblock/worker/issue-N/`), and checks the lease as the final awaited guard before calling an injected adapter. It accepts only a confirmed open, unmerged draft PR result.
+
+The publisher has no built-in GitHub write adapter and returns `disabled` unless explicitly constructed with `enabled: true`. Founder-approval tasks are blocked because no trusted approver identity/authorization source is configured. The process-local mutex is not a distributed lock: production must run exactly one publisher process until a durable global publisher lease is implemented and verified. This boundary is not wired into the coordinator and does not enable any live GitHub writes.
 
 ## Execution sandbox boundary
 
