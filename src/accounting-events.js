@@ -86,14 +86,23 @@ function cloneSafePayload(value) {
       if (!Number.isSafeInteger(item)) throw new TypeError('payload numbers must be safe integers; store money as integer paise');
       return item;
     }
-    if (Array.isArray(item)) return item.map(child => visit(child, depth + 1));
+    if (Array.isArray(item)) {
+      if (Object.keys(item).length !== item.length) throw new TypeError('payload arrays must be dense and contain no custom properties');
+      return Array.from({ length: item.length }, (_, index) => {
+        if (!Object.hasOwn(item, index)) throw new TypeError('payload arrays must not contain holes');
+        return visit(item[index], depth + 1);
+      });
+    }
     if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) {
       throw new TypeError('payload must contain only plain JSON values');
     }
+    if (Object.getOwnPropertySymbols(item).length) throw new TypeError('payload must not contain symbol keys');
     const output = {};
+    const descriptors = Object.getOwnPropertyDescriptors(item);
     for (const key of Object.keys(item).sort()) {
       if (FORBIDDEN_KEYS.has(key)) throw new TypeError('payload contains a forbidden object key');
-      output[key] = visit(item[key], depth + 1);
+      if (!Object.hasOwn(descriptors[key], 'value')) throw new TypeError('payload must not contain accessor properties');
+      output[key] = visit(descriptors[key].value, depth + 1);
     }
     return output;
   }
