@@ -367,6 +367,13 @@ CREATE TABLE IF NOT EXISTS ledger_accounts (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ledger_accounts_type_idx ON ledger_accounts(account_type,active,account_code);
+CREATE TRIGGER IF NOT EXISTS ledger_account_code_immutable BEFORE UPDATE OF account_code ON ledger_accounts
+WHEN NEW.account_code<>OLD.account_code BEGIN SELECT RAISE(ABORT,'account codes are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS ledger_account_type_immutable BEFORE UPDATE OF account_type ON ledger_accounts
+WHEN EXISTS (SELECT 1 FROM journal_lines WHERE account_code=OLD.account_code)
+BEGIN SELECT RAISE(ABORT,'account type cannot change after journal use'); END;
+CREATE TRIGGER IF NOT EXISTS ledger_account_no_delete BEFORE DELETE ON ledger_accounts
+BEGIN SELECT RAISE(ABORT,'ledger accounts cannot be deleted; deactivate them instead'); END;
 CREATE TABLE IF NOT EXISTS accounting_periods (
   id INTEGER PRIMARY KEY,
   period_key TEXT NOT NULL UNIQUE,
@@ -427,6 +434,12 @@ CREATE TRIGGER IF NOT EXISTS journal_post_balance_guard BEFORE UPDATE OF status 
   SELECT CASE WHEN NEW.posted_by=OLD.created_by THEN RAISE(ABORT,'journal maker cannot post own entry') END;
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=OLD.period_id AND p.status='OPEN' AND OLD.entry_date BETWEEN p.start_on AND p.end_on) THEN RAISE(ABORT,'accounting period is locked') END;
 END;
+CREATE TRIGGER IF NOT EXISTS journal_entry_fields_immutable
+BEFORE UPDATE ON journal_entries
+WHEN NEW.journal_no<>OLD.journal_no OR NEW.period_id<>OLD.period_id OR NEW.entry_date<>OLD.entry_date
+  OR NEW.description<>OLD.description OR NEW.source_type<>OLD.source_type OR NEW.source_ref<>OLD.source_ref
+  OR NEW.reversal_of_id IS NOT OLD.reversal_of_id OR NEW.created_by<>OLD.created_by OR NEW.created_at<>OLD.created_at
+BEGIN SELECT RAISE(ABORT,'journal entry fields are immutable; create a new draft'); END;
 CREATE TRIGGER IF NOT EXISTS journal_posted_entry_no_update BEFORE UPDATE ON journal_entries WHEN OLD.status='POSTED' BEGIN
   SELECT RAISE(ABORT,'posted journal entries are immutable; create a reversal');
 END;
