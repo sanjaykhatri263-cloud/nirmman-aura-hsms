@@ -74,7 +74,7 @@ test('reversal creates a separate exact opposite journal; original evidence rema
  const f=await fixture();try{
   const d=createJournalDraft(f.db,{draft:receiptDraft(),periodId:f.periodId,makerId:f.secretaryId});
   postJournalDraft(f.db,{entryId:d.entryId,checkerId:f.treasurerId});
-  const reversal=createReversalDraft(f.db,{entryId:d.entryId,reversalDate:'2026-12-26',makerId:f.treasurerId,reason:'Synthetic correction for test'});
+  const reversal=createReversalDraft(f.db,{entryId:d.entryId,reversalDate:'2026-12-26',periodId:f.periodId,makerId:f.treasurerId,reason:'Synthetic correction for test'});
   assert.equal(reversal.status,'DRAFT');
   const lines=many(f.db,'SELECT account_code,side,amount_paise FROM journal_lines WHERE entry_id=? ORDER BY line_no',reversal.entryId);
   assert.deepEqual(lines.map(x=>[x.account_code,x.side,x.amount_paise]),[
@@ -83,7 +83,7 @@ test('reversal creates a separate exact opposite journal; original evidence rema
   postJournalDraft(f.db,{entryId:reversal.entryId,checkerId:f.secretaryId});
   assert.equal(one(f.db,'SELECT status FROM journal_entries WHERE id=?',d.entryId).status,'POSTED');
   assert.equal(one(f.db,'SELECT reversal_of_id FROM journal_entries WHERE id=?',reversal.entryId).reversal_of_id,d.entryId);
-  assert.throws(()=>createReversalDraft(f.db,{entryId:d.entryId,reversalDate:'2026-12-27',makerId:f.treasurerId,reason:'Second reversal attempt'}),/already has a reversal/);
+  assert.throws(()=>createReversalDraft(f.db,{entryId:d.entryId,reversalDate:'2026-12-27',periodId:f.periodId,makerId:f.treasurerId,reason:'Second reversal attempt'}),/already has a reversal/);
   const tb=trialBalance(f.db);
   assert.equal(tb.balanced,true);
   assert.equal(tb.totalDebitPaise,tb.totalCreditPaise);
