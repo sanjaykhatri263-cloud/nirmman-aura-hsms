@@ -100,7 +100,13 @@ export function createSandboxExecutionBoundary({
         filesystemMode: 'ephemeral',
         credentials: Object.freeze([]),
       }));
-      workspace = validateSandbox(rawHandle, beforeCreate);
+      // Retain a cleanup handle as soon as its identifier is syntactically safe,
+      // even if later isolation validation rejects the descriptor.
+      if (rawHandle && typeof rawHandle.id === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(rawHandle.id)) {
+        workspace = { id: rawHandle.id };
+      }
+      const validatedWorkspace = validateSandbox(rawHandle, beforeCreate);
+      workspace = validatedWorkspace;
       await assertCurrent();
       const rawResults = await adapter.runChecks(Object.freeze({
         workspaceId: workspace.id,
