@@ -47,6 +47,40 @@ test('rejects non-object sandbox limits before contacting the adapter', async ()
   assert.deepEqual(calls, []);
 });
 
+test('rejects inherited and accessor-based sandbox limits before contacting the adapter', () => {
+  const inherited = Object.create({ wallClockMs: 60_000 });
+  const accessor = Object.defineProperty({}, 'wallClockMs', { enumerable: true, get() { return 60_000; } });
+  for (const limits of [inherited, accessor]) {
+    const { adapter, calls } = makeAdapter();
+    assert.throws(() => createSandboxExecutionBoundary({ adapter, limits }), SandboxContractError);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('rejects extra workspace descriptor fields and still attempts cleanup', async () => {
+  const { adapter, calls } = makeAdapter({
+    async createWorkspace(input) {
+      calls.push(['create', input]);
+      return { ...handle, credentialHint: 'must-not-pass' };
+    },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'destroy']);
+});
+
+test('rejects non-canonical workspace expiry timestamps and still cleans up', async () => {
+  const { adapter, calls } = makeAdapter({
+    async createWorkspace(input) {
+      calls.push(['create', input]);
+      return { ...handle, expiresAt: '2027-01-01' };
+    },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'destroy']);
+});
+
 test('runs only fixed checks in a deny-all ephemeral workspace and always destroys it', async () => {
   const { adapter, calls } = makeAdapter();
   let leaseChecks = 0;
