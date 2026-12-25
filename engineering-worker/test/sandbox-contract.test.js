@@ -49,7 +49,7 @@ test('runs only fixed checks in a deny-all ephemeral workspace and always destro
 
 test('rejects a workspace that does not prove deny-all network isolation', async () => {
   const { adapter, calls } = makeAdapter({
-    async createWorkspace() { return { ...handle, networkPolicy: 'allow-all' }; },
+    async createWorkspace(input) { calls.push(['create', input]); return { ...handle, networkPolicy: 'allow-all' }; },
   });
   const execute = createSandboxExecutionBoundary({ adapter });
   await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
@@ -58,7 +58,7 @@ test('rejects a workspace that does not prove deny-all network isolation', async
 
 test('destroys workspace when check execution fails', async () => {
   const { adapter, calls } = makeAdapter({
-    async runChecks() { throw new Error('synthetic runner failure'); },
+    async runChecks(input) { calls.push(['run', input]); throw new Error('synthetic runner failure'); },
   });
   const execute = createSandboxExecutionBoundary({ adapter });
   await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), /synthetic runner failure/);
@@ -81,7 +81,7 @@ test('destroys workspace and rejects stale lease after checks', async () => {
 
 test('rejects malformed command results and still destroys workspace', async () => {
   const { adapter, calls } = makeAdapter({
-    async runChecks() { return [{ command: 'arbitrary-shell', exitCode: 0 }]; },
+    async runChecks(input) { calls.push(['run', input]); return [{ command: 'arbitrary-shell', exitCode: 0 }]; },
   });
   const execute = createSandboxExecutionBoundary({ adapter });
   await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
@@ -100,7 +100,7 @@ test('does not attempt workspace creation for an ineligible task', async () => {
 
 test('surfaces cleanup failure rather than reporting successful execution', async () => {
   const { adapter } = makeAdapter({
-    async destroyWorkspace() { throw new Error('cleanup failed'); },
+    async destroyWorkspace(input) { throw new Error('cleanup failed'); },
   });
   const execute = createSandboxExecutionBoundary({ adapter });
   await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), /cleanup failed/);
