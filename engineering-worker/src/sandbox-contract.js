@@ -102,7 +102,7 @@ export function createSandboxExecutionBoundary({
       }));
       // Retain a cleanup handle as soon as its identifier is syntactically safe,
       // even if later isolation validation rejects the descriptor.
-      if (rawHandle && typeof rawHandle.id === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(rawHandle.id)) {
+      if (rawHandle && typeof rawHandle.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(rawHandle.id)) {
         workspace = { id: rawHandle.id };
       }
       const validatedWorkspace = validateSandbox(rawHandle, beforeCreate);
