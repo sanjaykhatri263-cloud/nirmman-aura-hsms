@@ -1256,6 +1256,20 @@ describe('society app', () => {
     assert.equal((await chair.upload('/admin/bank-reconciliation/import', invalidUtf8Upload)).status, 303);
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
 
+    const oversizedUpload = new FormData();
+    oversizedUpload.append('_csrf', csrfOf(page.text));
+    oversizedUpload.append('account_label', 'Demo society current account');
+    oversizedUpload.append('csv', new Blob([Buffer.alloc(2 * 1024 * 1024 + 1)], { type: 'text/csv' }), 'oversized-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', oversizedUpload)).status, 413);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
+    const unsupportedTypeUpload = new FormData();
+    unsupportedTypeUpload.append('_csrf', csrfOf(page.text));
+    unsupportedTypeUpload.append('account_label', 'Demo society current account');
+    unsupportedTypeUpload.append('csv', new Blob([csv], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'excel-export.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', unsupportedTypeUpload)).status, 415);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
     const upload = new FormData();
     upload.append('_csrf', csrfOf(page.text));
     upload.append('account_label', 'Demo society current account');
