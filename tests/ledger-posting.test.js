@@ -123,3 +123,21 @@ test('overlapping accounting periods are rejected',async()=>{
   assert.throws(()=>createAccountingPeriod(f.db,{periodKey:'OVERLAP',startOn:'2026-12-01',endOn:'2027-04-01',actorId:f.treasurerId}),/overlaps/);
  }finally{await f.close();}
 });
+
+test('draft journal lines cannot be reassigned into a posted journal',async()=>{
+ const f=await fixture();try{
+  const posted=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-POSTED-TARGET'),periodId:f.periodId,makerId:f.secretaryId});
+  postJournalDraft(f.db,{entryId:posted.entryId,checkerId:f.treasurerId});
+  const draft=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-DRAFT-SOURCE'),periodId:f.periodId,makerId:f.secretaryId});
+  const beforePosted=many(f.db,'SELECT id,entry_id,line_no,account_code,side,amount_paise,memo FROM journal_lines WHERE entry_id=? ORDER BY line_no',posted.entryId);
+  const draftLine=one(f.db,'SELECT id FROM journal_lines WHERE entry_id=? ORDER BY line_no LIMIT 1',draft.entryId);
+  assert.throws(
+   ()=>run(f.db,'UPDATE journal_lines SET entry_id=?,line_no=? WHERE id=?',posted.entryId,3,draftLine.id),
+   /only be changed while attached to a draft entry/,
+  );
+  const afterPosted=many(f.db,'SELECT id,entry_id,line_no,account_code,side,amount_paise,memo FROM journal_lines WHERE entry_id=? ORDER BY line_no',posted.entryId);
+  assert.deepEqual(afterPosted,beforePosted);
+  assert.equal(one(f.db,'SELECT entry_id FROM journal_lines WHERE id=?',draftLine.id).entry_id,draft.entryId);
+  assert.equal(one(f.db,'SELECT status FROM journal_entries WHERE id=?',posted.entryId).status,'POSTED');
+ }finally{await f.close();}
+});
