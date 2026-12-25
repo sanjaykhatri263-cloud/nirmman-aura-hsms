@@ -1888,6 +1888,10 @@ describe('society app', () => {
     assert.equal(evidenceIndex.find(item => item.code === 'REGISTERED_BYLAWS').status, 'SOURCE_REQUIRED');
     assert.equal(evidenceIndex.find(item => item.code === 'STATUTORY_APPLICABILITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
     assert.equal(evidenceIndex.find(item => item.code === 'AGM_VALIDITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
+    for (const route of new Set(evidenceIndex.map(item => item.source_route))) {
+      const sourcePage = await chair.get(route);
+      assert.equal(sourcePage.status, 200, `evidence index source route ${route} is reachable to an admin viewer`);
+    }
     const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
     const taskUpdate = await chair.post('/admin/financial-close/tasks/' + task.id, {
       _csrf: csrfOf(tasksPage.text), owner_user_id: '', due_on: '', status: 'COMPLETED',
