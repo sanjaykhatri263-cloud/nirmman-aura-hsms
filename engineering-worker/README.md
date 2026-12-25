@@ -36,7 +36,7 @@ This is a prototype coordination mechanism, not yet integrated into a write-capa
 
 ## Mock-only execution harness (new)
 
-`src/mock-executor.js` adds a deterministic execution boundary for tests. It maps each allow-listed task type to fixed **symbolic check IDs** (for example `tests:unit`); it does not invoke a shell, process, filesystem, model, Git client or network API. An injected mock runner returns structured results, which are validated for exact order, command identity and exit-code shape. The executor checks lease freshness before and after the checks and reports failures without creating artifacts or making work publishable.
+`src/mock-executor.js` adds a deterministic execution boundary for tests. It maps each allow-listed task type to fixed **symbolic check IDs** (for example `tests:unit`); it does not invoke a shell, process, filesystem, model, Git client or network API. An injected mock runner returns structured results, which are validated for exact order, command identity and exit-code shape. When coordinated, the executor renews its lease before and after checks, with ownership and remaining-time revalidation; it reports failures without creating artifacts or making work publishable.
 
 `test/mock-execution-e2e.test.js` exercises the complete synthetic path: queue admission → issue lease → mock checks → default-disabled publisher → lease release. It proves the adapter is not called and no repository change or PR is produced. This is an orchestration proof, **not** a real test-command runner or AI coding agent.
 
@@ -74,7 +74,7 @@ The topology remains: one coordinator, at most two isolated builders, parallel v
 - Real model-provider adapter, usage/cost controls and prompt-injection containment.
 - Real fixed-command test runner in an isolated disposable sandbox.
 - Render Sandbox SDK integration, restricted file transfer and cleanup.
-- Lease renewal/fencing integrated into a real execution and publication lifecycle.
+- Stale-worker fencing across a real isolated execution process and publication lifecycle (the coordinator now exposes token-bound lease renewal to executors).
 - Trusted approver identity verification at label/event level.
 - Independent reviewer handoff.
 - Production GitHub write adapter and narrow write credential.
