@@ -1268,6 +1268,20 @@ describe('society app', () => {
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'BANK_STATEMENT_IMPORTED' AND entity_id = ?", String(batch.id)));
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NOT NULL").n >= 2, true);
 
+    // Carry the bank match into the member's evidence-linked financial statement.
+    const memberLedger = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101'));
+    assert.equal(memberLedger.status, 200);
+    assert.match(memberLedger.text, /BANK-RECON-CREDIT-01/);
+    assert.match(memberLedger.text, /bank statement matched/i);
+    const memberLedgerCsv = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101') + '/export');
+    assert.equal(memberLedgerCsv.status, 200);
+    assert.match(memberLedgerCsv.text, /BANK-RECON-CREDIT-01/);
+
+    // The unmatched exception remains visible and is not silently linked to a receipt.
+    const exceptionPage = await chair.get('/admin/bank-reconciliation');
+    assert.match(exceptionPage.text, /BANK-RECON-UNKNOWN-01/);
+    assert.equal(one(app.c.db, 'SELECT match_type FROM bank_statement_lines WHERE id = ?', unknownLine.id).match_type, null);
+
     const duplicateUpload = new FormData();
     duplicateUpload.append('_csrf', csrfOf((await chair.get('/admin/bank-reconciliation')).text));
     duplicateUpload.append('account_label', 'Demo society current account');
