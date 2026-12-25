@@ -290,9 +290,15 @@ function addWorkOrderActivity(r) {
   if(!['OPEN','IN_PROGRESS'].includes(work.status)) throw new UserError('Only active work orders can receive progress updates.');
   if(!['VENDOR_ACKNOWLEDGED','INSPECTION','WORK_STARTED','VISIT_UPDATE','BLOCKED','NOTE'].includes(type)||!note) throw new UserError('Choose an activity type and enter a concise update.');
   if(memberSafe&&!work.member_request_id) throw new UserError('A resident-safe message can only be attached to a linked maintenance request.');
+  const linkedRequest = memberSafe ? one(r.c.db, 'SELECT id,status,kind FROM member_requests WHERE id=?', work.member_request_id) : null;
+  if(memberSafe&&(!linkedRequest||linkedRequest.kind!=='MAINTENANCE'||linkedRequest.status!=='OPEN')) throw new UserError('A resident-safe update can only be published to an open linked maintenance request.');
   const now=new Date().toISOString();
   transaction(r.c.db,()=>{
     run(r.c.db,'INSERT INTO work_order_events(work_order_id,event_type,note,evidence_reference,member_safe_message,actor_id,created_at) VALUES(?,?,?,?,?,?,?)',id,type,note,evidence||null,memberSafe||null,r.user.id,now);
+    if(memberSafe){
+      run(r.c.db,"UPDATE member_requests SET progress_note=?,updated_at=? WHERE id=? AND status='OPEN'",memberSafe,now,work.member_request_id);
+      appendAudit(r.c.db,{actorId:r.user.id,action:'MEMBER_REQUEST_PROGRESS_PUBLISHED',entity:'member_requests',entityId:work.member_request_id,payload:{source:'work_order_activity',workOrderId:id,messageLength:memberSafe.length}});
+    }
     appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_ACTIVITY_ADDED',entity:'work_orders',entityId:id,payload:{eventType:type,hasEvidence:Boolean(evidence),hasMemberSafeMessage:Boolean(memberSafe)}});
   });
   flashRedirect(r,'/admin/work-orders','ok','Job update added to the chronological history.');
@@ -302,7 +308,8 @@ function workOrderActivityForm(r,w) {
   return form({action:'/admin/work-orders/'+w.id+'/activity',csrf:r.csrf,submit:'Add job update',body:
     field({label:'Activity type',name:'event_type',type:'select',options:[{value:'VENDOR_ACKNOWLEDGED',label:'Vendor acknowledged'},{value:'INSPECTION',label:'Inspection completed'},{value:'WORK_STARTED',label:'Work started'},{value:'VISIT_UPDATE',label:'Visit / parts update'},{value:'BLOCKED',label:'Blocked'},{value:'NOTE',label:'Office update'}]})+
     field({label:'Internal progress note',name:'note',type:'textarea',required:true,rows:2})+
-    field({label:'Evidence reference (optional)',name:'evidence_reference',placeholder:'Service report / approved vault reference'})
+    field({label:'Evidence reference (optional)',name:'evidence_reference',placeholder:'Service report / approved vault reference'}),
+    w.member_request_id ? field({label:'Optional message to publish to resident',name:'member_safe_message',type:'textarea',rows:2,placeholder:'Only this separate message is shown in the resident portal. Keep internal notes above private.'}) : ''
   });
 }
 function reviewWorkOrder(r) {
