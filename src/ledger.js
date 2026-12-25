@@ -111,14 +111,14 @@ export function postJournalDraft(db,{entryId,checkerId,now=new Date()}) {
 }
 
 /** Create an exact opposite draft. Posting it is a separate maker-checker action. */
-export function createReversalDraft(db,{entryId,reversalDate,makerId,reason,now=new Date()}) {
+export function createReversalDraft(db,{entryId,reversalDate,periodId,makerId,reason,now=new Date()}) {
   const original=one(db,"SELECT * FROM journal_entries WHERE id=? AND status='POSTED'",entryId);
   if(!original) throw new Error('Only a posted journal can be reversed');
   const note=requiredText(reason,'Reversal reason',500);
   if(note.length<10) throw new TypeError('Reversal reason must contain at least 10 characters');
   const lines=many(db,'SELECT account_code,side,amount_paise,memo FROM journal_lines WHERE entry_id=? ORDER BY line_no',entryId)
     .map(x=>({accountCode:x.account_code,side:x.side==='DEBIT'?'CREDIT':'DEBIT',amountPaise:x.amount_paise,memo:'Reversal: '+(x.memo||note).slice(0,180)}));
-  return createJournalDraft(db,{periodId:original.period_id,makerId,reversalOfId:entryId,now,draft:{
+  return createJournalDraft(db,{periodId,makerId,reversalOfId:entryId,now,draft:{
     entryDate:reversalDate,description:'Reversal of '+original.journal_no+': '+note,sourceType:'JOURNAL_REVERSAL',sourceRef:original.journal_no,currency:'INR',lines,
   }});
 }
