@@ -282,8 +282,12 @@ async function importStatement(r) {
   if (!/\.csv$/i.test(filename)) throw new UserError('Save the bank export as CSV UTF-8 with a .csv file name.');
   const account = text(r.fields.account_label, 60).replace(/\s+/g,' ');
   if (account.length < 3) throw new UserError('Enter a clear account nickname, not an account number.');
+  const hasBom = file.data.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
+  const utf8Bytes = hasBom ? file.data.subarray(3) : file.data;
   const source = file.data.toString('utf8').replace(/^\uFEFF/,'');
-  if (source.includes('\u0000')) throw new UserError('The file does not look like UTF-8 CSV.');
+  if (source.includes('\u0000') || !Buffer.from(source, 'utf8').equals(utf8Bytes)) {
+    throw new UserError('The file does not look like valid UTF-8 CSV.');
+  }
   const parsed = parseCsv(source);
   if (parsed.length > 10001) throw new UserError('The statement contains more than 10,000 rows. Split it into smaller date ranges.');
   if (parsed.length < 2) throw new UserError('The CSV needs a header and at least one transaction row.');
