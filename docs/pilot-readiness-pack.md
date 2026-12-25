@@ -7,8 +7,8 @@
 ## Verified synthetic build evidence
 
 - Branch: `pilot/three-day-bank-to-statement-acceptance`
-- Verified commit: `12ff259963ebe1ad13179ba765362fb543c7dc2f`
-- CI run: [51790923356](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51790923356)
+- Verified commit: `f5e6a011c418ac8cf00118ba185f7cc9e5b8d6a9`
+- CI run: [51792285361](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51790923356)
 - Tests: 265 passed, 0 failed.
 - Public sample-data demo build passed.
 - Generated demo audit: 428 HTML pages and 37,034 local links/assets checked; safety markers present and forms disabled.
