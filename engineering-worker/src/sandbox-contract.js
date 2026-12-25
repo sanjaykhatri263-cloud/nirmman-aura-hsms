@@ -14,15 +14,35 @@ const DEFAULT_LIMITS = Object.freeze({
   diskMb: 4096,
 });
 
+function isPlainRecord(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function readStrictRecord(value, allowedKeys, description) {
+  if (!isPlainRecord(value)) {
+    throw new SandboxContractError(`${description} must be a plain object.`);
+  }
+  const output = {};
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== 'string' || !allowedKeys.has(key)) {
+      throw new SandboxContractError(`${description} contain unsupported fields.`);
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, 'value')) {
+      throw new SandboxContractError(`${description} must contain data properties only.`);
+    }
+    output[key] = descriptor.value;
+  }
+  return output;
+}
+
 function validateLimits(limits) {
-  if (limits !== undefined && (limits === null || typeof limits !== 'object' || Array.isArray(limits))) {
-    throw new SandboxContractError('Sandbox resource limits must be a plain object.');
-  }
-  const allowedKeys = new Set(Object.keys(DEFAULT_LIMITS));
-  if (limits && Object.keys(limits).some(key => !allowedKeys.has(key))) {
-    throw new SandboxContractError('Sandbox resource limits contain unsupported fields.');
-  }
-  const value = { ...DEFAULT_LIMITS, ...limits };
+  const supplied = limits === undefined
+    ? {}
+    : readStrictRecord(limits, new Set(Object.keys(DEFAULT_LIMITS)), 'Sandbox resource limits');
+  const value = { ...DEFAULT_LIMITS, ...supplied };
   if (!Number.isSafeInteger(value.wallClockMs) || value.wallClockMs < 1_000 || value.wallClockMs > 30 * 60 * 1000
     || !Number.isSafeInteger(value.memoryMb) || value.memoryMb < 256 || value.memoryMb > 8192
     || !Number.isSafeInteger(value.diskMb) || value.diskMb < 256 || value.diskMb > 16384) {
@@ -32,18 +52,24 @@ function validateLimits(limits) {
 }
 
 function validateSandbox(handle, now) {
-  if (!handle || typeof handle.id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(handle.id)
-    || typeof handle.expiresAt !== 'string' || !Number.isFinite(Date.parse(handle.expiresAt))
-    || Date.parse(handle.expiresAt) <= now.getTime()
-    || handle.networkPolicy !== 'deny-all'
-    || handle.filesystemMode !== 'ephemeral') {
+  const descriptor = readStrictRecord(
+    handle,
+    new Set(['id', 'expiresAt', 'networkPolicy', 'filesystemMode']),
+    'Sandbox workspace descriptor',
+  );
+  const expiry = typeof descriptor.expiresAt === 'string' ? Date.parse(descriptor.expiresAt) : NaN;
+  if (typeof descriptor.id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(descriptor.id)
+    || !Number.isFinite(expiry) || new Date(expiry).toISOString() !== descriptor.expiresAt
+    || expiry <= now.getTime()
+    || descriptor.networkPolicy !== 'deny-all'
+    || descriptor.filesystemMode !== 'ephemeral') {
     throw new SandboxContractError('Sandbox adapter returned an unsafe or expired workspace descriptor.');
   }
   return Object.freeze({
-    id: handle.id,
-    expiresAt: new Date(handle.expiresAt).toISOString(),
-    networkPolicy: handle.networkPolicy,
-    filesystemMode: handle.filesystemMode,
+    id: descriptor.id,
+    expiresAt: descriptor.expiresAt,
+    networkPolicy: descriptor.networkPolicy,
+    filesystemMode: descriptor.filesystemMode,
   });
 }
 
