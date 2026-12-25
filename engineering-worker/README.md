@@ -81,3 +81,11 @@ The topology remains: one coordinator, at most two isolated builders, parallel v
 - Render background-worker service creation, paid compute approval and activation.
 
 The long-running poller is read-only. The coordinator, mock executor and publisher boundary are testable modules but are not wired into a live autonomous service. No Render service has been created or deployed.
+
+## Isolated sandbox adapter contract (new, not activated)
+
+`src/sandbox-contract.js` defines a strict orchestration boundary for a future disposable sandbox adapter. It accepts only tasks already admitted by the routine-task policy and passes only fixed symbolic check IDs; it never accepts model-authored shell commands. The adapter must prove both `networkPolicy: deny-all` and `filesystemMode: ephemeral`, and must return a short-lived workspace descriptor. The boundary checks lease ownership before workspace creation, after creation, and after checks, and always attempts workspace destruction once a valid workspace has been returned. Cleanup failure is surfaced as a task failure.
+
+Resource limits are bounded (default: 10-minute wall clock, 2 GiB memory, 4 GiB disk). The create request contains no credentials. Results are validated for exact command identity and order. The returned result is explicitly non-publishable and does not represent a repository change.
+
+The new `sandbox-contract` CI lane tests deny-all enforcement, fixed command IDs, lease loss, malformed results, ineligible-task rejection and cleanup on success/failure. All tests use an in-memory synthetic adapter. **No real sandbox, process runner, model provider, network access, GitHub write or paid infrastructure is implemented or activated.** A production adapter still needs independent security review and founder approval before provisioning or use.
