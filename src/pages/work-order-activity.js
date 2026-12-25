@@ -29,7 +29,7 @@ function activityPage(r) {
       ${work.closure_evidence_reference?html`<p><strong>Evidence reference:</strong> ${work.closure_evidence_reference}</p>`:''}
       ${work.completion_submitter_name?html`<p><strong>Submitted by:</strong> ${work.completion_submitter_name}</p>`:''}
       ${work.acceptance_status==='VERIFIED'?html`<p>${badge('Independently accepted','good')} by ${work.acceptance_reviewer_name||'authorised reviewer'} · ${fmtDate(work.accepted_at?.slice(0,10))}</p><p>${work.acceptance_note||''}</p>`:''}
-      ${work.acceptance_status==='LEGACY'?'<p class="notice">Completed before independent acceptance was introduced; retained as legacy history, not represented as independently accepted.</p>':''}
+      ${(work.acceptance_status==='LEGACY'||work.acceptance_status==='NOT_SUBMITTED')?'<p class="notice">Completed before independent acceptance was introduced; retained as legacy history, not represented as independently accepted.</p>':''}
       ${canReview&&work.completion_submitted_by!==r.user.id?form({action:`/admin/work-orders/${id}/acceptance`,csrf:r.csrf,submit:'Record independent acceptance',body:html`
         ${field({label:'Decision',name:'decision',type:'select',required:true,options:[{value:'VERIFIED',label:'Accept completion'},{value:'RETURNED',label:'Return for further work'}]})}
         ${field({label:'Independent inspection / review note',name:'note',type:'textarea',required:true,rows:3,placeholder:'Record what you inspected and why this decision is appropriate.'})}`})
