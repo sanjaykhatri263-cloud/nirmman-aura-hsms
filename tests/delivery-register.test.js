@@ -78,8 +78,8 @@ describe('single-source delivery register', () => {
     const first = renderRegister(data);
     const second = renderRegister(data);
     assert.equal(first, second);
-    assert.match(first, /Generated from project\\/steps\\.yml/);
-    assert.match(first, /\\| 100 \\| H10 \\|/);
+    assert.match(first, /Generated from project\/steps\.yml/);
+    assert.match(first, /\| 100 \| H10 \|/);
     assert.match(first, /Planning classification is not completion status/);
     assert.doesNotMatch(first, /100 steps complete/i);
   });
