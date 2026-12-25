@@ -81,3 +81,9 @@ The topology remains: one coordinator, at most two isolated builders, parallel v
 - Render background-worker service creation, paid compute approval and activation.
 
 The long-running poller is read-only. The coordinator, mock executor and publisher boundary are testable modules but are not wired into a live autonomous service. No Render service has been created or deployed.
+
+## Isolated execution boundary (new, adapter contract only)
+
+`src/sandbox-executor.js` defines the fail-closed boundary for a disposable execution environment. It accepts only a complete injected sandbox adapter, requests `networkPolicy: "deny-all"` with no secrets, uploads bounded text files after rejecting traversal and credential paths, and invokes only the fixed `npm test` argv (never a model-supplied shell command). It checks the task lease before and after execution and always attempts sandbox termination. If cleanup cannot be confirmed after a successful run, the task is treated as failed.
+
+This is **not yet a live sandbox integration**: no Render Sandbox SDK adapter is wired, no Render API key or sandbox resource exists, and there is deliberately no local-process fallback. The worker host executes no task code until a real isolated adapter is supplied and independently reviewed. Tests use a fake adapter only. The adapter contract is a major safety prerequisite, not evidence that untrusted code is already isolated in production.
