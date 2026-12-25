@@ -1303,6 +1303,15 @@ describe('society app', () => {
     assert.equal(memberStatement.status, 200);
     assert.match(memberStatement.text, /BANK-RECON-CREDIT-01/);
     assert.match(memberStatement.text, /matched/);
+    assert.match(memberStatement.text, /bank-statement\.csv/);
+    assert.match(memberStatement.text, /SHA-256/);
+    assert.match(memberStatement.text, /matched by/);
+    const memberSelfStatement = await b101.get('/me/statement');
+    assert.equal(memberSelfStatement.status, 200);
+    assert.match(memberSelfStatement.text, /bank-statement\.csv/);
+    assert.match(memberSelfStatement.text, /SHA-256/);
+    assert.match(memberSelfStatement.text, /Imported by/);
+    assert.match(memberSelfStatement.text, /Matched by/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'BANK_STATEMENT_PERIOD_INDEPENDENTLY_REVIEWED' AND entity_id = ?", String(period.id)));
 
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
@@ -2000,6 +2009,9 @@ describe('society app', () => {
     assert.equal(memberStatement.status, 200);
     assert.match(memberStatement.text, /Historical opening balance/);
     assert.match(memberStatement.text, /12,500\.00/);
+    assert.match(memberStatement.text, /Approval trail/);
+    assert.match(memberStatement.text, /Auditor Test/);
+    assert.match(memberStatement.text, /Checked against signed year-end schedule/);
     assert.doesNotMatch(memberStatement.text, /B-101 Owner/);
     const statement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
     assert.equal(statement.status, 200);
@@ -2010,6 +2022,9 @@ describe('society app', () => {
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /text\/csv/);
     assert.match(csv.text, /opening snapshot/i);
+    assert.match(csv.text, /recorded by/i);
+    assert.match(csv.text, /bank-statement\.csv/);
+    assert.match(csv.text, /SHA-256/);
 
     // A later approved snapshot replaces the earlier as-at position; it is not added to it.
     run(app.c.db, `INSERT INTO opening_balance_records
