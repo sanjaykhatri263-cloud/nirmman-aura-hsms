@@ -1,8 +1,8 @@
 {
   "schema": "clearblock-delivery-register/v1",
-  "version": undefined,
-  "product": undefined,
-  "initial_society": undefined,
+  "version": 0.1,
+  "product": "ClearBlock",
+  "initial_society": "Nirmman Aura",
   "status_policy": {"verified_done_requires":["PR merged to approved integration target","Required CI checks green on exact merged commit","Required evidence artifacts linked and present"],"author_claims_are_evidence":false,"production_release_requires_human_approval":true},
   "delivery_system_head": {"id": "H0", "title": "Delivery system and engineering controls", "items": [
     {"id":"H0-01","title":"Single source of truth for roadmap data and generated register","acceptance_criteria":"Register is generated from this YAML; drift check fails CI.","dependencies":[],"required_evidence":["Generator test","CI drift-check result"]},
