@@ -455,6 +455,11 @@ END;
 CREATE TRIGGER IF NOT EXISTS accounting_period_no_reopen BEFORE UPDATE OF status ON accounting_periods WHEN OLD.status='LOCKED' AND NEW.status<>'LOCKED' BEGIN
   SELECT RAISE(ABORT,'locked accounting periods cannot be reopened');
 END;
+CREATE TRIGGER IF NOT EXISTS accounting_period_identity_immutable BEFORE UPDATE ON accounting_periods
+WHEN NEW.period_key<>OLD.period_key OR NEW.start_on<>OLD.start_on OR NEW.end_on<>OLD.end_on
+  OR NEW.created_by<>OLD.created_by OR NEW.created_at<>OLD.created_at
+  OR (OLD.status='LOCKED' AND (NEW.status<>OLD.status OR NEW.locked_by IS NOT OLD.locked_by OR NEW.locked_at IS NOT OLD.locked_at OR NEW.lock_note IS NOT OLD.lock_note))
+BEGIN SELECT RAISE(ABORT,'accounting period identity and locked close evidence are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS accounting_period_lock_draft_guard BEFORE UPDATE OF status ON accounting_periods WHEN OLD.status='OPEN' AND NEW.status='LOCKED' BEGIN
   SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.period_id=OLD.id AND e.status='DRAFT') THEN RAISE(ABORT,'period cannot be locked while draft journals remain') END;
   SELECT CASE WHEN NEW.locked_by=OLD.created_by THEN RAISE(ABORT,'period creator cannot independently lock the period') END;
