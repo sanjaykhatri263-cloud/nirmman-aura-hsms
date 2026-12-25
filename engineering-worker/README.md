@@ -44,6 +44,14 @@ Lease changes create a commit whose parent is the exact lease-branch head that w
 
 This is a prototype coordination mechanism, not yet integrated into a write-capable queue controller. Lease branches are retained for auditability; automated cleanup is not implemented. The GitHub App will need narrowly scoped Contents read/write permission for this mechanism. That permission remains a founder approval gate.
 
+## Bounded multi-builder coordinator
+
+`src/coordinator.js` adds a mock-driven orchestration boundary. One coordinator cycle reads the complete issue queue and open-PR count, admits only policy-approved routine issues, and reserves at most two independent issue leases. It reduces builder slots to the remaining two-PR capacity, skips tasks already leased by another coordinator, and releases each lease after execution.
+
+The executor is injected; this module does not invoke a model, spawn a process, write repository contents, publish a PR, or provision a sandbox. Each executor receives `assertLeaseCurrent()` and must call it immediately before any external side effect. A stale lease prevents execution; executor and release failures are surfaced in the cycle report rather than reported as success. A single serialized publisher and stale-worker fencing are still required before any write-capable adapter is enabled.
+
+The coordinator's initial hard ceiling is two builders. Parallel test lanes do not themselves constitute multiple AI agents. The tests use synthetic issues and an in-memory lease double only.
+
 ## Execution sandbox boundary
 
 Agent-generated code must run in a disposable isolated sandbox, not in the long-running worker process. Render Sandboxes are currently in public beta. Every sandbox must explicitly use `deny-all` or a narrowly scoped HTTPS allowlist; the documented default for a new sandbox is allow-all. The Render API key stays in the worker environment and must never be copied into the sandbox. Sandbox provisioning and usage require separate approval.
@@ -74,7 +82,7 @@ This topology is a design target, not an enabled autonomous coding system. The c
 
 ## Not implemented yet
 
-- Integrating lease acquisition into a single queue controller and two-PR guard.
+- Integrating the coordinator with the production GitHub queue and lease client behind approved credentials.
 - Implementing bounded specialist builder lanes and a single serialized PR publisher.
 - Trusted approver identity verification at label/event level.
 - Model-provider adapter, usage/cost limits and deterministic mock end-to-end flow.
