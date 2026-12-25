@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 47;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -355,6 +355,97 @@ CREATE TABLE IF NOT EXISTS vouchers (
   created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ledger_accounts (
+  account_code TEXT PRIMARY KEY CHECK (account_code GLOB '[A-Z]*' AND length(account_code) BETWEEN 2 AND 32),
+  account_name TEXT NOT NULL CHECK (length(trim(account_name)) BETWEEN 2 AND 120),
+  account_type TEXT NOT NULL CHECK (account_type IN ('ASSET','LIABILITY','EQUITY','INCOME','EXPENSE')),
+  parent_code TEXT REFERENCES ledger_accounts(account_code),
+  is_control INTEGER NOT NULL DEFAULT 0 CHECK (is_control IN (0,1)),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ledger_accounts_type_idx ON ledger_accounts(account_type,active,account_code);
+CREATE TABLE IF NOT EXISTS accounting_periods (
+  id INTEGER PRIMARY KEY,
+  period_key TEXT NOT NULL UNIQUE,
+  start_on TEXT NOT NULL,
+  end_on TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','LOCKED')),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  locked_by INTEGER REFERENCES users(id),
+  locked_at TEXT,
+  lock_note TEXT,
+  CHECK (end_on >= start_on),
+  CHECK ((status='OPEN' AND locked_by IS NULL AND locked_at IS NULL) OR (status='LOCKED' AND locked_by IS NOT NULL AND locked_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS accounting_periods_dates_idx ON accounting_periods(start_on,end_on,status);
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id INTEGER PRIMARY KEY,
+  journal_no TEXT NOT NULL UNIQUE,
+  period_id INTEGER NOT NULL REFERENCES accounting_periods(id),
+  entry_date TEXT NOT NULL,
+  description TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_ref TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','POSTED')),
+  reversal_of_id INTEGER UNIQUE REFERENCES journal_entries(id),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  posted_by INTEGER REFERENCES users(id),
+  posted_at TEXT,
+  UNIQUE(source_type,source_ref),
+  CHECK ((status='DRAFT' AND posted_by IS NULL AND posted_at IS NULL) OR (status='POSTED' AND posted_by IS NOT NULL AND posted_at IS NOT NULL AND posted_by <> created_by))
+);
+CREATE INDEX IF NOT EXISTS journal_entries_period_idx ON journal_entries(period_id,entry_date,status);
+CREATE INDEX IF NOT EXISTS journal_entries_source_idx ON journal_entries(source_type,source_ref);
+CREATE TABLE IF NOT EXISTS journal_lines (
+  id INTEGER PRIMARY KEY,
+  entry_id INTEGER NOT NULL REFERENCES journal_entries(id),
+  line_no INTEGER NOT NULL,
+  account_code TEXT NOT NULL REFERENCES ledger_accounts(account_code),
+  side TEXT NOT NULL CHECK (side IN ('DEBIT','CREDIT')),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  memo TEXT NOT NULL DEFAULT '',
+  UNIQUE(entry_id,line_no),
+  UNIQUE(entry_id,account_code)
+);
+CREATE INDEX IF NOT EXISTS journal_lines_account_idx ON journal_lines(account_code,entry_id);
+CREATE TRIGGER IF NOT EXISTS journal_entry_period_guard BEFORE INSERT ON journal_entries BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=NEW.period_id AND p.status='OPEN' AND NEW.entry_date>=p.start_on AND NEW.entry_date<=p.end_on)
+    THEN RAISE(ABORT,'journal date is outside an open accounting period') END;
+END;
+CREATE TRIGGER IF NOT EXISTS journal_line_draft_insert_guard BEFORE INSERT ON journal_lines BEGIN
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=NEW.entry_id AND e.status='DRAFT')
+    THEN RAISE(ABORT,'journal lines can only be added to a draft') END;
+END;
+CREATE TRIGGER IF NOT EXISTS journal_post_balance_guard BEFORE UPDATE OF status ON journal_entries WHEN OLD.status='DRAFT' AND NEW.status='POSTED' BEGIN
+  SELECT CASE WHEN (SELECT COUNT(*) FROM journal_lines WHERE entry_id=OLD.id)<2 THEN RAISE(ABORT,'posted journal requires at least two lines') END;
+  SELECT CASE WHEN (SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='DEBIT')<>(SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='CREDIT') THEN RAISE(ABORT,'journal debits and credits must balance') END;
+  SELECT CASE WHEN NEW.posted_by=OLD.created_by THEN RAISE(ABORT,'journal maker cannot post own entry') END;
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=OLD.period_id AND p.status='OPEN' AND OLD.entry_date BETWEEN p.start_on AND p.end_on) THEN RAISE(ABORT,'accounting period is locked') END;
+END;
+CREATE TRIGGER IF NOT EXISTS journal_posted_entry_no_update BEFORE UPDATE ON journal_entries WHEN OLD.status='POSTED' BEGIN
+  SELECT RAISE(ABORT,'posted journal entries are immutable; create a reversal');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_entry_no_delete BEFORE DELETE ON journal_entries BEGIN
+  SELECT RAISE(ABORT,'journal entries cannot be deleted');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_posted_line_no_update BEFORE UPDATE ON journal_lines WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED') BEGIN
+  SELECT RAISE(ABORT,'posted journal lines are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_posted_line_no_delete BEFORE DELETE ON journal_lines WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED') BEGIN
+  SELECT RAISE(ABORT,'posted journal lines are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS accounting_period_no_reopen BEFORE UPDATE OF status ON accounting_periods WHEN OLD.status='LOCKED' AND NEW.status<>'LOCKED' BEGIN
+  SELECT RAISE(ABORT,'locked accounting periods cannot be reopened');
+END;
+CREATE TRIGGER IF NOT EXISTS accounting_period_lock_draft_guard BEFORE UPDATE OF status ON accounting_periods WHEN OLD.status='OPEN' AND NEW.status='LOCKED' BEGIN
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.period_id=OLD.id AND e.status='DRAFT') THEN RAISE(ABORT,'period cannot be locked while draft journals remain') END;
+  SELECT CASE WHEN NEW.locked_by=OLD.created_by THEN RAISE(ABORT,'period creator cannot independently lock the period') END;
+END;
 
 CREATE TABLE IF NOT EXISTS expense_categories (
   code TEXT PRIMARY KEY,
