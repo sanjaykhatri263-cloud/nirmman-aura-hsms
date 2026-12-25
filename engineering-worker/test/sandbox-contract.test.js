@@ -5,8 +5,8 @@ import { createSandboxExecutionBoundary, SandboxContractError } from '../src/san
 const issue = {
   number: 321,
   state: 'open',
-  labels: [{ name: 'worker:ready' }, { name: 'task:tests' }, { name: 'risk:routine' }],
-  body: '## Acceptance Criteria\n- Run the focused tests\n',
+  labels: [{ name: 'worker:ready' }],
+  body: '## Worker classification\ntype: tests\nrisk: routine\n## Acceptance criteria\n- Run the focused tests\n',
 };
 const handle = {
   id: 'sandbox_12345678',
