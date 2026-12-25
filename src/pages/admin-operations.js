@@ -255,16 +255,20 @@ function updateWorkOrderStatus(r) {
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
   const work = one(r.c.db, 'SELECT id, status FROM work_orders WHERE id = ?', id);
   const closureNote = text(r.fields.closure_note, 1500);
-  if (next === 'COMPLETED' && !closureNote) throw new UserError('Add a short service report or completion evidence before closing this work order.');
+  const evidenceReference = text(r.fields.closure_evidence_reference, 240);
   if (!work) throw new HttpError(404, 'Work order not found.');
+  if (next === 'COMPLETED' && (!closureNote || !evidenceReference)) throw new UserError('Add a completion report and evidence reference before submitting for independent acceptance.');
   const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
+    run(r.c.db, "UPDATE work_orders SET status=?,completed_on=?,closure_note=CASE WHEN ?='COMPLETED' THEN ? ELSE closure_note END,closure_evidence_reference=CASE WHEN ?='COMPLETED' THEN ? ELSE closure_evidence_reference END,completed_by=CASE WHEN ?='COMPLETED' THEN ? ELSE completed_by END,closure_review_status=CASE WHEN ?='COMPLETED' THEN 'PENDING' ELSE closure_review_status END,closure_verified_by=CASE WHEN ?='COMPLETED' THEN NULL ELSE closure_verified_by END,closure_verified_at=CASE WHEN ?='COMPLETED' THEN NULL ELSE closure_verified_at END,updated_at=? WHERE id=?",
+      next,next==='COMPLETED'?istDate():null,next,closureNote||null,next,evidenceReference||null,next,r.user.id,next,next,next,now,id);
+    run(r.c.db, 'INSERT INTO work_order_events(work_order_id,event_type,from_status,to_status,note,evidence_reference,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?)',
+      id,next==='COMPLETED'?'COMPLETION_SUBMITTED':'STATUS_CHANGED',work.status,next,closureNote||'',evidenceReference||null,r.user.id,now);
+    appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_STATUS_CHANGED',entity:'work_orders',entityId:id,payload:{from:work.status,to:next,hasClosureEvidence:Boolean(closureNote&&evidenceReference),acceptanceRequired:next==='COMPLETED'}});
   });
-  flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
+  flashRedirect(r, '/admin/work-orders', 'ok', next==='COMPLETED'?'Completion submitted; independent acceptance is required.':'Work order moved to '+label(next)+'.');
 }
 
 
