@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GitHubQueueClient } from './github-queue.js';
 
-const DEFAULT_POLL_INTERVAL_MS = 60_000;
+// Five-minute default keeps unauthenticated public-repository polling below GitHub's 60-request/hour limit.
+const DEFAULT_POLL_INTERVAL_MS = 5 * 60_000;
 
 function safeLog(logger, level, event, fields = {}) {
   logger[level]?.({ time: new Date().toISOString(), event, ...fields });

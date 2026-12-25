@@ -1,0 +1,21 @@
+# Example only — not a root render.yaml and not synced automatically.
+# Creates one continuously running, read-only queue monitor.
+# Current minimum background-worker compute plan: 0.5 CPU / 512 MB, USD $7/month.
+# Do not apply without founder approval of recurring compute charges.
+services:
+  - type: worker
+    name: clearblock-coding-worker-monitor
+    runtime: node
+    branch: engineering/clearblock-worker-policy-prototype
+    plan: 0.5c-512mb
+    buildCommand: npm install --ignore-scripts --no-audit --no-fund
+    startCommand: npm run worker:start
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: GITHUB_OWNER
+        value: sanjaykhatri263-cloud
+      - key: GITHUB_REPO
+        value: nirmman-aura-hsms
+      - key: WORKER_POLL_INTERVAL_MS
+        value: "300000"
