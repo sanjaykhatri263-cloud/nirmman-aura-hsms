@@ -28,5 +28,5 @@ jobs:
         run: npm run worker:scan
         env:
           GITHUB_OWNER: ${{ github.repository_owner }}
-          GITHUB_REPO: ${{ github.event.repository.name || github.repository }}
+          GITHUB_REPO: nirmman-aura-hsms
           GITHUB_READ_TOKEN: ${{ github.token }}
