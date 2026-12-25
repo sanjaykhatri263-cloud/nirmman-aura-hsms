@@ -47,6 +47,8 @@ jobs:
             test_file: mock-execution-e2e.test.js
           - lane: sandbox-contract
             test_file: sandbox-contract.test.js
+          - lane: model-contract
+            test_file: model-contract.test.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
