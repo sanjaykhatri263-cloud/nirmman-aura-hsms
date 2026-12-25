@@ -87,7 +87,7 @@ describe('installable app delivery', () => {
     const clientCode = await clientScript.text();
     assert.match(clientCode, /beforeinstallprompt/);
     assert.match(clientCode, /data-android-install-hint/);
-    assert.match(clientCode, /Install app or Add to Home screen/);
+    assert.match(page, /Install app or Add to Home screen/);
     assert.match(clientCode, /display-mode: standalone/);
     assert.ok(clientCode.includes('navigator.serviceWorker.register'));
   });
