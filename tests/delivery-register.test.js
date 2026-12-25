@@ -31,6 +31,43 @@ describe('single-source delivery register', () => {
     assert.ok(validateRegister(disposition).some(error => /disposition/.test(error)));
   });
 
+  test('rejects duplicate dependencies and dependency cycles', () => {
+    const duplicate = structuredClone(data);
+    duplicate.steps[0].dependencies = [2, 2];
+    assert.ok(validateRegister(duplicate).some(error => /duplicate IDs/.test(error)));
+
+    const cycle = structuredClone(data);
+    cycle.steps[0].dependencies = [2];
+    cycle.steps[1].dependencies = [1];
+    assert.ok(validateRegister(cycle).some(error => /cycles/.test(error)));
+  });
+
+  test('rejects missing policy objects and malformed policy fields', () => {
+    const missing = structuredClone(data);
+    delete missing.pilot_policy;
+    assert.ok(validateRegister(missing).some(error => /Pilot policy must be an object/.test(error)));
+
+    const malformed = structuredClone(data);
+    malformed.status_policy.verified_done_requires = 'not-an-array';
+    assert.ok(validateRegister(malformed).some(error => /Status policy requires/.test(error)));
+  });
+
+  test('rejects null entries and non-string required fields without throwing', () => {
+    const nullControl = structuredClone(data);
+    nullControl.delivery_system_head.items[0] = null;
+    assert.doesNotThrow(() => validateRegister(nullControl));
+    assert.ok(validateRegister(nullControl).some(error => /H0 control must be an object/.test(error)));
+
+    const nullStep = structuredClone(data);
+    nullStep.steps[0] = null;
+    assert.doesNotThrow(() => validateRegister(nullStep));
+    assert.ok(validateRegister(nullStep).some(error => /roadmap step must be an object/.test(error)));
+
+    const wrongType = structuredClone(data);
+    wrongType.steps[0].title = 123;
+    assert.ok(validateRegister(wrongType).some(error => /non-empty text fields/.test(error)));
+  });
+
   test('never accepts authored completion status', () => {
     const invalid = structuredClone(data);
     invalid.steps[0].status = 'done';
@@ -38,10 +75,12 @@ describe('single-source delivery register', () => {
   });
 
   test('renders deterministic planning output without claiming completion', () => {
-    const output = renderRegister(data);
-    assert.match(output, /Generated from project\/steps\.yml/);
-    assert.match(output, /\| 100 \| H10 \|/);
-    assert.match(output, /Planning classification is not completion status/);
-    assert.doesNotMatch(output, /100 steps complete/i);
+    const first = renderRegister(data);
+    const second = renderRegister(data);
+    assert.equal(first, second);
+    assert.match(first, /Generated from project\\/steps\\.yml/);
+    assert.match(first, /\\| 100 \\| H10 \\|/);
+    assert.match(first, /Planning classification is not completion status/);
+    assert.doesNotMatch(first, /100 steps complete/i);
   });
 });
