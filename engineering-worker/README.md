@@ -50,9 +50,24 @@ node --test
 
 Tests use deterministic in-memory Git Data API doubles. No live GitHub write, model credential, Render API key, sandbox, paid resource or production data is used.
 
+## Parallel worker topology (planned)
+
+ClearBlock should scale through bounded specialist workers, not by allowing several agents to push to the same branch.
+
+- **Coordinator (single authority):** scans the queue, applies the policy gate, checks open-PR capacity, and assigns task IDs.
+- **Builder lanes (parallel):** documentation, tests, UI, and behaviour-neutral refactors. Each task gets its own branch and issue lease; workers never share a working tree or task branch.
+- **Verification lane (parallel):** runs focused tests and static checks against each isolated candidate branch.
+- **Review lane (independent):** reviews the candidate diff and evidence; it cannot approve its own changes.
+- **Integration/publisher (serialized):** the only lane allowed to open/update PRs. It rechecks the two-open-PR limit immediately before publishing and refuses stale leases.
+
+Parallelism is bounded by available independent eligible issues, not a fixed worker count. The initial target is at most two concurrent builders plus one verification lane; increase only after lease contention, runner usage, and PR throughput are measured. One integration publisher prevents two builders from racing the global PR limit. If no independent tasks exist, workers stay idle rather than inventing work.
+
+This topology is a design target, not an enabled autonomous coding system. The current queue monitor is read-only. GitHub write permissions, a model-provider credential/budget, and isolated execution remain separate founder approval gates. Until those gates are approved and the coordinator is tested, Actions jobs must not modify repository contents or publish PRs.
+
 ## Not implemented yet
 
 - Integrating lease acquisition into a single queue controller and two-PR guard.
+- Implementing bounded specialist builder lanes and a single serialized PR publisher.
 - Trusted approver identity verification at label/event level.
 - Model-provider adapter, usage/cost limits and deterministic mock end-to-end flow.
 - Render Sandbox SDK integration, restricted file transfer and fixed-command test runner.
