@@ -47,6 +47,8 @@ jobs:
             test_file: mock-execution-e2e.test.js
           - lane: sandbox-executor
             test_file: sandbox-executor.test.js
+          - lane: task-planner
+            test_file: task-planner.test.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
