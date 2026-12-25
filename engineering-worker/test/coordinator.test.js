@@ -37,12 +37,14 @@ function queue(issues, prs = 0) {
 
 test('runs at most two independent builders concurrently and releases every lease', async () => {
   const leases = leaseDouble();
+  const workerIds = new Set();
   let active = 0;
   let peak = 0;
   const report = await runCoordinatorCycle({
     queue: queue([issue(1), issue(2), issue(3)]),
     leases, workerId: 'coordinator-test',
-    executeTask: async ({ issue: task }) => {
+    executeTask: async ({ issue: task, workerId }) => {
+      workerIds.add(workerId);
       active += 1;
       peak = Math.max(peak, active);
       await new Promise(resolve => setTimeout(resolve, 10));
@@ -55,6 +57,8 @@ test('runs at most two independent builders concurrently and releases every leas
   assert.equal(report.assigned, 2);
   assert.equal(report.completed, 2);
   assert.equal(report.failed, 0);
+  assert.equal(workerIds.size, 2);
+  assert.ok([...workerIds].every(id => id.startsWith('coordinator-test:issue-')));
   assert.equal(leases.held.size, 0);
 });
 
