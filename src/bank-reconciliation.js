@@ -10,13 +10,24 @@ const HEADERS = ['date', 'description', 'reference', 'debit', 'credit'];
 
 function parseCsv(source) {
   const rows = [];
-  let row = [], cell = '', quoted = false;
+  let row = [], cell = '', quoted = false, afterQuote = false;
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
     if (quoted) {
       if (ch === '"' && source[i + 1] === '"') { cell += '"'; i += 1; }
-      else if (ch === '"') quoted = false;
+      else if (ch === '"') { quoted = false; afterQuote = true; }
       else cell += ch;
+    } else if (afterQuote) {
+      if (ch === ',') {
+        row.push(cell); cell = ''; afterQuote = false;
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && source[i + 1] === '\n') i += 1;
+        row.push(cell); cell = ''; afterQuote = false;
+        if (row.some((v) => v.trim() !== '')) rows.push(row);
+        row = [];
+      } else {
+        throw new UserError('CSV has characters after a closing quoted field.');
+      }
     } else if (ch === '"') {
       if (cell.length) throw new UserError('CSV has a quote in the middle of a field.');
       quoted = true;
