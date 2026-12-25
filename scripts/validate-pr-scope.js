@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 const STEP = /^(?:H0-(?:0[1-9]|10)|(?:[1-9]|[1-9]\d|100))$/;
 const MIN_EXCEPTION_DETAIL = 20;
+const VAGUE_EXCEPTION = /\b(?:large change|just not possible|not possible to split|because needed|tbd|n\/a)\b/i;
 
 export function validatePullRequest(event) {
   const pr = event?.pull_request;
@@ -29,8 +30,9 @@ export function validatePullRequest(event) {
     const splitReasons = body.match(/^Why it cannot be split:\s*(.*)$/gim) ?? [];
     const reason = reasons.length === 1 ? reasons[0].replace(/^Delivery exception:\s*/i, '').trim() : '';
     const splitReason = splitReasons.length === 1 ? splitReasons[0].replace(/^Why it cannot be split:\s*/i, '').trim() : '';
-    if (reason.length < MIN_EXCEPTION_DETAIL || splitReason.length < MIN_EXCEPTION_DETAIL) {
-      errors.push('PR exceeds 400 changed lines; provide one specific delivery exception and one explanation of why it cannot be split (20 characters minimum each).');
+    const vague = VAGUE_EXCEPTION.test(reason) || VAGUE_EXCEPTION.test(splitReason);
+    if (reason.length < MIN_EXCEPTION_DETAIL || splitReason.length < MIN_EXCEPTION_DETAIL || vague) {
+      errors.push('PR exceeds 400 changed lines; provide one specific delivery exception and one explanation of why it cannot be split (20 characters minimum each, no placeholder wording).');
     }
   }
 
