@@ -1,0 +1,35 @@
+name: autonomous-queue-audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */4 * * *'
+
+permissions:
+  contents: none
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: clearblock-autonomous-queue-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Read-only queue and PR-capacity audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Audit approved queue and PR capacity
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/autonomous-queue-audit.js
