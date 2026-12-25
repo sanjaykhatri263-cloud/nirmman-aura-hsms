@@ -56,6 +56,16 @@ test('rejects a workspace that does not prove deny-all network isolation', async
   assert.deepEqual(calls.map(call => call[0]), ['create', 'destroy']);
 });
 
+test('attempts cleanup for a syntactically safe but invalid short workspace ID', async () => {
+  const { adapter, calls } = makeAdapter({
+    async createWorkspace(input) { calls.push(['create', input]); return { ...handle, id: 'short' }; },
+  });
+  const execute = createSandboxExecutionBoundary({ adapter });
+  await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'destroy']);
+  assert.equal(calls[1][1].workspaceId, 'short');
+});
+
 test('destroys workspace when check execution fails', async () => {
   const { adapter, calls } = makeAdapter({
     async runChecks(input) { calls.push(['run', input]); throw new Error('synthetic runner failure'); },
