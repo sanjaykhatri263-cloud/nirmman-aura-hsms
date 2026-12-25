@@ -31,6 +31,15 @@ test('fails closed when the ready label is absent', () => {
   assert.equal(assessIssueEligibility(task({ labels: [] })).reason, 'missing-worker-ready-label');
 });
 
+test('matches task labels case-insensitively and trims surrounding whitespace', () => {
+  assert.equal(assessIssueEligibility(task({ labels: [{ name: ' WORKER:READY ' }] })).eligible, true);
+  const blocked = assessIssueEligibility(task({
+    labels: [{ name: 'worker:ready' }, { name: ' SECURITY-SENSITIVE ' }],
+  }));
+  assert.equal(blocked.eligible, false);
+  assert.equal(blocked.reason, 'approval-or-blocker-label');
+});
+
 test('blocks founder approval and sensitive-work labels even when ready is present', () => {
   for (const label of ['worker:approval-required', 'financial-rules', 'security-sensitive', 'security', 'permissions', 'accounting', 'migration', 'restore', 'production', 'payment', 'notifications', 'api-credentials', 'real-member-data']) {
     const result = assessIssueEligibility(task({ labels: [{ name: 'worker:ready' }, { name: label }] }));
