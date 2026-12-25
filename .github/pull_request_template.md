@@ -21,4 +21,6 @@ Primary roadmap step:
 - Known limitations:
 
 ## Delivery exception
-<!-- Required only when the PR exceeds 400 additions + deletions. Explain why it cannot be split. -->
+<!-- Required only above 400 additions + deletions. Give concrete detail; placeholders are rejected. -->
+- Delivery exception: 
+- Why it cannot be split: 
