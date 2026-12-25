@@ -641,11 +641,16 @@ describe('society app', () => {
     assert.equal(startedLinked.status, 303);
     const inProgressLinked = await chair.get('/admin/work-orders');
     const progressUpdate = await chair.post(`/admin/work-orders/${linkedJob.id}/activity`, {
-      _csrf: csrfOf(inProgressLinked.text), event_type: 'INSPECTION', note: 'SYNTHETIC-INTERNAL-TECHNICIAN-NOTE', evidence_reference: 'DEMO-INSPECTION-001'
+      _csrf: csrfOf(inProgressLinked.text), event_type: 'INSPECTION', note: 'SYNTHETIC-INTERNAL-TECHNICIAN-NOTE', evidence_reference: 'DEMO-INSPECTION-001',
+      member_safe_message: 'The technician inspected the pump. A replacement part is being arranged.'
     });
     assert.equal(progressUpdate.status, 303);
     assert.ok(one(app.c.db, "SELECT id FROM work_order_events WHERE work_order_id=? AND note='SYNTHETIC-INTERNAL-TECHNICIAN-NOTE'", linkedJob.id));
-    assert.doesNotMatch((await member.get('/me/requests')).text, /SYNTHETIC-INTERNAL-TECHNICIAN-NOTE/);
+    assert.equal(one(app.c.db,'SELECT progress_note FROM member_requests WHERE id=?',maintenanceRequest.id).progress_note,'The technician inspected the pump. A replacement part is being arranged.');
+    assert.ok(one(app.c.db,"SELECT seq FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?",String(maintenanceRequest.id)));
+    const residentProgressPage = await member.get('/me/requests');
+    assert.match(residentProgressPage.text,/The technician inspected the pump\. A replacement part is being arranged\./);
+    assert.doesNotMatch(residentProgressPage.text,/SYNTHETIC-INTERNAL-TECHNICIAN-NOTE/);
     const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, {
       _csrf: csrfOf(inProgressLinked.text),
       status: 'COMPLETED',
