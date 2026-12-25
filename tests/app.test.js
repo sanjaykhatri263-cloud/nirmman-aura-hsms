@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.js';
+import { buildEvidenceIndex } from '../src/financial-close.js';
 import { verifyAuditChain } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
@@ -1858,6 +1859,21 @@ describe('society app', () => {
     assert.match(tasksPage.text, /1 unmatched/);
     assert.match(tasksPage.text, /EXCEPTION/);
     assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
+    assert.match(tasksPage.text, /Audit & AGM evidence index/);
+    assert.match(tasksPage.text, /EXPERT_CONFIRMATION_REQUIRED/);
+    assert.match(tasksPage.text, /Registered bye-laws and amendments/);
+    const evidenceIndex = buildEvidenceIndex([
+      { task_code: 'GOVERNANCE', status: 'COMPLETED', evidence_reference: 'DOC-DEMO-AGM-01', completion_note: 'Synthetic minutes reference recorded.' },
+      { task_code: 'COMPLIANCE', status: 'NOT_APPLICABLE', evidence_reference: null, completion_note: 'CA confirmed no filing for this example.' },
+    ], { bankRows: 4, unmatched: 1, receipts: 2, bills: 3, voucherCount: 1, pendingVouchers: 0, complianceCount: 0, openCompliance: 0, observationCount: 1, openObservations: 1 });
+    const governanceIndex = evidenceIndex.find(item => item.code === 'GOVERNANCE');
+    assert.equal(governanceIndex.status, 'REFERENCE_RECORDED');
+    assert.equal(governanceIndex.evidence_reference, 'DOC-DEMO-AGM-01');
+    assert.match(governanceIndex.interpretation, /not verified by this index/);
+    assert.equal(evidenceIndex.find(item => item.code === 'COMPLIANCE').status, 'NOT_APPLICABLE_RECORDED');
+    assert.equal(evidenceIndex.find(item => item.code === 'REGISTERED_BYLAWS').status, 'SOURCE_REQUIRED');
+    assert.equal(evidenceIndex.find(item => item.code === 'STATUTORY_APPLICABILITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
+    assert.equal(evidenceIndex.find(item => item.code === 'AGM_VALIDITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
     const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
     const taskUpdate = await chair.post('/admin/financial-close/tasks/' + task.id, {
       _csrf: csrfOf(tasksPage.text), owner_user_id: '', due_on: '', status: 'COMPLETED',
@@ -1872,7 +1888,7 @@ describe('society app', () => {
     assert.equal(blocked.status, 303);
     assert.equal(one(app.c.db, 'SELECT snapshot_hash FROM financial_close_periods WHERE id=?', period.id).snapshot_hash, null);
 
-    const snapshotJson = JSON.stringify({ financial_year: '2026-27', controls: [{ code: 'SYNTHETIC_TEST', status: 'PASS' }] });
+    const snapshotJson = JSON.stringify({ financial_year: '2026-27', controls: [{ code: 'SYNTHETIC_TEST', status: 'PASS' }], evidence_index: evidenceIndex });
     const snapshotHash = createHash('sha256').update(snapshotJson).digest('hex');
     run(app.c.db, "UPDATE financial_close_periods SET status='READY_FOR_REVIEW',snapshot_json=?,snapshot_hash=?,snapshot_at=? WHERE id=?",
       snapshotJson, snapshotHash, new Date().toISOString(), period.id);
@@ -1884,6 +1900,8 @@ describe('society app', () => {
     const exportPayload = JSON.parse(exported.text);
     assert.equal(exportPayload.snapshot_hash, snapshotHash);
     assert.deepEqual(exportPayload.snapshot, JSON.parse(snapshotJson));
+    assert.equal(exportPayload.snapshot.evidence_index.find(item => item.code === 'STATUTORY_APPLICABILITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
+    assert.equal(exportPayload.snapshot.evidence_index.find(item => item.code === 'GOVERNANCE').evidence_reference, 'DOC-DEMO-AGM-01');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='FINANCIAL_CLOSE_SNAPSHOT_EXPORTED' AND entity_id=?", String(period.id)));
 
     run(app.c.db, 'UPDATE financial_close_periods SET snapshot_json=? WHERE id=?', snapshotJson + ' ', period.id);
