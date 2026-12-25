@@ -1282,7 +1282,7 @@ describe('society app', () => {
     const periodCreated = await chair.post('/admin/bank-reconciliation/periods', {
       _csrf: csrfOf(periodPage.text), account_label: 'Demo society current account',
       from_on: istDate(), to_on: istDate(), opening_balance: openingBalance,
-      closing_balance: '52000.00', evidence_reference: 'BANK-PERIOD-DEMO-01',
+      closing_balance: '52999.99', evidence_reference: 'BANK-PERIOD-DEMO-01',
       note: 'Synthetic bank statement opening and closing balance control.',
     });
     assert.equal(periodCreated.status, 303);
