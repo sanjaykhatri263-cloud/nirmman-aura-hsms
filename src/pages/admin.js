@@ -741,6 +741,15 @@ function requestsPage(r) {
        LEFT JOIN users a ON a.id = q.assignee_user_id
        LEFT JOIN flats f ON f.id = q.flat_id
       ORDER BY CASE q.status WHEN 'OPEN' THEN 0 ELSE 1 END, q.id DESC LIMIT 200`);
+  const requestEvents = rows.length ? many(r.c.db,
+    `SELECT e.request_id,e.event_type,e.member_message,e.actor_id,u.name AS actor_name,e.work_order_id,e.created_at
+       FROM member_request_events e LEFT JOIN users u ON u.id=e.actor_id
+      WHERE e.request_id IN (${rows.map(() => '?').join(',')}) ORDER BY e.created_at,e.id`, ...rows.map((q) => q.id)) : [];
+  const eventsByRequest = new Map();
+  for (const event of requestEvents) {
+    if (!eventsByRequest.has(event.request_id)) eventsByRequest.set(event.request_id, []);
+    eventsByRequest.get(event.request_id).push(event);
+  }
   const today = istDate();
   const ageDays = (q) => Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${q.created_at.slice(0, 10)}T00:00:00Z`)) / 86400000));
   const agedOpen = rows.filter((q) => q.status === 'OPEN' && ageDays(q) >= 7).length;
@@ -759,7 +768,7 @@ function requestsPage(r) {
         ${card('Open 7+ days', String(agedOpen), 'Ageing indicator, not an invented SLA', agedOpen ? 'warn' : 'good')}
       </section>
       ${table(
-        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Linked maintenance job' }, { label: 'Action' }],
+        [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Journey history' }, { label: 'Linked maintenance job' }, { label: 'Action' }],
         rows.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           q.status === 'OPEN' && ageDays(q) >= 14 ? badge(`${ageDays(q)} days open`, 'bad') : q.status === 'OPEN' && ageDays(q) >= 7 ? badge(`${ageDays(q)} days open`, 'warn') : `${ageDays(q)} days`,
@@ -773,6 +782,7 @@ function requestsPage(r) {
           q.status === 'OPEN' && canAssign
             ? form({ action: `/admin/requests/${q.id}/update`, csrf: r.csrf, submit: 'Save update', body: field({ label: 'Progress update visible to member', name: 'progress_note', type: 'textarea', rows: 2, value: q.progress_note ?? '', placeholder: 'What has been checked or what happens next?' }) })
             : (q.progress_note || '—'),
+          html`<ol class="request-event-timeline">${(eventsByRequest.get(q.id) || []).map((event) => html`<li><strong>${event.member_message}</strong><small class="muted"> · ${fmtDate(event.created_at.slice(0,10))} · ${event.actor_name || 'System'}</small></li>`)}</ol>`,
           q.linked_work_order_count > 0
             ? html`<a href="/admin/work-orders">${q.linked_work_order_count} job(s) · ${q.linked_work_orders}</a>`
             : q.status === 'OPEN' && q.kind === 'MAINTENANCE' && canAssign
@@ -803,7 +813,10 @@ function assignRequest(r) {
     if (!one(r.c.db, "SELECT id FROM users WHERE id = ? AND active = 1 AND role <> 'MEMBER'", assigneeId)) throw new UserError('Choose an active committee officer.');
   }
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE member_requests SET assignee_user_id = ? WHERE id = ? AND status = \'OPEN\'', assigneeId, id);
+    const changed = run(r.c.db, 'UPDATE member_requests SET assignee_user_id = ? WHERE id = ? AND status = \'OPEN\'', assigneeId, id);
+    if (changed.changes !== 1) throw new UserError('The request changed while you were assigning it. Refresh and try again.');
+    run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,created_at)
+      VALUES (?,'ASSIGNED',?,?,?)`, id, assigneeId ? 'A society officer has been assigned to coordinate your request.' : 'Your request has returned to the office triage queue.', r.user.id, new Date().toISOString());
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_ASSIGNED', entity: 'member_requests', entityId: id, payload: { from: row.assignee_user_id, to: assigneeId } });
   });
   flashRedirect(r, '/admin/requests', 'ok', assigneeId ? 'Request owner updated.' : 'Request returned to the triage queue.');
@@ -819,7 +832,10 @@ function updateRequestProgress(r) {
   if (note.length < 5) throw new UserError('Write a useful progress update of at least 5 characters.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
+    const changed = run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
+    if (changed.changes !== 1) throw new UserError('The request changed while you were saving the update. Refresh and try again.');
+    run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,created_at)
+      VALUES (?,'PROGRESS_UPDATED',?,?,?)`, id, note, r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { noteLength: note.length, previousNoteLength: (row.progress_note ?? '').length } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Member-visible progress update saved.');
@@ -838,7 +854,10 @@ function resolveRequest(r) {
   if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
   const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
+    const changed = run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
+    if (changed.changes !== 1) throw new UserError('The request changed before it could be resolved. Refresh and check its status.');
+    run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,created_at)
+      VALUES (?,'RESOLVED','The society office has marked this request as resolved. You may now share feedback.',?,?)`, id, r.user.id, resolvedAt);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_RESOLVED', entity: 'member_requests', entityId: id, payload: { kind: row.kind, resolvedAt } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Request marked as resolved.');
