@@ -1,0 +1,1274 @@
+# ClearBlock delivery register — draft v0.1
+# Permanent step IDs 1–100 are preserved from docs/clearblock-master-roadmap.md.
+# This file is a planning source, not proof that any step is complete.
+# Do not auto-mark steps done until PR merge, exact-SHA checks, and evidence are verified.
+
+version: 0.1
+product: ClearBlock
+initial_society: Nirmman Aura
+status_policy:
+  verified_done_requires:
+    - "PR merged to approved integration target"
+    - "Required CI checks green on exact merged commit"
+    - "Required evidence artifacts linked and present"
+  author_claims_are_evidence: false
+  production_release_requires_human_approval: true
+
+delivery_system_head:
+  id: H0
+  title: Delivery system and engineering controls
+  items:
+    - id: H0-01
+      title: "Single source of truth for roadmap data and generated register"
+      acceptance_criteria: "Register is generated from this YAML; drift check fails CI."
+      required_evidence: ["Generator test", "CI drift-check result"]
+    - id: H0-02
+      title: "WIP limit of two active implementation PRs"
+      acceptance_criteria: "Automation reports active PR count and flags new work above two; exceptions require recorded owner decision."
+      required_evidence: ["PR inventory report", "Exception record when applicable"]
+    - id: H0-03
+      title: "Small, single-step PR policy"
+      acceptance_criteria: "Each implementation PR links one primary step; oversized work is split or exception documented."
+      required_evidence: ["PR metadata", "Changed-line summary"]
+    - id: H0-04
+      title: "Required CI checks and protected integration branch"
+      acceptance_criteria: "Required checks and independent review policy are configured and tested on a non-production branch."
+      required_evidence: ["Branch rules export", "Required-check run"]
+    - id: H0-05
+      title: "CODEOWNERS and independent reviewer mapping"
+      acceptance_criteria: "Security, finance, privacy, migrations and restore paths have named reviewers other than the PR author."
+      required_evidence: ["CODEOWNERS file", "Reviewer access validation"]
+    - id: H0-06
+      title: "Agent identity, least privilege and audit trail"
+      acceptance_criteria: "Agents use attributable identities and scoped permissions; no agent can approve its own PR."
+      required_evidence: ["App/bot permission inventory", "Audit sample"]
+    - id: H0-07
+      title: "Synthetic-data-only agent workflow"
+      acceptance_criteria: "Agent environments cannot access production member, bank or secrets data."
+      required_evidence: ["Environment policy", "Secret/access scan"]
+    - id: H0-08
+      title: "Independent second-model review gate"
+      acceptance_criteria: "A distinct model family reviews scoped diffs against acceptance criteria; findings are recorded and cannot self-approve."
+      required_evidence: ["Review report", "Disposition record"]
+    - id: H0-09
+      title: "Automated security, permission, finance and accessibility gates"
+      acceptance_criteria: "Secret scan, route-permission matrix, finance invariants, multilingual journeys and accessibility checks run in CI."
+      required_evidence: ["Workflow definitions", "Passing reports"]
+    - id: H0-10
+      title: "Evidence-based roadmap status and release governance"
+      acceptance_criteria: "Status is generated from merged PRs, exact-SHA checks and evidence; consequential changes require human approval."
+      required_evidence: ["Register generation", "Release approval record"]
+
+pilot_policy:
+  target_split: "66 supervised-pilot steps, 33 deferred steps, 1 committee decision"
+  note: "The user-provided allocation is a target. Entries marked scope_review are intentionally not guessed into pilot/defer until scope is reconciled."
+  world_grade_domains: ["security", "privacy", "finance", "migration", "restore", "production release"]
+  pilot_grade_definition: "Works for one society under supervision; limitations and operator controls are documented."
+  world_grade_definition: "Independently reviewed and verified to a higher standard where failure harms money, privacy, security or trust."
+  payments: "OUT of Nirmman Aura pilot; no payment execution feature or gateway work in pilot scope."
+  gate_access: "Decision required; step 40 remains gated until committee approves guard and delivery policies."
+  restore: "Pilot preference is restore to a fresh volume, verify row counts and hashes, then controlled maintenance-window cutover. In-place journaled restore engine is not a pilot prerequisite unless security review proves otherwise."
+  ai: "Evaluation harness must precede agent feature rollout; AI features are deferred from the supervised pilot."
+  data: "Agents use synthetic fixtures or approved anonymised copies only."
+
+steps:
+  - id: 1
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Product vision and ClearBlock identity"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 2
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Nirmman Aura initial deployment"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 3
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Stakeholder roles and user journeys"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 4
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "System architecture and technology foundation"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 5
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Database design and migration strategy"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 6
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Navigation, dashboard and design system"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 7
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Mobile-first and multilingual standards"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 8
+    head: "H1"
+    workstream: "Product foundation and architecture"
+    title: "Acceptance criteria and master documentation"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 9
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Independent security review findings"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 10
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "OTP and login security hardening"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 11
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Migration and secure-deletion safeguards"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 12
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Document ownership and privacy allow-list"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 13
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Integrate security foundation with latest changes"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 14
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Resident, owner and co-owner access boundaries"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 15
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Committee, chairman and secretary permissions"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 16
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Staff, auditor and vendor permissions"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 17
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Audit trail and sensitive-action accountability"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 18
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Export, retention and deletion controls"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 19
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Independent security and privacy testing"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 20
+    head: "H2"
+    workstream: "Security, privacy and permissions"
+    title: "Security release sign-off"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 21
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Secure registration and login"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 22
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Flat, building and unit directory"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 23
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Owner, co-owner, tenant and family profiles"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 24
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Resident home dashboard"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 25
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Resident profile and contact management"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 26
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Society-wide search and directory"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 27
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Resident self-service requests"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 28
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Resident request history and status tracking"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 29
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Resident feedback and satisfaction"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 30
+    head: "H3"
+    workstream: "Core platform and resident experience"
+    title: "Resident acceptance testing"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 31
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Office and committee dashboard"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 32
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Complaint and service request management"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 33
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Request assignment and progress timeline"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 34
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Maintenance work orders and job tracking"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 35
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Housekeeping and security staff management"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 36
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Attendance, shifts and duty records"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 37
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Vendor and contractor management"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 38
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Asset, equipment and inventory management"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 39
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Preventive maintenance schedules"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 40
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Visitor and gate management"
+    disposition: "decision"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 41
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Amenity and facility booking"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 42
+    head: "H4"
+    workstream: "Society operations and service management"
+    title: "Operations reporting and SLA monitoring"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 43
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Flat-wise maintenance billing"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 44
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Collections and receipts"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 45
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Outstanding dues and arrears"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 46
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Late fees, interest and adjustments"
+    disposition: "scope_review"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 47
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Income and expense ledger"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 48
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Bank reconciliation"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 49
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Budget and actual reporting"
+    disposition: "defer"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 50
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Vendor invoices and payment tracking"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 51
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Financial statements and monthly reports"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 52
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Flat-wise financial visibility and privacy policy"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 53
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Auditor review and financial audit trail"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 54
+    head: "H5"
+    workstream: "Finance, accounting and transparency"
+    title: "Accounting expert validation"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 55
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Society document repository"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 56
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Document categories, ownership and access"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 57
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Notices and circulars"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 58
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "AGM, agenda and minutes"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 59
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Resolutions and committee decisions"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 60
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Voting, polls and member participation"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 61
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Reminders and communication preferences"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 62
+    head: "H6"
+    workstream: "Documents, governance and communication"
+    title: "Communication delivery and audit verification"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 63
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Installable PWA foundation"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 64
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Android install prompt and iOS guidance"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 65
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "PNG launcher icons and Apple touch icon"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 66
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Maskable icons and installation polish"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 67
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Offline-safe public assets and update lifecycle"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 68
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Android real-device installation testing"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 69
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "iPhone/iOS real-device testing"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 70
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Mobile performance and accessibility"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 71
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Google Play packaging and compliance"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 72
+    head: "H7"
+    workstream: "Installable mobile app and accessibility"
+    title: "Apple App Store packaging and compliance"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 73
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "ClearBlock AI Companion architecture"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 74
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Marathi, Hindi and English resident assistant"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 75
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Society knowledge assistant using approved documents"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 76
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Complaint classification and routing agent"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 77
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Maintenance and operations assistant"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 78
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Finance explanation and anomaly detection"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 79
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Committee decision and meeting assistant"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 80
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Vendor, staff and service-performance insights"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 81
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "Human-confirmed approved-action agent"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 82
+    head: "H8"
+    workstream: "AI agents and intelligent automation"
+    title: "AI accuracy, privacy, safety and audit evaluation"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 83
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Production OTP and email delivery"
+    disposition: "scope_review"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 84
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "WhatsApp integration and consent controls"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 85
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Payment gateway integration"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 86
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Bank and accounting integrations"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 87
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Import, export and migration tools"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 88
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Multi-society tenant isolation"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 89
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Society self-service onboarding"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 90
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "Subscription, plans and billing"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 91
+    head: "H9"
+    workstream: "Integrations and multi-society SaaS"
+    title: "SaaS administration and support console"
+    disposition: "defer"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 92
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Production hosting architecture and domain"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 93
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Persistent storage, secrets and HTTPS"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 94
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Backup, restore and disaster recovery"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 95
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Monitoring, logs, alerts and incident response"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 96
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Performance, load and resilience testing"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 97
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Nirmman Aura controlled pilot and UAT"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 98
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Stakeholder onboarding and training"
+    disposition: "pilot"
+    quality_grade: "pilot"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 99
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Legal, privacy and commercial readiness"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
+  - id: 100
+    head: "H10"
+    workstream: "Production, reliability, pilot and launch"
+    title: "Final release approval and production launch"
+    disposition: "pilot"
+    quality_grade: "world"
+    acceptance_criteria: "TBD: define observable pass/fail criteria before issue activation."
+    dependencies: []
+    required_evidence:
+      - "PR merged to the approved integration target"
+      - "Required checks green on the exact merged commit"
+      - "Acceptance evidence linked from the issue or release record"
