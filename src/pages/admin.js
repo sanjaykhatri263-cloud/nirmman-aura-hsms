@@ -836,6 +836,8 @@ function resolveRequest(r) {
   }
   const activeJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
   if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
+  const unacceptedJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status <> 'CANCELLED' AND acceptance_status <> 'VERIFIED'", id).n;
+  if (unacceptedJobs > 0) throw new UserError('A linked maintenance work order must be independently accepted before resolving this member request.');
   const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
     run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
