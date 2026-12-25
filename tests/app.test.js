@@ -530,6 +530,14 @@ describe('society app', () => {
     assert.match(page.text, /The carpet area on my flat record looks wrong/);
     assert.match(page.text, /Needs triage/);
     assert.match(page.text, /Open 7\+ days/);
+    const auditorPage = await auditor.get('/admin/requests');
+    assert.equal(auditorPage.status, 200, 'auditors retain read access to the service desk');
+    assert.doesNotMatch(auditorPage.text, /Mark resolved/, 'read-only auditors are not offered the resolution action');
+    const auditorResolve = await auditor.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(auditorPage.text) });
+    assert.equal(auditorResolve.status, 403, 'auditors cannot resolve member requests');
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'OPEN');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)).n, 0,
+      'a denied resolution attempt creates no resolution audit event');
     const chairId = one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id;
     const memberPage = await member.get('/me/requests');
     const forbidden = await member.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(memberPage.text), assignee_user_id: String(chairId) });
