@@ -247,6 +247,15 @@ function createWorkOrder(r) {
   if (estimateRaw && (estimate === null || estimate <= 0)) throw new UserError('Enter a valid estimated cost in rupees, up to two decimal places.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
+    // Recheck the linked request and duplicate-job invariant while holding the write transaction.
+    if (memberRequestId) {
+      const currentRequest = one(r.c.db, 'SELECT id, kind, status FROM member_requests WHERE id = ?', memberRequestId);
+      if (!currentRequest || currentRequest.kind !== 'MAINTENANCE' || currentRequest.status !== 'OPEN') {
+        throw new UserError('The linked maintenance request was closed or changed. Refresh before creating a work order.');
+      }
+      const activeLinked = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", memberRequestId).n;
+      if (activeLinked > 0) throw new UserError('This request already has an active work order. Update that job instead of creating a duplicate.');
+    }
     const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, member_request_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
@@ -340,8 +349,9 @@ function reviewWorkOrder(r) {
   if(!['VERIFIED','RETURNED'].includes(decision)||!note) throw new UserError('Choose a decision and explain what was checked.');
   const now=new Date().toISOString(), nextStatus=decision==='RETURNED'?'IN_PROGRESS':'COMPLETED';
   transaction(r.c.db,()=>{
-    run(r.c.db,"UPDATE work_orders SET status=?,closure_review_status=?,closure_verified_by=?,closure_verified_at=?,completed_on=CASE WHEN ?='RETURNED' THEN NULL ELSE completed_on END,updated_at=? WHERE id=?",
-      nextStatus,decision,r.user.id,now,decision,now,id);
+    const changed = run(r.c.db,"UPDATE work_orders SET status=?,closure_review_status=?,closure_verified_by=?,closure_verified_at=?,completed_on=CASE WHEN ?='RETURNED' THEN NULL ELSE completed_on END,updated_at=? WHERE id=? AND status='COMPLETED' AND closure_review_status='PENDING' AND completed_by<>?",
+      nextStatus,decision,r.user.id,now,decision,now,id,r.user.id);
+    if (changed.changes !== 1) throw new UserError('This completion was already reviewed or changed. Refresh the work order before taking another action.');
     run(r.c.db,'INSERT INTO work_order_events(work_order_id,event_type,from_status,to_status,note,actor_id,created_at) VALUES(?,?,?,?,?,?,?)',
       id,decision==='VERIFIED'?'ACCEPTED':'RETURNED','COMPLETED',nextStatus,note,r.user.id,now);
     appendAudit(r.c.db,{actorId:r.user.id,action:decision==='VERIFIED'?'WORK_ORDER_ACCEPTED':'WORK_ORDER_RETURNED',entity:'work_orders',entityId:id,payload:{decision,completedBy:work.completed_by,independentReviewer:r.user.id}});

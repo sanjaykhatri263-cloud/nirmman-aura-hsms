@@ -856,6 +856,11 @@ function resolveRequest(r) {
   if (awaitingAcceptance > 0) throw new UserError('The linked work order has not been independently accepted. Review or re-submit it before resolving this request.');
   const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
+    // Recheck both linked-job gates inside the same write transaction as resolution.
+    const stillActive = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
+    if (stillActive > 0) throw new UserError('A linked maintenance work order became active before resolution. Complete or cancel it first.');
+    const stillAwaitingAcceptance = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status='COMPLETED' AND closure_review_status<>'VERIFIED'", id).n;
+    if (stillAwaitingAcceptance > 0) throw new UserError('A linked work order is not independently accepted. Review it before resolving this request.');
     const changed = run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
     if (changed.changes !== 1) throw new UserError('The request changed before it could be resolved. Refresh and check its status.');
     run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,created_at)
