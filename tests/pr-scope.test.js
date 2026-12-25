@@ -18,7 +18,7 @@ describe('pull request scope policy', () => {
 
   test('rejects a missing or multiple primary step declarations', () => {
     assert.match(validatePullRequest(event('A small change'))[0], /exactly one/);
-    assert.match(validatePullRequest(event('Primary roadmap step: 3\\nPrimary roadmap step: 4'))[0], /exactly one/);
+    assert.match(validatePullRequest(event('Primary roadmap step: 3\nPrimary roadmap step: 4'))[0], /exactly one/);
   });
 
   test('rejects invalid step identifiers', () => {
@@ -32,19 +32,19 @@ describe('pull request scope policy', () => {
   });
 
   test('rejects an exception that omits why the work cannot be split', () => {
-    const body = 'Primary roadmap step: 7\\nDelivery exception: inseparable generated schema and matching fixture update';
+    const body = 'Primary roadmap step: 7\nDelivery exception: inseparable generated schema and matching fixture update';
     assert.match(validatePullRequest(event(body, 250, 151))[0], /why it cannot be split/);
   });
 
   test('rejects vague or duplicate oversized-change exceptions', () => {
-    const vague = 'Primary roadmap step: 7\\nDelivery exception: this is a large change\\nWhy it cannot be split: this is just not possible to split';
+    const vague = 'Primary roadmap step: 7\nDelivery exception: this is a large change\nWhy it cannot be split: this is just not possible to split';
     assert.match(validatePullRequest(event(vague, 250, 151))[0], /why it cannot be split/);
-    const duplicate = 'Primary roadmap step: 7\\nDelivery exception: generated schema and matching fixture update are inseparable\\nDelivery exception: another reason\\nWhy it cannot be split: shared schema and fixture need one atomic compatibility change';
+    const duplicate = 'Primary roadmap step: 7\nDelivery exception: generated schema and matching fixture update are inseparable\nDelivery exception: another reason\nWhy it cannot be split: shared schema and fixture need one atomic compatibility change';
     assert.match(validatePullRequest(event(duplicate, 250, 151))[0], /why it cannot be split/);
   });
 
   test('accepts a documented oversized change while leaving approval to human review', () => {
-    const body = 'Primary roadmap step: 7\\nDelivery exception: generated schema and matching fixture update are inseparable\\nWhy it cannot be split: separating these files would leave the generated schema and its required fixture inconsistent';
+    const body = 'Primary roadmap step: 7\nDelivery exception: generated schema and matching fixture update are inseparable\nWhy it cannot be split: separating these files would leave the generated schema and its required fixture inconsistent';
     assert.deepEqual(validatePullRequest(event(body, 250, 151)), []);
   });
 
