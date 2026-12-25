@@ -1,6 +1,9 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
 
+const OFFICE_ROLES = new Set(['PRESIDENT', 'SECRETARY', 'TREASURER', 'COMMITTEE_MEMBER']);
+const MEMBERSHIP_KINDS = new Set(['OFFICE_BEARER', 'COMMITTEE_MEMBER', 'ELECTED_MEMBER', 'COOPTED_MEMBER']);
+
 /**
  * Loads an optional committee roster from an operator-managed private file.
  * The file must resolve outside the source repository so personal records cannot
@@ -23,16 +26,29 @@ export function loadPrivateCommitteeRoster(filePath, repositoryRoot) {
     throw new Error('Private committee roster must be a JSON array containing no more than 150 records.');
   }
 
-  const required = ['person_name', 'office_role', 'membership_kind', 'source_reference', 'note'];
   return roster.map((member, index) => {
     if (!member || typeof member !== 'object' || Array.isArray(member)) {
       throw new Error(`Private committee roster record ${index + 1} must be an object.`);
     }
-    for (const field of required) {
-      if (typeof member[field] !== 'string' || !member[field].trim()) {
-        throw new Error(`Private committee roster record ${index + 1} needs a non-empty ${field}.`);
-      }
+    const normalized = Object.fromEntries(
+      ['person_name', 'office_role', 'membership_kind', 'source_reference', 'note']
+        .map((field) => [field, typeof member[field] === 'string' ? member[field].trim() : '']),
+    );
+    if (normalized.person_name.length < 2 || normalized.person_name.length > 120) {
+      throw new Error(`Private committee roster record ${index + 1} needs person_name between 2 and 120 characters.`);
     }
-    return Object.fromEntries(required.map((field) => [field, member[field].trim()]));
+    if (!OFFICE_ROLES.has(normalized.office_role)) {
+      throw new Error(`Private committee roster record ${index + 1} has an unsupported office_role.`);
+    }
+    if (!MEMBERSHIP_KINDS.has(normalized.membership_kind)) {
+      throw new Error(`Private committee roster record ${index + 1} has an unsupported membership_kind.`);
+    }
+    if (normalized.source_reference.length < 4) {
+      throw new Error(`Private committee roster record ${index + 1} needs source_reference of at least 4 characters.`);
+    }
+    if (normalized.note.length < 8) {
+      throw new Error(`Private committee roster record ${index + 1} needs note of at least 8 characters.`);
+    }
+    return normalized;
   });
 }
