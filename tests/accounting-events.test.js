@@ -74,3 +74,18 @@ test('does not persist or post an event as a side effect', () => {
   assert.equal(event.status, undefined);
   assert.equal(event.journalId, undefined);
 });
+
+test('rejects sparse arrays, symbol keys and accessor properties', () => {
+  const sparse = [];
+  sparse.length = 2;
+  sparse[1] = 'value';
+  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: { values: sparse } })), /dense|holes/);
+
+  const withSymbol = { value: 1 };
+  withSymbol[Symbol('hidden')] = 'not JSON';
+  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: withSymbol })), /symbol keys/);
+
+  const withGetter = {};
+  Object.defineProperty(withGetter, 'value', { enumerable: true, get() { return 1; } });
+  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: withGetter })), /accessor properties/);
+});
