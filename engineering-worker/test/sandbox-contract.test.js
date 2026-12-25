@@ -29,6 +29,24 @@ function makeAdapter(overrides = {}) {
   };
 }
 
+test('rejects unknown sandbox limit fields before contacting the adapter', async () => {
+  const { adapter, calls } = makeAdapter();
+  assert.throws(
+    () => createSandboxExecutionBoundary({ adapter, limits: { wallClockMs: 60_000, networkAccess: true } }),
+    SandboxContractError,
+  );
+  assert.deepEqual(calls, []);
+});
+
+test('rejects non-object sandbox limits before contacting the adapter', async () => {
+  const { adapter, calls } = makeAdapter();
+  assert.throws(
+    () => createSandboxExecutionBoundary({ adapter, limits: ['unbounded'] }),
+    SandboxContractError,
+  );
+  assert.deepEqual(calls, []);
+});
+
 test('runs only fixed checks in a deny-all ephemeral workspace and always destroys it', async () => {
   const { adapter, calls } = makeAdapter();
   let leaseChecks = 0;
