@@ -19,6 +19,7 @@ function leaseDouble({ unavailable = [], stale = [], releaseFails = [] } = {}) {
       return { acquired: true, token: `secret-token-${number}` };
     },
     async isCurrent(number, workerId) { return held.get(number) === workerId && !stale.includes(number); },
+    async renew(number, workerId) { return held.get(number) === workerId && !stale.includes(number); },
     async release(number, workerId) {
       if (releaseFails.includes(number) || held.get(number) !== workerId) return false;
       held.delete(number);
@@ -122,6 +123,8 @@ test('exposes a lease assertion for an executor to recheck before side effects',
     executeTask: async context => {
       assertion = context.assertLeaseCurrent;
       assert.equal(await assertion(), true);
+      assert.equal(typeof context.renewLease, 'function');
+      assert.equal(await context.renewLease(), true);
     },
     logger: { info() {} },
   });
@@ -171,4 +174,16 @@ test('provides a typed lease-loss error for downstream executor guards', () => {
   const error = new LeaseLostError(123);
   assert.equal(error.name, 'LeaseLostError');
   assert.match(error.message, /#123/);
+});
+
+test('fails closed when a lease cannot be renewed during execution', async () => {
+  const leases = leaseDouble();
+  leases.renew = async () => false;
+  const report = await runCoordinatorCycle({
+    queue: queue([issue(1)]), leases, workerId: 'renewal-lost',
+    executeTask: async context => context.renewLease(),
+    logger: { info() {} },
+  });
+  assert.equal(report.failed, 1);
+  assert.match(report.outcomes[0].error, /lease.*no longer current/i);
 });
