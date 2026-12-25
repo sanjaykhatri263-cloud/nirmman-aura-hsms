@@ -2,7 +2,7 @@ import { appendAudit } from '../audit.js';
 import { can } from '../auth.js';
 import { addDays, istDate } from '../dates.js';
 import { many, one, run, transaction } from '../db.js';
-import { badge, card, field, fmtDate, form, html, rs, table, toneFor } from '../html.js';
+import { badge, card, field, fmtDate, fmtDateTime, form, html, rs, table, toneFor } from '../html.js';
 import { HttpError } from '../http.js';
 import { flashRedirect, idParam, optionalDate, parseCount, parseRupees, render, requireUser, text, UserError } from './common.js';
 
@@ -155,6 +155,9 @@ function workOrdersPage(r) {
     LEFT JOIN member_requests q ON q.id = w.member_request_id
     LEFT JOIN asset_service_events e ON e.work_order_id = w.id
     ORDER BY CASE w.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, w.due_on IS NULL, w.due_on, w.id DESC LIMIT 500`);
+  const activityRows = many(db, 'SELECT e.*,u.name AS actor_name FROM work_order_events e JOIN users u ON u.id=e.actor_id ORDER BY e.created_at DESC,e.id DESC LIMIT 3000');
+  const activityByWorkOrder = new Map();
+  for (const event of activityRows) { if (!activityByWorkOrder.has(event.work_order_id)) activityByWorkOrder.set(event.work_order_id, []); activityByWorkOrder.get(event.work_order_id).push(event); }
   const requestedIdRaw = r.url.searchParams.get('request_id') ?? '';
   const requestedId = requestedIdRaw ? optionalId(requestedIdRaw, 'member request') : null;
   const linkedRequest = requestedId ? one(db, 'SELECT id, kind, body, status FROM member_requests WHERE id = ?', requestedId) : null;
@@ -187,7 +190,7 @@ function workOrdersPage(r) {
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
     ${table([{ label: 'Issue / job' }, { label: 'Member request' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Asset service history' }, { label: 'Voucher trace' }, { label: 'Action' }],
-      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
+      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Completion report: ${w.closure_note}</small>` : ''}${w.closure_review_status==='PENDING' ? html`<br>${badge('Awaiting independent acceptance','warn')}` : w.closure_review_status==='VERIFIED' ? html`<br>${badge('Accepted','good')}` : ''}<details><summary>Chronological job history</summary>${workOrderHistory(activityByWorkOrder.get(w.id)||[])}</details>`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
         badge(label(w.status), toneFor(w.status)),
@@ -200,8 +203,10 @@ function workOrdersPage(r) {
           ? html`<a href="/admin/vouchers">${w.linked_voucher_count} voucher(s)</a><br><small>Approved total: ${rs(w.approved_voucher_total || 0)}</small><br><small>${w.linked_voucher_refs}</small>`
           : can(r.user, 'voucher.manage') && w.status !== 'CANCELLED' ? html`<a class="button small" href="/admin/vouchers?work_order_id=${w.id}">Link payment voucher</a>` : 'No voucher linked',
         editable && ['OPEN', 'IN_PROGRESS'].includes(w.status)
-          ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' })}` })
-          : '—']),
+          ? html`${form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' }), field({ label: 'Evidence reference (required to complete)', name: 'closure_evidence_reference', placeholder: 'Service report / approved document reference' })}` })}${workOrderActivityForm(r,w)}`
+          : w.status==='COMPLETED' && w.closure_review_status==='PENDING' && can(r.user,'governance.manage') && w.completed_by!==r.user.id
+            ? form({action:'/admin/work-orders/'+w.id+'/review',csrf:r.csrf,submit:'Review completion',body:field({label:'Decision',name:'decision',type:'select',options:[{value:'VERIFIED',label:'Accept completion'},{value:'RETURNED',label:'Return for more work'}]})+field({label:'Inspection / review note',name:'review_note',type:'textarea',required:true,rows:2})})
+            : w.status==='COMPLETED' && w.closure_review_status==='PENDING' && w.completed_by===r.user.id ? 'Submitted by you · another authorised officer must review' : '—']),
       { empty: 'No work orders yet. Record the first repair or maintenance task below.' })}
     ${editable ? html`<h2>${linkedRequest ? `Create work order for member request #${linkedRequest.id}` : 'Log a repair / work order'}</h2>
       ${linkedRequest ? html`<p class="notice">Member request: ${linkedRequest.body}<br><span class="muted">The work order will remain linked to this request. Internal notes and financial estimates are not shown to the member.</span></p>` : ''}
@@ -245,6 +250,7 @@ function createWorkOrder(r) {
     const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, member_request_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
+    run(r.c.db, 'INSERT INTO work_order_events(work_order_id,event_type,to_status,note,actor_id,created_at) VALUES(?,?,?,?,?,?)', saved.lastId, 'STATUS_CHANGED', 'OPEN', 'Work order created.', r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId, memberRequestId } });
     if (memberRequestId) run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,work_order_id,created_at)
       VALUES (?,'WORK_ORDER_CREATED','The office linked a maintenance job to your request.',?,?,?)`, memberRequestId, r.user.id, saved.lastId, now);
@@ -257,15 +263,19 @@ function updateWorkOrderStatus(r) {
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
   const work = one(r.c.db, 'SELECT id, status, member_request_id FROM work_orders WHERE id = ?', id);
   const closureNote = text(r.fields.closure_note, 1500);
-  if (next === 'COMPLETED' && !closureNote) throw new UserError('Add a short service report or completion evidence before closing this work order.');
+  const evidenceReference = text(r.fields.closure_evidence_reference, 240);
   if (!work) throw new HttpError(404, 'Work order not found.');
+  if (next === 'COMPLETED' && (!closureNote || !evidenceReference)) throw new UserError('Add a short service report or completion evidence, plus an evidence reference, before submitting for independent acceptance.');
   const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    const changed = run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ? AND status = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id, work.status);
+    const changed = run(r.c.db, "UPDATE work_orders SET status=?,completed_on=?,closure_note=CASE WHEN ?='COMPLETED' THEN ? ELSE closure_note END,closure_evidence_reference=CASE WHEN ?='COMPLETED' THEN ? ELSE closure_evidence_reference END,completed_by=CASE WHEN ?='COMPLETED' THEN ? ELSE completed_by END,closure_review_status=CASE WHEN ?='COMPLETED' THEN 'PENDING' ELSE closure_review_status END,closure_verified_by=CASE WHEN ?='COMPLETED' THEN NULL ELSE closure_verified_by END,closure_verified_at=CASE WHEN ?='COMPLETED' THEN NULL ELSE closure_verified_at END,updated_at=? WHERE id=? AND status=?",
+      next,next==='COMPLETED'?istDate():null,next,closureNote||null,next,evidenceReference||null,next,r.user.id,next,next,next,now,id,work.status);
     if (changed.changes !== 1) throw new UserError('The work order changed while you were updating it. Refresh and try again.');
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
+    run(r.c.db, 'INSERT INTO work_order_events(work_order_id,event_type,from_status,to_status,note,evidence_reference,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?)',
+      id,next==='COMPLETED'?'COMPLETION_SUBMITTED':'STATUS_CHANGED',work.status,next,closureNote||'',evidenceReference||null,r.user.id,now);
+    appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_STATUS_CHANGED',entity:'work_orders',entityId:id,payload:{from:work.status,to:next,hasClosureEvidence:Boolean(closureNote&&evidenceReference),acceptanceRequired:next==='COMPLETED'}});
     if (work.member_request_id) {
       const safeMessage = next === 'IN_PROGRESS' ? 'The linked maintenance job has started.'
         : next === 'COMPLETED' ? 'The linked maintenance job is marked complete by the office; this does not itself confirm your satisfaction.'
@@ -274,8 +284,71 @@ function updateWorkOrderStatus(r) {
         VALUES (?,'WORK_ORDER_STATUS_CHANGED',?,?,?,?)`, work.member_request_id, safeMessage, r.user.id, id, now);
     }
   });
-  flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
+  flashRedirect(r, '/admin/work-orders', 'ok', next==='COMPLETED'?'Completion submitted; independent acceptance is required.':'Work order moved to '+label(next)+'.');
 }
+
+function workOrderHistory(events) {
+  return events.length ? table([{label:'When'},{label:'Update'},{label:'By'},{label:'Evidence'}],
+    events.map(e=>[fmtDateTime(e.created_at),e.note||e.event_type,e.actor_name,e.evidence_reference||'—']),{empty:'No activity yet.'}) : '<p class="muted">No digital activity recorded yet.</p>';
+}
+function addWorkOrderActivity(r) {
+  requireUser(r,'maintenance.manage');
+  const id=idParam(r.params.id), type=text(r.fields.event_type,40), note=text(r.fields.note,1500);
+  const evidence=text(r.fields.evidence_reference,240), memberSafe=text(r.fields.member_safe_message,500);
+  const work=one(r.c.db,'SELECT id,status,member_request_id FROM work_orders WHERE id=?',id);
+  if(!work) throw new HttpError(404,'Work order not found.');
+  if(!['OPEN','IN_PROGRESS'].includes(work.status)) throw new UserError('Only active work orders can receive progress updates.');
+  if(!['VENDOR_ACKNOWLEDGED','INSPECTION','WORK_STARTED','VISIT_UPDATE','BLOCKED','NOTE'].includes(type)||!note) throw new UserError('Choose an activity type and enter a concise update.');
+  if(memberSafe&&!work.member_request_id) throw new UserError('A resident-safe message can only be attached to a linked maintenance request.');
+  const linkedRequest = memberSafe ? one(r.c.db, 'SELECT id,status,kind FROM member_requests WHERE id=?', work.member_request_id) : null;
+  if(memberSafe&&(!linkedRequest||linkedRequest.kind!=='MAINTENANCE'||linkedRequest.status!=='OPEN')) throw new UserError('A resident-safe update can only be published to an open linked maintenance request.');
+  const now=new Date().toISOString();
+  transaction(r.c.db,()=>{
+    const currentWork=one(r.c.db,'SELECT id,status,member_request_id FROM work_orders WHERE id=?',id);
+    if(!currentWork||!['OPEN','IN_PROGRESS'].includes(currentWork.status)) throw new UserError('Only active work orders can receive progress updates.');
+    if(memberSafe){
+      if(currentWork.member_request_id!==work.member_request_id) throw new UserError('The linked maintenance request changed; no resident update was published.');
+      const currentRequest=one(r.c.db,'SELECT id,status,kind FROM member_requests WHERE id=?',currentWork.member_request_id);
+      if(!currentRequest||currentRequest.kind!=='MAINTENANCE'||currentRequest.status!=='OPEN') throw new UserError('The linked maintenance request is no longer open; no resident update was published.');
+    }
+    run(r.c.db,'INSERT INTO work_order_events(work_order_id,event_type,note,evidence_reference,member_safe_message,actor_id,created_at) VALUES(?,?,?,?,?,?,?)',id,type,note,evidence||null,memberSafe||null,r.user.id,now);
+    if(memberSafe){
+      const published=run(r.c.db,"UPDATE member_requests SET progress_note=?,updated_at=? WHERE id=? AND kind='MAINTENANCE' AND status='OPEN'",memberSafe,now,currentWork.member_request_id);
+      if(published.changes!==1) throw new UserError('The linked maintenance request changed before publication; no resident update was saved.');
+      appendAudit(r.c.db,{actorId:r.user.id,action:'MEMBER_REQUEST_PROGRESS_PUBLISHED',entity:'member_requests',entityId:currentWork.member_request_id,payload:{source:'work_order_activity',workOrderId:id,messageLength:memberSafe.length}});
+    }
+    appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_ACTIVITY_ADDED',entity:'work_orders',entityId:id,payload:{eventType:type,hasEvidence:Boolean(evidence),hasMemberSafeMessage:Boolean(memberSafe)}});
+  });
+  flashRedirect(r,'/admin/work-orders','ok','Job update added to the chronological history.');
+}
+function workOrderActivityForm(r,w) {
+  if (!can(r.user,'maintenance.manage') || !['OPEN','IN_PROGRESS'].includes(w.status)) return '';
+  return form({action:'/admin/work-orders/'+w.id+'/activity',csrf:r.csrf,submit:'Add job update',body:
+    field({label:'Activity type',name:'event_type',type:'select',options:[{value:'VENDOR_ACKNOWLEDGED',label:'Vendor acknowledged'},{value:'INSPECTION',label:'Inspection completed'},{value:'WORK_STARTED',label:'Work started'},{value:'VISIT_UPDATE',label:'Visit / parts update'},{value:'BLOCKED',label:'Blocked'},{value:'NOTE',label:'Office update'}]})+
+    field({label:'Internal progress note',name:'note',type:'textarea',required:true,rows:2})+
+    field({label:'Evidence reference (optional)',name:'evidence_reference',placeholder:'Service report / approved vault reference'})+
+    (w.member_request_id ? field({label:'Optional message to publish to resident',name:'member_safe_message',type:'textarea',rows:2,placeholder:'Only this separate message is shown in the resident portal. Keep internal notes above private.'}) : '')
+  });
+}
+function reviewWorkOrder(r) {
+  requireUser(r,'governance.manage');
+  const id=idParam(r.params.id), decision=text(r.fields.decision,20), note=text(r.fields.review_note,1000);
+  const work=one(r.c.db,'SELECT id,status,completed_by,closure_review_status FROM work_orders WHERE id=?',id);
+  if(!work) throw new HttpError(404,'Work order not found.');
+  if(work.status!=='COMPLETED'||work.closure_review_status!=='PENDING') throw new UserError('This work order is not awaiting independent acceptance.');
+  if(work.completed_by===r.user.id) throw new HttpError(403,'The person who submitted completion cannot accept their own work.');
+  if(!['VERIFIED','RETURNED'].includes(decision)||!note) throw new UserError('Choose a decision and explain what was checked.');
+  const now=new Date().toISOString(), nextStatus=decision==='RETURNED'?'IN_PROGRESS':'COMPLETED';
+  transaction(r.c.db,()=>{
+    run(r.c.db,"UPDATE work_orders SET status=?,closure_review_status=?,closure_verified_by=?,closure_verified_at=?,completed_on=CASE WHEN ?='RETURNED' THEN NULL ELSE completed_on END,updated_at=? WHERE id=?",
+      nextStatus,decision,r.user.id,now,decision,now,id);
+    run(r.c.db,'INSERT INTO work_order_events(work_order_id,event_type,from_status,to_status,note,actor_id,created_at) VALUES(?,?,?,?,?,?,?)',
+      id,decision==='VERIFIED'?'ACCEPTED':'RETURNED','COMPLETED',nextStatus,note,r.user.id,now);
+    appendAudit(r.c.db,{actorId:r.user.id,action:decision==='VERIFIED'?'WORK_ORDER_ACCEPTED':'WORK_ORDER_RETURNED',entity:'work_orders',entityId:id,payload:{decision,completedBy:work.completed_by,independentReviewer:r.user.id}});
+  });
+  flashRedirect(r,'/admin/work-orders','ok',decision==='VERIFIED'?'Work completion independently accepted.':'Work returned for further action.');
+}
+
 
 
 const MEETING_TYPES = ['COMMITTEE', 'AGM', 'SGM', 'OTHER'];
@@ -650,5 +723,7 @@ export function adminOperationsRoutes(router) {
     .post('/admin/actions/:id/review', reviewCommitteeAction, { back: '/admin/actions' })
     .get('/admin/work-orders', workOrdersPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
-    .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' });
+    .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' })
+    .post('/admin/work-orders/:id/activity', addWorkOrderActivity, { back: '/admin/work-orders' })
+    .post('/admin/work-orders/:id/review', reviewWorkOrder, { back: '/admin/work-orders' });
 }

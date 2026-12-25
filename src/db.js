@@ -1167,6 +1167,24 @@ export function migrate(db) {
   if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
   if (!workOrderColumns.includes('member_request_id')) db.exec('ALTER TABLE work_orders ADD COLUMN member_request_id INTEGER REFERENCES member_requests(id)');
   db.exec('CREATE INDEX IF NOT EXISTS work_orders_member_request_idx ON work_orders(member_request_id, status)');
+  // Schema v47: append-only work-order progress and independent acceptance.
+  const workOrderV47Columns = db.prepare('PRAGMA table_info(work_orders)').all().map((column) => column.name);
+  if (!workOrderV47Columns.includes('closure_evidence_reference')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_evidence_reference TEXT');
+  if (!workOrderV47Columns.includes('completed_by')) db.exec('ALTER TABLE work_orders ADD COLUMN completed_by INTEGER REFERENCES users(id)');
+  if (!workOrderV47Columns.includes('closure_review_status')) db.exec("ALTER TABLE work_orders ADD COLUMN closure_review_status TEXT NOT NULL DEFAULT 'LEGACY' CHECK (closure_review_status IN ('NOT_SUBMITTED','PENDING','VERIFIED','RETURNED','LEGACY'))");
+  if (!workOrderV47Columns.includes('closure_verified_by')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_verified_by INTEGER REFERENCES users(id)');
+  if (!workOrderV47Columns.includes('closure_verified_at')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_verified_at TEXT');
+  db.exec("UPDATE work_orders SET closure_review_status='LEGACY' WHERE status='COMPLETED' AND closure_review_status='NOT_SUBMITTED'");
+  db.exec('CREATE INDEX IF NOT EXISTS work_orders_closure_review_idx ON work_orders(status,closure_review_status,due_on)');
+  db.exec(`CREATE TABLE IF NOT EXISTS work_order_events (
+    id INTEGER PRIMARY KEY, work_order_id INTEGER NOT NULL REFERENCES work_orders(id),
+    event_type TEXT NOT NULL CHECK(event_type IN ('STATUS_CHANGED','VENDOR_ACKNOWLEDGED','INSPECTION','WORK_STARTED','VISIT_UPDATE','BLOCKED','NOTE','COMPLETION_SUBMITTED','ACCEPTED','RETURNED')),
+    from_status TEXT, to_status TEXT, note TEXT NOT NULL DEFAULT '', evidence_reference TEXT, member_safe_message TEXT,
+    actor_id INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS work_order_events_history_idx ON work_order_events(work_order_id,created_at,id)');
+  db.exec("CREATE TRIGGER IF NOT EXISTS work_order_events_no_update BEFORE UPDATE ON work_order_events BEGIN SELECT RAISE(ABORT, 'work order history is append-only'); END");
+  db.exec("CREATE TRIGGER IF NOT EXISTS work_order_events_no_delete BEFORE DELETE ON work_order_events BEGIN SELECT RAISE(ABORT, 'work order history is append-only'); END");
   const meetingColumns = db.prepare('PRAGMA table_info(committee_meetings)').all().map((column) => column.name);
   if (!meetingColumns.includes('quorum_required')) db.exec('ALTER TABLE committee_meetings ADD COLUMN quorum_required INTEGER');
   if (!meetingColumns.includes('notice_reference')) db.exec('ALTER TABLE committee_meetings ADD COLUMN notice_reference TEXT');

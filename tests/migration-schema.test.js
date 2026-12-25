@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v46 adds procurement decision lineage and preserves committee controls and legacy migration history',()=>{
+test('schema v47 adds work-order acceptance and procurement decision lineage and preserves committee controls and legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -18,6 +18,15 @@ test('schema v46 adds procurement decision lineage and preserves committee contr
   assert.equal(legacy.sha256,'abc');
   assert.equal(one(db,'PRAGMA user_version').user_version,47);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
+  const workOrderColumns=db.prepare('PRAGMA table_info(work_orders)').all().map(column=>column.name);
+  for(const column of ['closure_evidence_reference','completed_by','closure_review_status','closure_verified_by','closure_verified_at']) assert.ok(workOrderColumns.includes(column),column);
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='work_order_events'"));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index=>index.name==='member_request_events_history_idx'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_update'"));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_delete'"));
+  assert.ok(db.prepare('PRAGMA index_list(work_order_events)').all().some(index=>index.name==='work_order_events_history_idx'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='trigger' AND name='work_order_events_no_update'"));
   assert.ok(db.prepare('PRAGMA table_info(procurement_requests)').all().some(column=>column.name==='resolution_id'));
   assert.ok(db.prepare('PRAGMA index_list(procurement_requests)').all().some(index=>index.name==='procurement_requests_resolution_idx'));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='contract_service_visits'"));

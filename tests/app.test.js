@@ -598,7 +598,6 @@ describe('society app', () => {
     assert.match(memberStatus.text, /The ownership and area records are being checked/);
     assert.match(memberStatus.text, /Latest office update/);
     assert.match(memberStatus.text, /Journey history/);
-    assert.match(memberStatus.text, /The ownership and area records are being checked/);
     assert.doesNotMatch(memberStatus.text, /actor_id|work_order_id|closure_note/);
     const unrelatedMemberStatus = await b101.get('/me/requests');
     assert.doesNotMatch(unrelatedMemberStatus.text, /The carpet area on my flat record looks wrong|ownership and area records are being checked/);
@@ -652,17 +651,67 @@ describe('society app', () => {
     const startedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, { _csrf: csrfOf(linkedWorkPage.text), status: 'IN_PROGRESS' });
     assert.equal(startedLinked.status, 303);
     const inProgressLinked = await chair.get('/admin/work-orders');
+    const progressUpdate = await chair.post(`/admin/work-orders/${linkedJob.id}/activity`, {
+      _csrf: csrfOf(inProgressLinked.text), event_type: 'INSPECTION', note: 'SYNTHETIC-INTERNAL-TECHNICIAN-NOTE', evidence_reference: 'DEMO-INSPECTION-001',
+      member_safe_message: 'The technician inspected the pump. A replacement part is being arranged.'
+    });
+    assert.equal(progressUpdate.status, 303);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id=? AND event_type='WORK_ORDER_STATUS_CHANGED'", maintenanceRequest.id).n, 1);
+    assert.match((await member.get('/me/requests')).text, /The linked maintenance job has started/);
+    assert.ok(one(app.c.db, "SELECT id FROM work_order_events WHERE work_order_id=? AND note='SYNTHETIC-INTERNAL-TECHNICIAN-NOTE'", linkedJob.id));
+    assert.equal(one(app.c.db,'SELECT progress_note FROM member_requests WHERE id=?',maintenanceRequest.id).progress_note,'The technician inspected the pump. A replacement part is being arranged.');
+    assert.ok(one(app.c.db,"SELECT seq FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?",String(maintenanceRequest.id)));
+    const residentProgressPage = await member.get('/me/requests');
+    assert.match(residentProgressPage.text,/The technician inspected the pump\. A replacement part is being arranged\./);
+    assert.doesNotMatch(residentProgressPage.text,/SYNTHETIC-INTERNAL-TECHNICIAN-NOTE/);
+    // Simulate a concurrent request closure between the in-transaction read and publication write.
+    app.c.db.exec(`CREATE TRIGGER simulate_request_close_before_progress_publish
+      BEFORE INSERT ON work_order_events
+      WHEN NEW.member_safe_message = 'RACE-CONDITION-RESIDENT-MESSAGE'
+      BEGIN UPDATE member_requests SET status='DONE' WHERE id=${maintenanceRequest.id}; END`);
+    try {
+      const beforeRaceEvents = one(app.c.db, 'SELECT COUNT(*) AS n FROM work_order_events WHERE work_order_id=?', linkedJob.id).n;
+      const beforeRaceAudit = one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?", String(maintenanceRequest.id)).n;
+      const racePage = await chair.get('/admin/work-orders');
+      const racedPublish = await chair.post(`/admin/work-orders/${linkedJob.id}/activity`, {
+        _csrf: csrfOf(racePage.text), event_type: 'INSPECTION', note: 'Synthetic race-condition check',
+        member_safe_message: 'RACE-CONDITION-RESIDENT-MESSAGE'
+      });
+      assert.equal(racedPublish.status, 303, 'validation failures use the standard flash redirect');
+      assert.match((await chair.get('/admin/work-orders')).text,/changed before publication/i,'the user sees why the stale update was rejected');
+      assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id=?', maintenanceRequest.id).status, 'OPEN', 'failed publication rolls back the concurrent state change');
+      assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM work_order_events WHERE work_order_id=?', linkedJob.id).n, beforeRaceEvents, 'failed publication leaves no activity event');
+      assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action='MEMBER_REQUEST_PROGRESS_PUBLISHED' AND entity_id=?", String(maintenanceRequest.id)).n, beforeRaceAudit, 'failed publication leaves no publication audit event');
+    } finally {
+      app.c.db.exec('DROP TRIGGER IF EXISTS simulate_request_close_before_progress_publish');
+    }
     const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, {
       _csrf: csrfOf(inProgressLinked.text),
       status: 'COMPLETED',
       closure_note: 'Technician inspected the pump, tightened the mounting and confirmed normal operation.',
+      closure_evidence_reference: 'DEMO-PUMP-SERVICE-REPORT-001',
     });
     assert.equal(completedLinked.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', linkedJob.id).status, 'COMPLETED');
+    assert.equal(one(app.c.db, 'SELECT closure_review_status FROM work_orders WHERE id = ?', linkedJob.id).closure_review_status, 'PENDING');
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id=? AND event_type='WORK_ORDER_STATUS_CHANGED'", maintenanceRequest.id).n, 2);
-    const memberAfterJob = await member.get('/me/requests');
-    assert.match(memberAfterJob.text, /The linked maintenance job has started/);
-    assert.match(memberAfterJob.text, /does not itself confirm your satisfaction/);
+    assert.match((await member.get('/me/requests')).text, /does not itself confirm your satisfaction/);
+    const selfReview = await chair.post(`/admin/work-orders/${linkedJob.id}/review`, { _csrf: csrfOf((await chair.get('/admin/work-orders')).text), decision: 'VERIFIED', review_note: 'I cannot review my own submission.' });
+    assert.equal(selfReview.status, 403, 'the completion submitter cannot accept their own work');
+    const pendingResolvePage = await chair.get('/admin/requests');
+    const pendingResolve = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(pendingResolvePage.text) });
+    assert.equal(pendingResolve.status, 303);
+    assert.match((await chair.get('/admin/requests')).text, /not been independently accepted/i);
+    const reviewerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
+    run(app.c.db, "UPDATE users SET role='SECRETARY' WHERE id=?", reviewerId);
+    const acceptancePage = await treasurer.get('/admin/work-orders');
+    const accepted = await treasurer.post(`/admin/work-orders/${linkedJob.id}/review`, {
+      _csrf: csrfOf(acceptancePage.text), decision: 'VERIFIED', review_note: 'Inspected the synthetic completion report and confirmed the pump operation test.'
+    });
+    assert.equal(accepted.status, 303);
+    assert.equal(one(app.c.db, 'SELECT closure_review_status FROM work_orders WHERE id = ?', linkedJob.id).closure_review_status, 'VERIFIED');
+    assert.equal(one(app.c.db, 'SELECT closure_verified_by FROM work_orders WHERE id = ?', linkedJob.id).closure_verified_by, reviewerId);
+    run(app.c.db, "UPDATE users SET role='TREASURER' WHERE id=?", reviewerId);
     const resolvedAfterJob = await chair.get('/admin/requests');
     const requestResolved = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(resolvedAfterJob.text) });
     assert.equal(requestResolved.status, 303);
@@ -730,7 +779,7 @@ describe('society app', () => {
     assert.equal(noEvidence.status, 303);
     assert.match((await chair.get('/admin/work-orders')).text, /service report or completion evidence/i);
     const evidencePage = await chair.get('/admin/work-orders');
-    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(evidencePage.text), status: 'COMPLETED', closure_note: 'Technician inspected the motor mount and confirmed vibration is within normal limits.' });
+    const completed = await chair.post(`/admin/work-orders/${job.id}/status`, { _csrf: csrfOf(evidencePage.text), status: 'COMPLETED', closure_note: 'Technician inspected the motor mount and confirmed vibration is within normal limits.', closure_evidence_reference: 'DEMO-LIFT-SERVICE-REPORT-001' });
     assert.equal(completed.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', job.id).status, 'COMPLETED');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_STATUS_CHANGED' AND entity_id = ?", String(job.id)));
