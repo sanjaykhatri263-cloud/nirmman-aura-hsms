@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createSerializedPublisher, PublishBlockedError } from '../src/publisher.js';
+import { createSerializedPublisher, GLOBAL_PUBLISHER_LOCK_ID, PublishBlockedError } from '../src/publisher.js';
 
 function issue(number, extra = {}) {
   return {
@@ -16,8 +16,27 @@ function queue(issues = [issue(7)], prs = 0, onCount = null) {
     async countOpenPullRequests() { return onCount ? onCount() : prs; },
   };
 }
-function leaseStore(current = true, onCheck = null) {
-  return { async isCurrent(...args) { onCheck?.(...args); return current; } };
+function leaseStore(current = true, onCheck = null, shared = { held: false }) {
+  return {
+    async acquire(number, workerId) {
+      if (number === GLOBAL_PUBLISHER_LOCK_ID) {
+        if (shared.held) return { acquired: false, reason: 'lease-held' };
+        shared.held = true;
+        return { acquired: true, token: `global:${workerId}` };
+      }
+      return { acquired: true, token: 'synthetic-issue-token' };
+    },
+    async isCurrent(number, workerId, token) {
+      onCheck?.(number, workerId, token);
+      if (number === GLOBAL_PUBLISHER_LOCK_ID) return shared.held && token === `global:${workerId}`;
+      return current;
+    },
+    async release(number) {
+      if (number === GLOBAL_PUBLISHER_LOCK_ID) { shared.held = false; return true; }
+      return true;
+    },
+    shared,
+  };
 }
 function input(overrides = {}) {
   return {
@@ -73,11 +92,30 @@ test('refuses a full PR queue using the fresh count and performs no write', asyn
   assert.equal(writes, 0);
 });
 
-test('rejects a stale lease immediately before publishing', async () => {
+test('rejects a stale issue lease immediately before publishing', async () => {
   let writes = 0;
   const subject = publisher({ leases: leaseStore(false), createDraftPullRequest: adapter(undefined, () => writes++) });
-  await assert.rejects(subject.publishDraft(input()), /lease is stale/);
+  await assert.rejects(subject.publishDraft(input()), /task lease is stale/);
   assert.equal(writes, 0);
+});
+
+test('rejects publication if the durable global publisher lease is lost before the write', async () => {
+  let writes = 0;
+  const leases = leaseStore(true, (number, workerId) => {
+    if (number === GLOBAL_PUBLISHER_LOCK_ID) leases.shared.held = false;
+  });
+  const subject = publisher({ leases, createDraftPullRequest: adapter(undefined, () => writes++) });
+  await assert.rejects(subject.publishDraft(input()), /global publisher lease is stale/);
+  assert.equal(writes, 0);
+  assert.equal(leases.shared.held, false);
+});
+
+test('releases the durable global publisher lease after a completed publication', async () => {
+  const leases = leaseStore();
+  const subject = publisher({ leases });
+  const result = await subject.publishDraft(input());
+  assert.equal(result.status, 'published');
+  assert.equal(leases.shared.held, false);
 });
 
 test('rejects branch/task mismatch and unsafe branch path segments', async () => {

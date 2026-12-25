@@ -1,6 +1,8 @@
 import { assessIssueEligibility } from './policy.js';
 
 let publishTail = Promise.resolve();
+export const GLOBAL_PUBLISHER_LOCK_ID = Number.MAX_SAFE_INTEGER;
+const GLOBAL_PUBLISHER_LOCK_TTL_MS = 10 * 60 * 1000;
 
 export class PublishBlockedError extends Error {
   constructor(reason) {
@@ -44,8 +46,8 @@ export function createSerializedPublisher({
     || typeof queue.countOpenPullRequests !== 'function') {
     throw new TypeError('A complete read-only queue client is required.');
   }
-  if (!leases || typeof leases.isCurrent !== 'function') {
-    throw new TypeError('A lease store with isCurrent is required.');
+  if (!leases || !['acquire', 'isCurrent', 'release'].every(name => typeof leases[name] === 'function')) {
+    throw new TypeError('A lease store with acquire, isCurrent and release is required.');
   }
   if (typeof createDraftPullRequest !== 'function') {
     throw new TypeError('An injected draft-PR adapter is required.');
@@ -75,6 +77,17 @@ export function createSerializedPublisher({
           throw new PublishBlockedError('task no longer satisfies the routine-task admission policy');
         }
 
+        // A durable synthetic lease serializes publishers across worker hosts.
+        // The reserved MAX_SAFE_INTEGER key cannot collide with a real GitHub issue.
+        const publisherWorkerId = `publisher:${workerId}`;
+        const publisherLease = await leases.acquire(GLOBAL_PUBLISHER_LOCK_ID, publisherWorkerId, {
+          ttlMs: GLOBAL_PUBLISHER_LOCK_TTL_MS,
+        });
+        if (!publisherLease?.acquired || typeof publisherLease.token !== 'string' || !publisherLease.token) {
+          throw new PublishBlockedError('another publisher holds the durable global publication lease');
+        }
+
+        try {
         // Re-read both queue dimensions inside the serialized critical section.
         const [openIssues, openPullRequestCount] = await Promise.all([
           queue.listOpenIssues(),
@@ -99,6 +112,11 @@ export function createSerializedPublisher({
           minimumRemainingMs: minimumLeaseRemainingMs,
         });
         if (!leaseCurrent) throw new PublishBlockedError('the task lease is stale or has insufficient remaining time');
+        const publisherLeaseCurrent = await leases.isCurrent(
+          GLOBAL_PUBLISHER_LOCK_ID, publisherWorkerId, publisherLease.token,
+          { minimumRemainingMs: minimumLeaseRemainingMs },
+        );
+        if (!publisherLeaseCurrent) throw new PublishBlockedError('the global publisher lease is stale or has insufficient remaining time');
 
         const result = await createDraftPullRequest({
           issue: currentIssue,
@@ -111,6 +129,10 @@ export function createSerializedPublisher({
           throw new PublishBlockedError('the adapter did not confirm an open, unmerged draft pull request');
         }
         return { status: 'published', published: true, pullRequestNumber: result.number };
+        } finally {
+          const released = await leases.release(GLOBAL_PUBLISHER_LOCK_ID, publisherWorkerId, publisherLease.token);
+          if (!released) throw new PublishBlockedError('global publisher lease release failed; manual reconciliation is required');
+        }
       });
     },
   });
