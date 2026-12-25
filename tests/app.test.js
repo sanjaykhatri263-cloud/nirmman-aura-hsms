@@ -1275,6 +1275,34 @@ describe('society app', () => {
     assert.equal((await chair.upload('/admin/bank-reconciliation/import', duplicateUpload)).status, 303);
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 1);
 
+    // Complete the pilot-critical chain: statement import -> exact receipt/voucher matches
+    // -> independently reviewed statement-period control -> member statement evidence.
+    const periodPage = await chair.get('/admin/bank-reconciliation');
+    const openingBalance = ((voucher.net_paise + 5000000) / 100).toFixed(2);
+    const periodCreated = await chair.post('/admin/bank-reconciliation/periods', {
+      _csrf: csrfOf(periodPage.text), account_label: 'Demo society current account',
+      from_on: istDate(), to_on: istDate(), opening_balance: openingBalance,
+      closing_balance: '52000.00', evidence_reference: 'BANK-PERIOD-DEMO-01',
+      note: 'Synthetic bank statement opening and closing balance control.',
+    });
+    assert.equal(periodCreated.status, 303);
+    const period = one(app.c.db, 'SELECT * FROM bank_statement_periods WHERE evidence_reference = ?', 'BANK-PERIOD-DEMO-01');
+    assert.ok(period);
+    const treasurerPeriodPage = await treasurer.get('/admin/bank-reconciliation');
+    const periodReview = await treasurer.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
+      _csrf: csrfOf(treasurerPeriodPage.text), review_note: 'Compared statement totals and exact calculated closing balance.',
+    });
+    assert.equal(periodReview.status, 303);
+    const reviewedPeriod = one(app.c.db, 'SELECT * FROM bank_statement_periods WHERE id = ?', period.id);
+    assert.notEqual(reviewedPeriod.created_by, reviewedPeriod.reviewed_by);
+    assert.equal(reviewedPeriod.reviewed_by, one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id);
+
+    const memberStatement = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101'));
+    assert.equal(memberStatement.status, 200);
+    assert.match(memberStatement.text, /BANK-RECON-CREDIT-01/);
+    assert.match(memberStatement.text, /matched/);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'BANK_STATEMENT_PERIOD_INDEPENDENTLY_REVIEWED' AND entity_id = ?", String(period.id)));
+
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
     assert.equal((await auditor.get('/admin/bank-reconciliation')).status, 200);
     assert.equal((await auditor.post(`/admin/bank-reconciliation/${unknownLine.id}/match`, {})).status, 403);
