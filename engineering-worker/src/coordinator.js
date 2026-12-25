@@ -41,8 +41,8 @@ export async function runCoordinatorCycle({
     || typeof queue.countOpenPullRequests !== 'function') {
     throw new TypeError('A complete read-only queue client is required.');
   }
-  if (!leases || !['acquire', 'isCurrent', 'release'].every(name => typeof leases[name] === 'function')) {
-    throw new TypeError('A lease store with acquire, isCurrent and release is required.');
+  if (!leases || !['acquire', 'isCurrent', 'renew', 'release'].every(name => typeof leases[name] === 'function')) {
+    throw new TypeError('A lease store with acquire, isCurrent, renew and release is required.');
   }
   if (typeof executeTask !== 'function') throw new TypeError('A task executor is required.');
   if (typeof workerId !== 'string' || !workerId.trim()) throw new TypeError('A worker ID is required.');
@@ -92,10 +92,19 @@ export async function runCoordinatorCycle({
       if (!current) throw new LeaseLostError(issue.number);
       return true;
     };
+    const renewLease = async ({ ttlMs } = {}) => {
+      const renewed = await leases.renew(issue.number, taskWorkerId, token, { ttlMs });
+      if (!renewed) throw new LeaseLostError(issue.number);
+      await assertLeaseCurrent();
+      return true;
+    };
 
     try {
       await assertLeaseCurrent();
-      await executeTask({ issue, workerId: taskWorkerId, coordinatorId: workerId, leaseToken: token, assertLeaseCurrent });
+      await executeTask({
+        issue, workerId: taskWorkerId, coordinatorId: workerId,
+        leaseToken: token, assertLeaseCurrent, renewLease,
+      });
     } catch (cause) {
       status = 'failed';
       error = cause instanceof Error ? cause.message : 'Unknown task execution failure';
