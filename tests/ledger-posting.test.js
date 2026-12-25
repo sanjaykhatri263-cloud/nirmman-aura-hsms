@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rm } from 'node:fs/promises';
-import { many, one, run } from '../src/db.js';
+import { many, migrate, one, run } from '../src/db.js';
 import {
   createAccountingPeriod, createJournalDraft, createLedgerAccount, createReversalDraft,
   lockAccountingPeriod, postJournalDraft, trialBalance,
@@ -139,5 +139,25 @@ test('draft journal lines cannot be reassigned into a posted journal',async()=>{
   assert.deepEqual(afterPosted,beforePosted);
   assert.equal(one(f.db,'SELECT entry_id FROM journal_lines WHERE id=?',draftLine.id).entry_id,draft.entryId);
   assert.equal(one(f.db,'SELECT status FROM journal_entries WHERE id=?',posted.entryId).status,'POSTED');
+ }finally{await f.close();}
+});
+
+test('schema v48 replaces the vulnerable posted-line update trigger on existing databases',async()=>{
+ const f=await fixture();try{
+  const posted=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-MIGRATION-POSTED'),periodId:f.periodId,makerId:f.secretaryId});
+  postJournalDraft(f.db,{entryId:posted.entryId,checkerId:f.treasurerId});
+  const draft=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-MIGRATION-DRAFT'),periodId:f.periodId,makerId:f.secretaryId});
+  run(f.db,'DROP TRIGGER journal_posted_line_no_update');
+  f.db.exec(`CREATE TRIGGER journal_posted_line_no_update BEFORE UPDATE ON journal_lines
+    WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED')
+    BEGIN SELECT RAISE(ABORT,'posted journal lines are immutable'); END;`);
+  f.db.exec('PRAGMA user_version = 47');
+  migrate(f.db);
+  assert.equal(one(f.db,'PRAGMA user_version').user_version,48);
+  const draftLine=one(f.db,'SELECT id FROM journal_lines WHERE entry_id=? ORDER BY line_no LIMIT 1',draft.entryId);
+  assert.throws(
+   ()=>run(f.db,'UPDATE journal_lines SET entry_id=?,line_no=? WHERE id=?',posted.entryId,3,draftLine.id),
+   /only be changed while attached to a draft entry/,
+  );
  }finally{await f.close();}
 });
