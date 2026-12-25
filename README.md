@@ -110,8 +110,7 @@ To build it locally, run `node scripts/build-demo.js`. It writes to `demo-site/`
 
 `npm test` runs two sets of tests:
 
-- 45 unit tests for money, dates, encryption, field extraction, documents, backups and the ledger.
-- 29 end-to-end tests that run the real app over HTTP. They cover sign-in by code, upload, review, billing, payment, receipt check, reversal approval, backup and its download, exports, sign-out and route authorization.
+- The Node.js built-in test suite covers application, security, data-integrity and end-to-end workflows. The exact current test count is reported by CI for each commit; do not rely on a fixed count in this overview.
 
 ## Status
 
@@ -127,7 +126,7 @@ Not done, or needs the society to act:
 - Accuracy of text extraction from scanned Marathi and English documents has not been measured. Extracted values are suggestions only. The member confirms them, and the office verifies them.
 - Not load tested. One process, one society database.
 - The backup routine reads each file into memory. That is fine at the expected size. Switch to streaming before the vault grows large.
-- The GitHub Actions workflows (`ci.yml` and `demo-pages.yml`) and the Docker image have been written but not yet run.
+- GitHub Actions CI and the GitHub Pages demo workflow have run successfully on recent commits. The Docker image build and runtime remain unverified.
 
 ## Layout
 
