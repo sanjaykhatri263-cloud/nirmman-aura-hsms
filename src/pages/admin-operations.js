@@ -308,8 +308,8 @@ function workOrderActivityForm(r,w) {
   return form({action:'/admin/work-orders/'+w.id+'/activity',csrf:r.csrf,submit:'Add job update',body:
     field({label:'Activity type',name:'event_type',type:'select',options:[{value:'VENDOR_ACKNOWLEDGED',label:'Vendor acknowledged'},{value:'INSPECTION',label:'Inspection completed'},{value:'WORK_STARTED',label:'Work started'},{value:'VISIT_UPDATE',label:'Visit / parts update'},{value:'BLOCKED',label:'Blocked'},{value:'NOTE',label:'Office update'}]})+
     field({label:'Internal progress note',name:'note',type:'textarea',required:true,rows:2})+
-    field({label:'Evidence reference (optional)',name:'evidence_reference',placeholder:'Service report / approved vault reference'}),
-    w.member_request_id ? field({label:'Optional message to publish to resident',name:'member_safe_message',type:'textarea',rows:2,placeholder:'Only this separate message is shown in the resident portal. Keep internal notes above private.'}) : ''
+    field({label:'Evidence reference (optional)',name:'evidence_reference',placeholder:'Service report / approved vault reference'})+
+    (w.member_request_id ? field({label:'Optional message to publish to resident',name:'member_safe_message',type:'textarea',rows:2,placeholder:'Only this separate message is shown in the resident portal. Keep internal notes above private.'}) : '')
   });
 }
 function reviewWorkOrder(r) {
