@@ -516,7 +516,7 @@ describe('society app', () => {
 
     // Simulate a pre-v47 legacy upload: its upload-time relationship is unknown (NULL),
     // even though its uploader's current relationship has since become OWNER.
-    run(app.c.db, "UPDATE documents SET uploader_relation_at_upload=NULL, doc_type='AGREEMENT_FOR_SALE', status='VERIFIED' WHERE id=?", tenantDocId);
+    run(app.c.db, "UPDATE documents SET uploader_relation_at_upload=NULL, doc_type='NOMINATION_FORM', status='VERIFIED' WHERE id=?", tenantDocId);
     const unknownSnapshotList = await member.get('/me/documents');
     assert.doesNotMatch(unknownSnapshotList.text, /Tenant private lease record/);
     assert.equal((await member.get(`/me/documents/${tenantDocId}`)).status, 404);
@@ -525,10 +525,10 @@ describe('society app', () => {
     assert.ok(!unknownSnapshotExport.documents.some((d) => d.id === tenantDocId));
     const ownerId = one(app.c.db, "SELECT id FROM users WHERE email='demo.member@example.invalid'").id;
     const ownerCompleteness = documentCompleteness(app.c.db, flat, 'OWNER', ownerId);
-    assert.ok(ownerCompleteness.missing.includes('AGREEMENT_FOR_SALE'),
+    assert.ok(ownerCompleteness.missing.includes('NOMINATION_FORM'),
       'unknown legacy upload must not count as shared owner completeness evidence');
     const uploaderCompleteness = documentCompleteness(app.c.db, flat, 'OWNER', one(app.c.db, "SELECT id FROM users WHERE email='tenant.a304@example.invalid'").id);
-    assert.ok(uploaderCompleteness.verified.includes('AGREEMENT_FOR_SALE'),
+    assert.ok(uploaderCompleteness.verified.includes('NOMINATION_FORM'),
       'the original uploader retains personal completeness visibility');
     assert.equal((await tenant.get(`/me/documents/${tenantDocId}`)).status, 200,
       'the original uploader retains personal document access');
