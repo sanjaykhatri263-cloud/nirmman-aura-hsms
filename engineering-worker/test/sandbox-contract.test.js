@@ -53,7 +53,7 @@ test('rejects a workspace that does not prove deny-all network isolation', async
   });
   const execute = createSandboxExecutionBoundary({ adapter });
   await assert.rejects(execute({ issue, assertLeaseCurrent: async () => {} }), SandboxContractError);
-  assert.deepEqual(calls.map(call => call[0]), ['create']);
+  assert.deepEqual(calls.map(call => call[0]), ['create', 'destroy']);
 });
 
 test('destroys workspace when check execution fails', async () => {
