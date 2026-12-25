@@ -10,8 +10,10 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
   const legacyFlatId=run(db,"INSERT INTO flats (wing,number,carpet_sqft) VALUES ('L','001',500)").lastId;
-  const legacyUploaderId=run(db,"INSERT INTO users (name,role,relation,flat_id,created_at) VALUES ('Former Tenant Now Owner','MEMBER','OWNER',?,'2026-01-01T00:00:00.000Z')",legacyFlatId).lastId;
-  // Recreate a v46 documents table shape and a legacy upload whose uploader is now an owner.
+  const legacyUploaderId=run(db,"INSERT INTO users (name,role,relation,flat_id,created_at) VALUES ('Former Tenant Now Owner','MEMBER','TENANT',?,'2026-01-01T00:00:00.000Z')",legacyFlatId).lastId;
+  // The uploader changes from TENANT to OWNER before the v46-to-v47 migration.
+  run(db,"UPDATE users SET relation='OWNER' WHERE id=?",legacyUploaderId);
+  // Recreate a v46 documents table shape: it never stored the upload-time relationship.
   db.exec('ALTER TABLE documents DROP COLUMN uploader_relation_at_upload');
   const legacyDocumentId=run(db,"INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,created_at) VALUES (?,'FLAT','AGREEMENT_FOR_SALE','Legacy tenant upload',?,'2025-01-01T00:00:00.000Z')",legacyFlatId,legacyUploaderId).lastId;
   db.exec('PRAGMA user_version = 46');
