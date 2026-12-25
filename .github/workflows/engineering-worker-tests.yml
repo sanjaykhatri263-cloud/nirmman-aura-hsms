@@ -35,6 +35,8 @@ jobs:
             test_file: git-ref-lease.test.js
           - lane: runtime
             test_file: worker.test.js
+          - lane: queue-scan
+            test_file: scan-once.test.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
