@@ -15,6 +15,13 @@ const DEFAULT_LIMITS = Object.freeze({
 });
 
 function validateLimits(limits) {
+  if (limits !== undefined && (limits === null || typeof limits !== 'object' || Array.isArray(limits))) {
+    throw new SandboxContractError('Sandbox resource limits must be a plain object.');
+  }
+  const allowedKeys = new Set(Object.keys(DEFAULT_LIMITS));
+  if (limits && Object.keys(limits).some(key => !allowedKeys.has(key))) {
+    throw new SandboxContractError('Sandbox resource limits contain unsupported fields.');
+  }
   const value = { ...DEFAULT_LIMITS, ...limits };
   if (!Number.isSafeInteger(value.wallClockMs) || value.wallClockMs < 1_000 || value.wallClockMs > 30 * 60 * 1000
     || !Number.isSafeInteger(value.memoryMb) || value.memoryMb < 256 || value.memoryMb > 8192
