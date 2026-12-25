@@ -506,6 +506,16 @@ describe('society app', () => {
     assert.equal(dashboard.status, 200);
     assert.doesNotMatch(dashboard.text, /Documents awaiting office verification/);
 
+    // Unknown legacy upload-time relationship is private to other owners; the uploader keeps personal access.
+    run(app.c.db, "UPDATE documents SET uploader_relation_at_upload=NULL WHERE id=?", tenantDocId);
+    const unknownLegacyOwnerDocs = await member.get('/me/documents');
+    assert.doesNotMatch(unknownLegacyOwnerDocs.text, /Tenant private lease record/);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}`)).status, 404);
+    const unknownLegacyOwnerExport = JSON.parse((await member.get('/me/export.json')).text);
+    assert.ok(!unknownLegacyOwnerExport.documents.some((d) => d.id === tenantDocId));
+    assert.match((await tenant.get('/me/documents')).text, /Tenant private lease record/);
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}`)).status, 200);
+
     // A later change to the member's relationship must not reclassify old private uploads.
     run(app.c.db, "UPDATE users SET relation='OWNER' WHERE email='tenant.a304@example.invalid'");
     const afterRelationChange = await member.get('/me/documents');
