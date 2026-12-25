@@ -75,9 +75,10 @@ export async function runCoordinatorCycle({
 
   for (const issue of eligible) {
     if (assignments.length >= availableSlots) break;
-    const lease = await leases.acquire(issue.number, workerId);
+    const taskWorkerId = `${workerId}:issue-${issue.number}`;
+    const lease = await leases.acquire(issue.number, taskWorkerId);
     if (lease?.acquired && typeof lease.token === 'string' && lease.token.length > 0) {
-      assignments.push({ issue, token: lease.token, taskWorkerId: `${workerId}:issue-${issue.number}` });
+      assignments.push({ issue, token: lease.token, taskWorkerId });
     }
   }
 
