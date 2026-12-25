@@ -1926,6 +1926,9 @@ describe('society app', () => {
     assert.match(report.text, /Audit &amp; AGM evidence index|Audit & AGM evidence index/);
     assert.match(report.text, /EXPERT_CONFIRMATION_REQUIRED/);
     assert.match(report.text, /DOC-DEMO-AGM-01/);
+    assert.match(report.text, /Checklist: COMPLETED/);
+    assert.match(report.text, /\/admin\/governance/);
+    assert.match(report.text, /Application source/);
     assert.match(report.text, /not a statutory audit/i);
     assert.match(report.text, new RegExp(snapshotHash));
     assert.doesNotMatch(report.text, /<script\b/i);
