@@ -729,7 +729,7 @@ async function main() {
   try {
     const seeded = spawnSync(
       process.execPath,
-      ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--no-source-roster', '--chairman-name', CHAIRMAN.name, '--chairman-contact', CHAIRMAN.contact],
+      ['--disable-warning=ExperimentalWarning', SEED, '--demo', '--chairman-name', CHAIRMAN.name, '--chairman-contact', CHAIRMAN.contact],
       { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' },
     );
     must(seeded.status === 0, `Seeding the sample society failed: ${seeded.stderr.trim()}`);
