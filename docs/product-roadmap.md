@@ -1,4 +1,4 @@
-# Nirmman Aura HSMS — Command Centre Product Plan
+# ClearBlock — Command Centre Product Roadmap
 
 This document defines the target operating model. The public demo must contain fabricated data only. Production data must remain on a society-controlled persistent server with verified backups.
 
@@ -331,3 +331,27 @@ A static demo is a visual sample only: forms do not persist. A free hosting tier
 ## Release readiness and completion gates
 
 The authoritative distinction between public demo, controlled AURA pilot and production readiness is maintained in [`docs/release-readiness.md`](./release-readiness.md). Do not equate feature delivery, green CI or a live static demo with operational readiness. Finance acceptance must reconcile source records and professional review before a pilot; the current operational registers are not a complete double-entry accounting system or certified financial statements.
+
+
+## Current three-month commercial wedge — December 2026
+
+The near-term product focus is intentionally narrower than the full command-centre vision:
+
+1. **Bank reconciliation:** import a bank statement, match credits to member receipts, and leave unidentified or inconsistent lines as explicit exceptions.
+2. **Member financial statements:** show opening evidence, bills, cleared receipts, allocations, advances and bank references with traceability.
+3. **Audit and AGM evidence pack:** assemble a hash-verified readiness snapshot with a source index, explicit unknowns and professional-confirmation requirements.
+
+### Pilot-candidate status
+
+- The repository contains the existing bank-reconciliation and member-statement modules. The isolated pilot branch adds a synthetic bank-to-statement acceptance path and an annual close evidence index.
+- A printable HTML evidence-pack export and immutable JSON snapshot export are implemented on the pilot branch. The HTML export rechecks the snapshot hash, requires authenticated `admin.view` access and records the export event.
+- Exact-head CI for the code candidate passed 265 tests, the public sample-data demo build and generated-output safety audit. This is software verification on synthetic fixtures, not live society acceptance or a production security certification.
+- The pilot operator pack defines a 67-step live acceptance matrix. All steps remain NOT RUN until performed with committee-authorized records and named operators.
+- Member no-login sharing is not implemented. Existing statement access is authenticated. Do not introduce public statement links until a dedicated short-lived, revocable, recipient-bound token design is independently reviewed and authorized.
+- The double-entry ledger foundation remains parked pending resolution of its independent review findings and CA-approved accounting policy. This roadmap does not authorize journal posting, opening-balance conversion, tax classification or live accounting migration.
+
+### Required external gates
+
+Independent formal review of the privacy seed correction and request-resolution permission change remains outstanding. A CA/appointed auditor must confirm opening balances, accounting treatment, statutory applicability and report formats; an advocate/privacy reviewer must confirm data use and any external delivery model. Committee authorization, production infrastructure approval, security review and an executed isolated restore drill are required before live pilot or production data cutover.
+
+Until those gates are evidenced, the pilot branch is a synthetic-data candidate for controlled review only.
