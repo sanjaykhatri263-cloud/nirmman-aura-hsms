@@ -29,7 +29,7 @@ Status: Proposed queue on PR #202; becomes the operating source of truth only af
 |---:|---|---|---|---|---|
 | 1 | Security foundation and remediation | review_required | [#178](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/178) `11e9add89147ee6946a44df611aedeac01776e03`; [#179](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/179) `af91be9c3c98e637e037ab33a6a1f898d68c7c18` | Stacked base/remediation pair; security-sensitive. Historical exact-head CI passed on both, but independent security review and approved integration are still required. | Obtain independent review; reconcile base and document findings. No merge until approval. |
 | 2 | Resident request timeline integration | blocked | [#196](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/196) `210f4b53d88aabd27d9859744fd07c5bd03de9be` | 25 ahead / 8 behind security base; newer base changes affect DB, documents, member page and tests. Historical exact-head CI passed. | Reconcile newer base-side changes in a security-reviewed branch; rerun exact-head CI. |
-| 3 | Delivery controls and roadmap register | review_ready_pending_ci | [#202](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/202) | Governance docs, validator and CI drift gate. New queue and reconciliation notes require a fresh exact-head run. | Verify push and PR CI on final head; then independent docs review. |
+| 3 | Delivery controls and roadmap register | review_required | [#202](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/202) | Governance docs, validator and CI drift gate. New queue and reconciliation notes require a fresh exact-head run. | Verify push and PR CI on final head; then independent docs review. |
 | 4 | Public demo configuration isolation | review_required_parked | [#197](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/197) `8ebb3d1d78f37516f7d0b9407adbd3a96092a2fe` | Historical exact-head CI passed. Current-build fix does not erase previously published artifact, history, forks, clones or caches. | Independent privacy review and complete exposure assessment; no history rewrite or visibility change without approval. |
 | 5 | Private committee roster import | review_required_parked | [#198](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/198) `61c612c747f3ae48e9a871d1149399709a2cd934` | Historical exact-head CI passed. Current-source removal does not erase historical public Git objects or copies. | Independent privacy review and reachable-history/fork/cache assessment. |
 | 6 | Security phase-2 corrections | blocked_diverged | [#180](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/180) `8d36794a5d75217ad0e46cbf8246e0eed3e67541` | 1 ahead / 18 behind current #179 head; merge base `5a5c9711e31576b42c1fc54b47894fb61261c823`; GitHub says not mergeable. #181 and #183 descend from it. | Independent security review and controlled ancestry reconciliation; no automatic rebase/cherry-pick. |
@@ -46,7 +46,7 @@ Status: Proposed queue on PR #202; becomes the operating source of truth only af
 - PR #193: closed as superseded by #196 after exact diff confirmation; branch and commit history remain intact.
 - PR #195: previously closed as superseded by #196.
 - PR #200: merged into the PR #179 security branch only; not a merge to main.
-- PR #202 itself: draft governance PR; exact final-head CI pending.
+- PR #202 itself: draft governance PR. The PR description is the live pointer for exact-head CI evidence; every queue-changing commit requires fresh push and pull-request checks before review.
 - All other open PRs not listed above remain backlog/parked until their purpose, dependency, exact-head checks and reviewer are confirmed. Do not infer completion from an old green run.
 
 ## Evidence and release gates
@@ -60,4 +60,4 @@ Status: Proposed queue on PR #202; becomes the operating source of truth only af
 
 ## Next action
 
-Keep the backlog frozen. Complete independent security review of #178/#179 and controlled reconciliation of #196's base. Do not begin PWA or restore integration until their upstream dependencies are resolved. Verify the final #202 CI after this queue file is committed, then request review; do not merge automatically.
+Keep the backlog frozen. Complete independent security review of #178/#179 and controlled reconciliation of #196's base. Do not begin PWA or restore integration until their upstream dependencies are resolved. Verify the final #202 CI after this queue file is committed, then request independent review; do not merge automatically. Exact-head CI evidence must be refreshed after every subsequent queue edit.
