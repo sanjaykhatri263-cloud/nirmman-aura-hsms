@@ -4,6 +4,7 @@ import { addDays, istDate } from '../dates.js';
 import { many, one, run, transaction } from '../db.js';
 import { badge, card, field, fmtDate, form, html, rs, table, toneFor } from '../html.js';
 import { HttpError } from '../http.js';
+import { workOrderActivityRoutes } from './work-order-activity.js';
 import { flashRedirect, idParam, optionalDate, parseCount, parseRupees, render, requireUser, text, UserError } from './common.js';
 
 const ASSET_STATUSES = ['ACTIVE', 'UNDER_REPAIR', 'RETIRED'];
@@ -187,7 +188,7 @@ function workOrdersPage(r) {
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
     ${table([{ label: 'Issue / job' }, { label: 'Member request' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Asset service history' }, { label: 'Voucher trace' }, { label: 'Action' }],
-      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
+      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small><br><a href="/admin/work-orders/${w.id}/activity">Activity & acceptance ↗</a>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
         badge(label(w.status), toneFor(w.status)),
@@ -200,7 +201,7 @@ function workOrdersPage(r) {
           ? html`<a href="/admin/vouchers">${w.linked_voucher_count} voucher(s)</a><br><small>Approved total: ${rs(w.approved_voucher_total || 0)}</small><br><small>${w.linked_voucher_refs}</small>`
           : can(r.user, 'voucher.manage') && w.status !== 'CANCELLED' ? html`<a class="button small" href="/admin/vouchers?work_order_id=${w.id}">Link payment voucher</a>` : 'No voucher linked',
         editable && ['OPEN', 'IN_PROGRESS'].includes(w.status)
-          ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' })}` })
+          ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' })}` })
           : '—']),
       { empty: 'No work orders yet. Record the first repair or maintenance task below.' })}
     ${editable ? html`<h2>${linkedRequest ? `Create work order for member request #${linkedRequest.id}` : 'Log a repair / work order'}</h2>
@@ -245,6 +246,7 @@ function createWorkOrder(r) {
     const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, member_request_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
+    run(r.c.db, "INSERT INTO work_order_events(work_order_id,event_type,message,actor_id,created_at) VALUES(?,'CREATED',?,?,?)", saved.lastId, `Work order created: ${title}`, r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId, memberRequestId } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', 'Work order created and added to the follow-up list.');
@@ -254,15 +256,15 @@ function updateWorkOrderStatus(r) {
   requireUser(r, 'maintenance.manage');
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
   const work = one(r.c.db, 'SELECT id, status FROM work_orders WHERE id = ?', id);
-  const closureNote = text(r.fields.closure_note, 1500);
-  if (next === 'COMPLETED' && !closureNote) throw new UserError('Add a short service report or completion evidence before closing this work order.');
   if (!work) throw new HttpError(404, 'Work order not found.');
-  const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
-  if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
+  const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['CANCELLED'] : [];
+  if (!allowed.includes(next)) throw new UserError('Use the work-order activity page to submit completion for independent acceptance.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
+    run(r.c.db, 'UPDATE work_orders SET status = ?, updated_at = ? WHERE id = ?', next, now, id);
+    run(r.c.db, 'INSERT INTO work_order_events(work_order_id,event_type,message,actor_id,created_at) VALUES(?,?,?,?,?)',
+      id, 'STATUS_CHANGED', `Status changed from ${work.status} to ${next}.`, r.user.id, now);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
 }
@@ -641,4 +643,5 @@ export function adminOperationsRoutes(router) {
     .get('/admin/work-orders', workOrdersPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
     .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' });
+  workOrderActivityRoutes(router);
 }
