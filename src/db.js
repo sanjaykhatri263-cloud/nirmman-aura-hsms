@@ -1159,7 +1159,7 @@ export function migrate(db) {
   if (!workOrderColumns.includes('accepted_by')) db.exec('ALTER TABLE work_orders ADD COLUMN accepted_by INTEGER REFERENCES users(id)');
   if (!workOrderColumns.includes('accepted_at')) db.exec('ALTER TABLE work_orders ADD COLUMN accepted_at TEXT');
   if (!workOrderColumns.includes('acceptance_note')) db.exec('ALTER TABLE work_orders ADD COLUMN acceptance_note TEXT');
-  db.exec("UPDATE work_orders SET acceptance_status='LEGACY' WHERE status='COMPLETED' AND acceptance_status='NOT_SUBMITTED'");
+  // Existing completed work orders retain NOT_SUBMITTED; they are not silently certified or rewritten.
   db.exec('CREATE INDEX IF NOT EXISTS work_orders_acceptance_idx ON work_orders(status,acceptance_status,updated_at)');
   db.exec(`CREATE TABLE IF NOT EXISTS work_order_events (
     id INTEGER PRIMARY KEY, work_order_id INTEGER NOT NULL REFERENCES work_orders(id),
