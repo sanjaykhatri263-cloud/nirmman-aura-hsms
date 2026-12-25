@@ -7,12 +7,11 @@
 ## Verified synthetic build evidence
 
 - Branch: `pilot/three-day-bank-to-statement-acceptance`
-- Verified commit: `f5e6a011c418ac8cf00118ba185f7cc9e5b8d6a9`
-- CI run: [51792285361](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51790923356)
-- Tests: 265 passed, 0 failed.
-- Public sample-data demo build passed.
-- Generated demo audit: 428 HTML pages and 37,034 local links/assets checked; safety markers present and forms disabled.
-- These checks use the repository's test/demo fixtures. They do not validate the live society's records, legal status, accounting policy, deployment configuration or restore process.
+- Verified commit: `f509991e06f22ed06a53f4bdeac14736766a3018`
+- Exact-head CI run: [51794262873](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51794262873) — completed successfully.
+- The test job passed the test suite, public sample-data demo build, generated demo links/assets audit and safety audit.
+- The test job also ran the tracked-secrets/data guard successfully.
+- These checks use repository test/demo fixtures. They do not validate the live society's records, legal status, accounting policy, deployment configuration or restore process.
 
 ## Data-handling statement for pilot operators
 
