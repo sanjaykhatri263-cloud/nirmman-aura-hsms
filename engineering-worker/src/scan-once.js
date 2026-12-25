@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assessIssueEligibility } from './policy.js';
 import { GitHubQueueClient } from './github-queue.js';
 
@@ -39,7 +41,7 @@ async function main() {
   await scanOnce({ queue });
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   main().catch((error) => {
     console.error(JSON.stringify({
       event: 'queue.scan.failed',
