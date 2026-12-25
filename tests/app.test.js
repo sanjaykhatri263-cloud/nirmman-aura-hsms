@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -1870,6 +1871,24 @@ describe('society app', () => {
     });
     assert.equal(blocked.status, 303);
     assert.equal(one(app.c.db, 'SELECT snapshot_hash FROM financial_close_periods WHERE id=?', period.id).snapshot_hash, null);
+
+    const snapshotJson = JSON.stringify({ financial_year: '2026-27', controls: [{ code: 'SYNTHETIC_TEST', status: 'PASS' }] });
+    const snapshotHash = createHash('sha256').update(snapshotJson).digest('hex');
+    run(app.c.db, "UPDATE financial_close_periods SET status='READY_FOR_REVIEW',snapshot_json=?,snapshot_hash=?,snapshot_at=? WHERE id=?",
+      snapshotJson, snapshotHash, new Date().toISOString(), period.id);
+    const exportPage = await chair.get('/admin/financial-close?period=' + period.id);
+    assert.match(exportPage.text, /Download immutable evidence snapshot/);
+    const exported = await chair.get('/admin/financial-close/' + period.id + '/export');
+    assert.equal(exported.status, 200);
+    assert.match(exported.headers.get('content-type'), /application\\/json/);
+    const exportPayload = JSON.parse(exported.text);
+    assert.equal(exportPayload.snapshot_hash, snapshotHash);
+    assert.deepEqual(exportPayload.snapshot, JSON.parse(snapshotJson));
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='FINANCIAL_CLOSE_SNAPSHOT_EXPORTED' AND entity_id=?", String(period.id)));
+
+    run(app.c.db, 'UPDATE financial_close_periods SET snapshot_json=? WHERE id=?', snapshotJson + ' ', period.id);
+    const tamperedExport = await chair.get('/admin/financial-close/' + period.id + '/export');
+    assert.equal(tamperedExport.status, 409);
     assert.equal((await member.get('/admin/financial-close')).status, 403);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='FINANCIAL_CLOSE_PERIOD_CREATED' AND entity_id=?", String(period.id)));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
