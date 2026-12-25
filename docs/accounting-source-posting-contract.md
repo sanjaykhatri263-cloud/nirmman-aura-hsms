@@ -8,6 +8,8 @@ Connect existing society workflows to the persistent double-entry ledger without
 
 ## 1. Source event envelope
 
+The first implementation slice is the side-effect-free `buildAccountingSourceEvent` helper in `src/accounting-events.js`. It validates stable event identifiers, effective dates, actor IDs, evidence references and JSON-safe payloads; it canonicalises payload keys, computes a SHA-256 payload hash, and freezes the returned envelope. Synthetic coverage lives in `tests/accounting-events.test.js`. This helper deliberately does not persist, approve, enqueue, map or post events. Database/outbox atomicity remains a separate reviewed implementation step.
+
 Each financially relevant state transition emits an immutable event with:
 
 - event_id: database-generated stable ID.
