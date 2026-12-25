@@ -1033,6 +1033,19 @@ export function openDatabase(path) {
 export function migrate(db) {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  // Append-only resident request journey. Existing requests are deliberately not backfilled.
+  db.exec(`CREATE TABLE IF NOT EXISTS member_request_events (
+    id INTEGER PRIMARY KEY,
+    request_id INTEGER NOT NULL REFERENCES member_requests(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL CHECK (event_type IN ('RECEIVED','ASSIGNED','PROGRESS_UPDATED','WORK_ORDER_CREATED','WORK_ORDER_STATUS_CHANGED','RESOLVED')),
+    member_message TEXT NOT NULL,
+    actor_id INTEGER NOT NULL REFERENCES users(id),
+    work_order_id INTEGER REFERENCES work_orders(id),
+    created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS member_request_events_history_idx ON member_request_events(request_id, created_at, id)');
+  db.exec(`CREATE TRIGGER IF NOT EXISTS member_request_events_no_update BEFORE UPDATE ON member_request_events BEGIN SELECT RAISE(ABORT, 'member request history is append-only'); END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS member_request_events_no_delete BEFORE DELETE ON member_request_events BEGIN SELECT RAISE(ABORT, 'member request history is append-only'); END`);
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
   if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
