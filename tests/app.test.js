@@ -1246,6 +1246,16 @@ describe('society app', () => {
     assert.equal((await chair.upload('/admin/bank-reconciliation/import', malformedUpload)).status, 303);
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
 
+    const invalidUtf8Upload = new FormData();
+    invalidUtf8Upload.append('_csrf', csrfOf(page.text));
+    invalidUtf8Upload.append('account_label', 'Demo society current account');
+    invalidUtf8Upload.append('csv', new Blob([Buffer.from([
+      ...Buffer.from('date,description,reference,debit,credit\\n' + istDate() + ',Member UPI collection,BANK-RECON-INVALID-UTF8,,2000.00'),
+      0xff,
+    ])], { type: 'text/csv' }), 'invalid-utf8-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', invalidUtf8Upload)).status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
     const upload = new FormData();
     upload.append('_csrf', csrfOf(page.text));
     upload.append('account_label', 'Demo society current account');
