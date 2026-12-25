@@ -17,6 +17,9 @@ A public model bye-law document is not a substitute for AURA's registered bye-la
 | Source | Classification | URL |
 |---|---|---|
 | Maharashtra Co-operative Societies Act, 1960 (official portal copy; modified to 20 July 2016) | Historical snapshot; not current consolidated text | https://cdnbbsr.s3waas.gov.in/s392c5ad73d34a8c18d276a0f0b60ea745/uploads/2025/04/202504241793532905.pdf |
+| Maharashtra Co-operative Societies Act, 1960 (official consolidated text; stated text date 6 June 2025) | Newer official consolidated text; check later amendments before reliance | https://old-lj.maharashtra.gov.in/Site/Upload/Acts/Mah_Act_No_24_of_1961-02-3-26.pdf |
+| Maharashtra Co-operative Societies Act, 1960 (official 2026 publication; verify text date and amendments against Gazette) | New official publication discovered in March 2026; primary comparison copy | https://cdnbbs.s3waas.gov.in/s36a4cbdaedcbda0fa8ddc7ea32073c475/uploads/2026/03/20260302791643950.pdf |
+| Maharashtra Co-operative Societies Audit Manual (revised edition 2019) | Departmental audit guidance; not a substitute for Act/Rules/amendments | https://cdnbbs.s3waas.gov.in/s392c5ad73d34a8c18d276a0f0b60ea745/uploads/2025/04/20250427452820133.pdf |
 | Maharashtra Co-operative Societies Rules, 1961 | Official base rules; read with amendments | https://cdnbbsr.s3waas.gov.in/s392c5ad73d34a8c18d276a0f0b60ea745/uploads/2025/04/20250424318315897.pdf |
 | Maharashtra Co-operative Societies (Amendment) Rules, 2025 | Official amendment rules | https://cdnbbsr.s3waas.gov.in/s392c5ad73d34a8c18d276a0f0b60ea745/uploads/2025/04/202504271040806114.pdf |
 | Maharashtra Co-operative Societies (Committee Election) Rules, 2014 | Official election rules; verify amendments | https://cdnbbsr.s3waas.gov.in/s392c5ad73d34a8c18d276a0f0b60ea745/uploads/2025/04/202504241686281365.pdf |
