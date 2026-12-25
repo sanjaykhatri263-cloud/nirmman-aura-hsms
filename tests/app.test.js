@@ -640,6 +640,12 @@ describe('society app', () => {
     const startedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, { _csrf: csrfOf(linkedWorkPage.text), status: 'IN_PROGRESS' });
     assert.equal(startedLinked.status, 303);
     const inProgressLinked = await chair.get('/admin/work-orders');
+    const progressUpdate = await chair.post(`/admin/work-orders/${linkedJob.id}/activity`, {
+      _csrf: csrfOf(inProgressLinked.text), event_type: 'INSPECTION', note: 'SYNTHETIC-INTERNAL-TECHNICIAN-NOTE', evidence_reference: 'DEMO-INSPECTION-001'
+    });
+    assert.equal(progressUpdate.status, 303);
+    assert.ok(one(app.c.db, "SELECT id FROM work_order_events WHERE work_order_id=? AND note='SYNTHETIC-INTERNAL-TECHNICIAN-NOTE'", linkedJob.id));
+    assert.doesNotMatch((await member.get('/me/requests')).text, /SYNTHETIC-INTERNAL-TECHNICIAN-NOTE/);
     const completedLinked = await chair.post(`/admin/work-orders/${linkedJob.id}/status`, {
       _csrf: csrfOf(inProgressLinked.text),
       status: 'COMPLETED',
@@ -649,6 +655,8 @@ describe('society app', () => {
     assert.equal(completedLinked.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', linkedJob.id).status, 'COMPLETED');
     assert.equal(one(app.c.db, 'SELECT closure_review_status FROM work_orders WHERE id = ?', linkedJob.id).closure_review_status, 'PENDING');
+    const selfReview = await chair.post(`/admin/work-orders/${linkedJob.id}/review`, { _csrf: csrfOf((await chair.get('/admin/work-orders')).text), decision: 'VERIFIED', review_note: 'I cannot review my own submission.' });
+    assert.equal(selfReview.status, 403, 'the completion submitter cannot accept their own work');
     const pendingResolvePage = await chair.get('/admin/requests');
     const pendingResolve = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(pendingResolvePage.text) });
     assert.equal(pendingResolve.status, 303);
