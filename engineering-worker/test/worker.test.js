@@ -36,6 +36,7 @@ test('keeps running after a transient queue failure and reports recovery', async
   const controller = new AbortController();
   const events = [];
   let scans = 0;
+  let waits = 0;
   const result = await runWorker({
     queue: {
       async scan() {
@@ -50,7 +51,7 @@ test('keeps running after a transient queue failure and reports recovery', async
       info: (event) => events.push(event),
       error: (event) => events.push(event),
     },
-    wait: async () => controller.abort(),
+    wait: async () => { waits += 1; if (waits === 2) controller.abort(); },
   });
   assert.equal(result.cycles, 2);
   assert.ok(events.some((event) => event.event === 'queue.scan.failed'));
