@@ -6,6 +6,7 @@ import { fieldSpecs } from '../fields.js';
 import { badge, card, field, fmtDate, fmtDateTime, fmtPeriod, form, html, inr, table, toneFor } from '../html.js';
 import { HttpError, sendDownload } from '../http.js';
 import { receiptToken } from '../ops.js';
+import { appendMemberRequestEvent, listMemberRequestEventsForResident } from '../member-request-events.js';
 import { statementFor } from '../payments.js';
 import {
   amountInWords,
@@ -669,6 +670,12 @@ function requestsPage(r) {
       (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
     FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id = q.id
     WHERE q.user_id = ? ORDER BY q.id DESC LIMIT 50`, r.user.id);
+  const requestEvents = listMemberRequestEventsForResident(r.c.db, mine.map((q) => q.id), r.user.id);
+  const eventsByRequest = new Map();
+  for (const event of requestEvents) {
+    if (!eventsByRequest.has(event.request_id)) eventsByRequest.set(event.request_id, []);
+    eventsByRequest.get(event.request_id).push(event);
+  }
   render(r, {
     title: 'Requests',
     body: html`
@@ -704,13 +711,13 @@ function requestsPage(r) {
       })}
       <h2>Your requests</h2>
       ${table(
-        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }, { label: 'Your feedback' }],
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Request history' }, { label: 'Your feedback' }],
         mine.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           labelOf(REQUEST_LABEL, q.kind),
           html`${badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')}${q.resolved_at ? html`<br><small>Resolved ${fmtDate(q.resolved_at.slice(0,10))}</small>` : ''}`,
           q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked',
-          html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`,
+          html`${(eventsByRequest.get(q.id) || []).length ? html`<ol class="request-event-timeline">${(eventsByRequest.get(q.id) || []).map((event) => html`<li><strong>${event.member_message}</strong><br><small>${fmtDateTime(event.created_at)}</small></li>`)}</ol>` : html`<p class="muted">No dated history yet.</p>`}${q.progress_note && !(eventsByRequest.get(q.id) || []).some((event) => event.event_type === 'PROGRESS_UPDATED') ? html`<p class="muted">Earlier office note (legacy): ${q.progress_note}</p>` : ''}`,
           q.feedback_id
             ? html`${badge('Feedback submitted','good')}<br><small>Rating: ${q.feedback_rating}/5</small>${q.feedback_comment ? html`<br>${q.feedback_comment}` : ''}`
             : q.status === 'DONE'
@@ -749,6 +756,7 @@ function postRequest(r) {
       'OPEN',
       new Date().toISOString(),
     );
+    appendMemberRequestEvent(r.c.db, { requestId: lastId, eventType: 'REQUEST_RECEIVED', actorUserId: r.user.id, memberMessage: 'Your request was received by the society office.' });
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST', entity: 'member_requests', entityId: lastId, payload: { kind } });
   });
   flashRedirect(r, '/me/requests', 'ok', 'Sent to the office. You can see its status here.');
