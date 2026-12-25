@@ -72,3 +72,16 @@ Status: Proposed queue on PR #202; becomes the operating source of truth only af
 ## Next action
 
 Keep the backlog frozen. Complete independent security review of #178/#179 and controlled reconciliation of #196's base. Before any OTP/WAL integration, explicitly remove the inherited #180/#181 legacy uploader-relation backfill and preserve the #179/#200 fail-closed NULL snapshot policy; integrate exact-match cleanup, durable WAL retry markers and full checkpoint-completion checks as one reviewed change. Do not begin PWA or restore integration until their upstream dependencies are resolved. Verify the final #202 CI after this queue file is committed, then request independent review; do not merge automatically. Exact-head CI evidence must be refreshed after every subsequent queue edit.
+
+## H0-02 — open-PR backlog parking record (2026-12-25)
+
+The inherited open-PR inventory was reconciled to the two-PR WIP limit. PR #202 (delivery governance) and PR #178 (security foundation) remain open as the two candidate workstreams. The following PR conversations were closed as parked; their head branches and commits were preserved, and each PR received a parking comment explaining its reopen conditions:
+
+- #199 PWA; #198 private committee roster; #197 demo configuration isolation; #196 resident request timeline.
+- #192, #191, #190, #188, #187, #186, #185, #184 restore design/engine stack.
+- #183 restore master-key preflight; #181 OTP WAL recovery; #180 security phase-2 corrections; #179 security remediation.
+- #189 visual experience; #182 master reference documentation; #13 Drive/storage architecture proposal.
+
+Parking is administrative backlog control, not code rejection, acceptance, merge, or deletion. Reopen only after dependencies, externally grounded acceptance criteria, exact-head CI, and required independent review are ready. In particular, #179's OTP scrub bypass remains a known unresolved security issue; #180/#181's stale historical uploader-relation backfill and #181 checkpoint completeness concerns remain blockers. The restore chain remains subject to disposable-environment rehearsal and explicit restore approval.
+
+Post-action live GitHub inventory: 2 open PRs (#202 and #178). No PR was merged; no branch was deleted; no production or real-member data was touched. No tests were run because this was an administrative PR-state change.
