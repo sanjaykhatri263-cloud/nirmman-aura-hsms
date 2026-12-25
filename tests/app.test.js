@@ -523,7 +523,10 @@ describe('society app', () => {
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
     assert.equal(request.status, 'OPEN');
-    assert.equal(one(app.c.db, "SELECT event_type FROM member_request_events WHERE request_id = ? ORDER BY id LIMIT 1", request.id).event_type, 'RECEIVED');
+    const receivedEvent = one(app.c.db, "SELECT id,event_type FROM member_request_events WHERE request_id = ? ORDER BY id LIMIT 1", request.id);
+    assert.equal(receivedEvent.event_type, 'RECEIVED');
+    assert.throws(() => run(app.c.db, "UPDATE member_request_events SET member_message = 'tampered' WHERE id = ?", receivedEvent.id), /append-only/);
+    assert.throws(() => run(app.c.db, "DELETE FROM member_request_events WHERE id = ?", receivedEvent.id), /append-only/);
     run(app.c.db, 'UPDATE member_requests SET created_at = ? WHERE id = ?', new Date(Date.now() - 10 * 86400000).toISOString(), request.id);
     const page = await chair.get('/admin/requests');
     assert.equal(page.status, 200);
@@ -597,6 +600,8 @@ describe('society app', () => {
     assert.match(memberStatus.text, /Journey history/);
     assert.match(memberStatus.text, /The ownership and area records are being checked/);
     assert.doesNotMatch(memberStatus.text, /actor_id|work_order_id|closure_note/);
+    const unrelatedMemberStatus = await b101.get('/me/requests');
+    assert.doesNotMatch(unrelatedMemberStatus.text, /The carpet area on my flat record looks wrong|ownership and area records are being checked/);
     const memberExport = await member.get('/me/export.json');
     assert.match(memberExport.text, /progress_note/);
     const closeAgain = await chair.post(`/admin/requests/${progressRequest.id}/done`, { _csrf: csrfOf(progressPage.text) });
