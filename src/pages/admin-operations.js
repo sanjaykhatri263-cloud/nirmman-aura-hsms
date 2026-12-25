@@ -297,6 +297,7 @@ function addWorkOrderActivity(r) {
     const currentWork=one(r.c.db,'SELECT id,status,member_request_id FROM work_orders WHERE id=?',id);
     if(!currentWork||!['OPEN','IN_PROGRESS'].includes(currentWork.status)) throw new UserError('Only active work orders can receive progress updates.');
     if(memberSafe){
+      if(currentWork.member_request_id!==work.member_request_id) throw new UserError('The linked maintenance request changed; no resident update was published.');
       const currentRequest=one(r.c.db,'SELECT id,status,kind FROM member_requests WHERE id=?',currentWork.member_request_id);
       if(!currentRequest||currentRequest.kind!=='MAINTENANCE'||currentRequest.status!=='OPEN') throw new UserError('The linked maintenance request is no longer open; no resident update was published.');
     }
