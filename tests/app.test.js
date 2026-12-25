@@ -1853,6 +1853,9 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM financial_close_tasks WHERE period_id=?', period.id).n, 12);
     const tasksPage = await chair.get('/admin/financial-close?period=' + period.id);
     assert.match(tasksPage.text, /Automated reconciliation & readiness controls/);
+    assert.match(tasksPage.text, /Bank statement matching/);
+    assert.match(tasksPage.text, /1 unmatched/);
+    assert.match(tasksPage.text, /EXCEPTION/);
     assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
     const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
     const taskUpdate = await chair.post('/admin/financial-close/tasks/' + task.id, {
