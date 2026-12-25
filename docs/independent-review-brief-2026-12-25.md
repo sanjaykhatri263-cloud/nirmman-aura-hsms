@@ -17,10 +17,13 @@ Do not merge either PR based only on this brief or on green CI. Review the exact
 
 - PR: https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/208
 - Branch: `security/remove-hardcoded-committee-roster`
-- Exact review head: `6a11ea2e5a011c73d367ec605ccbb1b32e0fe442`
+- Original review head: `6a11ea2e5a011c73d367ec605ccbb1b32e0fe442` (reviewed; verdict `REQUEST_CHANGES`).
+- Current corrected head: `b80a586fd048d4997d6c17cec68175ff795f4e3a`.
 - Base: `main` at `4225fa38f318d971758560f4e6a1af5516e295ae`
-- Exact-head CI: [run 51762340645](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51762340645) — success.
-- State: open, draft, unmerged. No independent formal review is recorded.
+- Original-head CI: [run 51762340645](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51762340645) — success.
+- Corrected-head CI: [PR run 51807812672](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51807812672) and [push run 51807805143](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51807805143) — both completed successfully on `b80a586fd048d4997d6c17cec68175ff795f4e3a`.
+- Independent review of the original head found three real names repeated in the test regex and a fragile 30-second demo-seed timeout; verdict was `REQUEST_CHANGES`. Corrections removed the names, changed the timeout to 60 seconds, and removed an unused seed variable.
+- State: open, draft, unmerged. The corrected head still requires a fresh independent formal review; none is currently recorded.
 
 ### Changed files and scope
 
@@ -30,7 +33,7 @@ Do not merge either PR based only on this brief or on green CI. Review the exact
 
 ### Independent adversarial checklist
 
-1. Search the entire changed diff and relevant generated output for embedded committee names, roster literals, source screenshots/transcriptions or other personal committee data.
+1. Search the entire changed diff and relevant generated output for embedded committee names, roster literals, source screenshots/transcriptions or other personal committee data. Confirm the three literals identified in the original review are absent from the corrected test and inspect the new static guard.
 2. Confirm first-time seed no longer creates committee-roster rows or a roster-import event, and that the seed audit payload does not claim a roster import.
 3. Inspect the isolated integration test end to end: it must execute the real seed script, use a temporary directory and synthetic identity/key, assert database state and audit metadata, close the DB and remove the directory even on failure.
 4. Verify the normal authorised committee-roster entry/review workflow remains available; this change must not silently disable the feature for authorised users.
