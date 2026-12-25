@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 47;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1153,6 +1153,24 @@ export function migrate(db) {
   const workOrderColumns = db.prepare('PRAGMA table_info(work_orders)').all().map((column) => column.name);
   if (!workOrderColumns.includes('closure_note')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_note TEXT');
   if (!workOrderColumns.includes('member_request_id')) db.exec('ALTER TABLE work_orders ADD COLUMN member_request_id INTEGER REFERENCES member_requests(id)');
+  if (!workOrderColumns.includes('completion_submitted_by')) db.exec('ALTER TABLE work_orders ADD COLUMN completion_submitted_by INTEGER REFERENCES users(id)');
+  if (!workOrderColumns.includes('acceptance_status')) db.exec("ALTER TABLE work_orders ADD COLUMN acceptance_status TEXT NOT NULL DEFAULT 'NOT_SUBMITTED' CHECK(acceptance_status IN ('NOT_SUBMITTED','PENDING','VERIFIED','RETURNED','LEGACY'))");
+  if (!workOrderColumns.includes('closure_evidence_reference')) db.exec('ALTER TABLE work_orders ADD COLUMN closure_evidence_reference TEXT');
+  if (!workOrderColumns.includes('accepted_by')) db.exec('ALTER TABLE work_orders ADD COLUMN accepted_by INTEGER REFERENCES users(id)');
+  if (!workOrderColumns.includes('accepted_at')) db.exec('ALTER TABLE work_orders ADD COLUMN accepted_at TEXT');
+  if (!workOrderColumns.includes('acceptance_note')) db.exec('ALTER TABLE work_orders ADD COLUMN acceptance_note TEXT');
+  db.exec("UPDATE work_orders SET acceptance_status='LEGACY' WHERE status='COMPLETED' AND acceptance_status='NOT_SUBMITTED'");
+  db.exec('CREATE INDEX IF NOT EXISTS work_orders_acceptance_idx ON work_orders(status,acceptance_status,updated_at)');
+  db.exec(`CREATE TABLE IF NOT EXISTS work_order_events (
+    id INTEGER PRIMARY KEY, work_order_id INTEGER NOT NULL REFERENCES work_orders(id),
+    event_type TEXT NOT NULL CHECK(event_type IN ('CREATED','VENDOR_ACKNOWLEDGED','INSPECTION_COMPLETED','WORK_STARTED','VISIT_UPDATE','BLOCKED','COMPLETION_SUBMITTED','ACCEPTED','RETURNED','STATUS_CHANGED')),
+    visibility TEXT NOT NULL DEFAULT 'OFFICE' CHECK(visibility IN ('OFFICE','MEMBER')),
+    message TEXT NOT NULL CHECK(length(trim(message)) BETWEEN 1 AND 1500),
+    evidence_reference TEXT, actor_id INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS work_order_events_history_idx ON work_order_events(work_order_id,created_at,id)');
+  db.exec("CREATE TRIGGER IF NOT EXISTS work_order_events_no_update BEFORE UPDATE ON work_order_events BEGIN SELECT RAISE(ABORT, 'work order history is append-only'); END");
+  db.exec("CREATE TRIGGER IF NOT EXISTS work_order_events_no_delete BEFORE DELETE ON work_order_events BEGIN SELECT RAISE(ABORT, 'work order history is append-only'); END");
   db.exec('CREATE INDEX IF NOT EXISTS work_orders_member_request_idx ON work_orders(member_request_id, status)');
   const meetingColumns = db.prepare('PRAGMA table_info(committee_meetings)').all().map((column) => column.name);
   if (!meetingColumns.includes('quorum_required')) db.exec('ALTER TABLE committee_meetings ADD COLUMN quorum_required INTEGER');
