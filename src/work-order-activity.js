@@ -1,5 +1,6 @@
 import { appendAudit } from './audit.js';
 import { one, run, transaction } from './db.js';
+import { istDate } from './dates.js';
 
 export const WORK_ORDER_ACTIVITY_TYPES = Object.freeze([
   'CREATED', 'VENDOR_ACKNOWLEDGED', 'INSPECTION_COMPLETED', 'WORK_STARTED',
@@ -39,7 +40,7 @@ export function submitWorkOrderCompletion(db, { workOrderId, outcome, evidenceRe
   transaction(db, () => {
     run(db, `UPDATE work_orders SET status='COMPLETED',completed_on=?,closure_note=?,closure_evidence_reference=?,
       completion_submitted_by=?,acceptance_status='PENDING',accepted_by=NULL,accepted_at=NULL,acceptance_note=NULL,updated_at=? WHERE id=?`,
-      now.slice(0,10), note, evidence, actorId, now, workOrderId);
+      istDate(), note, evidence, actorId, now, workOrderId);
     run(db, "INSERT INTO work_order_events(work_order_id,event_type,visibility,message,evidence_reference,actor_id,created_at) VALUES(?,'COMPLETION_SUBMITTED','OFFICE',?,?,?,?)",
       workOrderId, note, evidence, actorId, now);
     appendAudit(db, { actorId, action: 'WORK_ORDER_COMPLETION_SUBMITTED', entity: 'work_orders', entityId: workOrderId,
@@ -50,9 +51,10 @@ export function submitWorkOrderCompletion(db, { workOrderId, outcome, evidenceRe
 export function reviewWorkOrderAcceptance(db, { workOrderId, decision, note, actorId, now = new Date().toISOString() }) {
   if (!['VERIFIED','RETURNED'].includes(decision)) throw new TypeError('Choose VERIFIED or RETURNED.');
   const reviewNote = requiredText(note, 1500, 'Independent review note');
-  const work = one(db, 'SELECT id,status,acceptance_status,completion_submitted_by FROM work_orders WHERE id=?', workOrderId);
+  const work = one(db, 'SELECT id,status,acceptance_status,completion_submitted_by,closure_evidence_reference FROM work_orders WHERE id=?', workOrderId);
   if (!work) throw new Error('Work order not found.');
-  if (work.status !== 'COMPLETED' || work.acceptance_status !== 'PENDING') throw new Error('Work order is not awaiting independent acceptance.');
+  if (work.status !== 'COMPLETED' || !['PENDING','NOT_SUBMITTED','LEGACY'].includes(work.acceptance_status)) throw new Error('Work order is not awaiting independent acceptance.');
+  if (decision === 'VERIFIED' && !work.closure_evidence_reference) throw new Error('Completion needs a traceable evidence reference before it can be accepted. Return it for further work.');
   if (work.completion_submitted_by === actorId) throw new Error('The completion submitter cannot independently accept the same work order.');
   const nextStatus = decision === 'RETURNED' ? 'IN_PROGRESS' : 'COMPLETED';
   const eventType = decision === 'VERIFIED' ? 'ACCEPTED' : 'RETURNED';
