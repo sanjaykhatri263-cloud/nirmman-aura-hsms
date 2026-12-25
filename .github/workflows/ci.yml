@@ -20,7 +20,7 @@ jobs:
 
       - name: Refuse tracked secrets and data
         run: |
-          if git ls-files | grep -E '(^|/)\\.env$|\\.hsmsbak$|^data/'; then
+          if git ls-files | grep -E '(^|/)\.env$|\.hsmsbak$|^data/'; then
             echo "A secret or data file is tracked in git. Remove it from the repository."
             exit 1
           fi
