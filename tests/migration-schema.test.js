@@ -9,6 +9,17 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
+  const legacyFlatId=run(db,"INSERT INTO flats (wing,number,carpet_sqft) VALUES ('L','001',500)").lastId;
+  const legacyUploaderId=run(db,"INSERT INTO users (name,role,relation,flat_id,created_at) VALUES ('Former Tenant Now Owner','MEMBER','TENANT',?,'2026-01-01T00:00:00.000Z')",legacyFlatId).lastId;
+  // The uploader changes from TENANT to OWNER before the v46-to-v47 migration.
+  run(db,"UPDATE users SET relation='OWNER' WHERE id=?",legacyUploaderId);
+  // Recreate a v46 documents table shape: it never stored the upload-time relationship.
+  db.exec('ALTER TABLE documents DROP COLUMN uploader_relation_at_upload');
+  const legacyDocumentId=run(db,"INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,created_at) VALUES (?,'FLAT','AGREEMENT_FOR_SALE','Legacy tenant upload',?,'2025-01-01T00:00:00.000Z')",legacyFlatId,legacyUploaderId).lastId;
+  db.exec('PRAGMA user_version = 46');
+  migrate(db);
+  assert.equal(one(db,'SELECT uploader_relation_at_upload FROM documents WHERE id=?',legacyDocumentId).uploader_relation_at_upload,null,
+    'migration must not infer a historical upload-time relationship from the uploader current role');
   db.exec('DROP TABLE migration_batches');
   db.exec("CREATE TABLE migration_batches (id INTEGER PRIMARY KEY, batch_ref TEXT NOT NULL UNIQUE, entity TEXT NOT NULL CHECK (entity IN ('VENDORS','ASSETS')), filename TEXT NOT NULL, sha256 TEXT NOT NULL, payload_json TEXT NOT NULL, preview_json TEXT NOT NULL, created_ids_json TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'PREVIEWED' CHECK (status IN ('PREVIEWED','APPLIED','ROLLED_BACK')), created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, applied_at TEXT, rolled_back_at TEXT)");
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-LEGACY','VENDORS','vendors.csv','abc','[]','{}',?,'2026-01-01T00:00:00.000Z')",userId);

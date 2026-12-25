@@ -160,7 +160,7 @@ export function documentCompleteness(db, flatId, relation = 'OWNER', userId = nu
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
     rows = many(db, `SELECT doc_type, status FROM documents
       WHERE flat_id = ? AND scope = 'FLAT' AND status != 'REJECTED'
-        AND (COALESCE(uploader_relation_at_upload, '') NOT IN ('TENANT','FAMILY') OR uploaded_by = ?)`, flatId, userId ?? -1);
+        AND (uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR uploaded_by = ?)`, flatId, userId ?? -1);
   } else {
     rows = many(db, `SELECT doc_type, status FROM documents
       WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ? AND status != 'REJECTED'`, flatId, userId ?? -1);

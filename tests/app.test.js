@@ -10,6 +10,7 @@ import { verifyAuditChain } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
 import { one, run } from '../src/db.js';
+import { documentCompleteness } from '../src/documents.js';
 import { fyOf, istDate } from '../src/dates.js';
 import { receiptToken } from '../src/ops.js';
 import { AGREEMENT_LINES, makePdf, makeTempDir } from './helpers.js';
@@ -512,6 +513,25 @@ describe('society app', () => {
     assert.doesNotMatch(afterRelationChange.text, /Tenant private lease record/);
     const tenantOwnAfterChange = await tenant.get('/me/documents');
     assert.match(tenantOwnAfterChange.text, /Tenant private lease record/);
+
+    // Simulate a pre-v47 legacy upload: its upload-time relationship is unknown (NULL),
+    // even though its uploader's current relationship has since become OWNER.
+    run(app.c.db, "UPDATE documents SET uploader_relation_at_upload=NULL, doc_type='NOMINATION_FORM', status='VERIFIED' WHERE id=?", tenantDocId);
+    const unknownSnapshotList = await member.get('/me/documents');
+    assert.doesNotMatch(unknownSnapshotList.text, /Tenant private lease record/);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}`)).status, 404);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}/file/1`)).status, 404);
+    const unknownSnapshotExport = JSON.parse((await member.get('/me/export.json')).text);
+    assert.ok(!unknownSnapshotExport.documents.some((d) => d.id === tenantDocId));
+    const ownerId = one(app.c.db, "SELECT id FROM users WHERE email='demo.member@example.invalid'").id;
+    const ownerCompleteness = documentCompleteness(app.c.db, flat, 'OWNER', ownerId);
+    assert.ok(ownerCompleteness.missing.includes('NOMINATION_FORM'),
+      'unknown legacy upload must not count as shared owner completeness evidence');
+    const uploaderCompleteness = documentCompleteness(app.c.db, flat, 'OWNER', one(app.c.db, "SELECT id FROM users WHERE email='tenant.a304@example.invalid'").id);
+    assert.ok(uploaderCompleteness.verified.includes('NOMINATION_FORM'),
+      'the original uploader retains personal completeness visibility');
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}`)).status, 200,
+      'the original uploader retains personal document access');
     run(app.c.db, "UPDATE users SET relation='TENANT' WHERE email='tenant.a304@example.invalid'");
   });
 
