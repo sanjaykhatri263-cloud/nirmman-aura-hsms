@@ -1,4 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { GitHubQueueClient } from './github-queue.js';
 
 const DEFAULT_POLL_INTERVAL_MS = 60_000;
@@ -96,7 +98,7 @@ async function main() {
   await runWorker({ queue, pollIntervalMs, signal: controller.signal });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   main().catch((error) => {
     safeLog(console, 'error', 'worker.fatal', {
       error: error instanceof Error ? error.message : 'Unknown startup error',
