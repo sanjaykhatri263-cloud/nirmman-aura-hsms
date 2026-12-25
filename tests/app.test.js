@@ -656,6 +656,10 @@ describe('society app', () => {
       member_safe_message: 'The technician inspected the pump. A replacement part is being arranged.'
     });
     assert.equal(progressUpdate.status, 303);
+    const chronologicalHistory = await chair.get('/admin/work-orders');
+    const createdEventPosition = chronologicalHistory.text.indexOf('Work order created.');
+    const inspectionEventPosition = chronologicalHistory.text.indexOf('SYNTHETIC-INTERNAL-TECHNICIAN-NOTE');
+    assert.ok(createdEventPosition >= 0 && inspectionEventPosition > createdEventPosition, 'work-order history is displayed oldest-first');
     assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id=? AND event_type='WORK_ORDER_STATUS_CHANGED'", maintenanceRequest.id).n, 1);
     assert.match((await member.get('/me/requests')).text, /The linked maintenance job has started/);
     assert.ok(one(app.c.db, "SELECT id FROM work_order_events WHERE work_order_id=? AND note='SYNTHETIC-INTERNAL-TECHNICIAN-NOTE'", linkedJob.id));

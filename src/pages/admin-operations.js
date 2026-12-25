@@ -155,7 +155,7 @@ function workOrdersPage(r) {
     LEFT JOIN member_requests q ON q.id = w.member_request_id
     LEFT JOIN asset_service_events e ON e.work_order_id = w.id
     ORDER BY CASE w.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, w.due_on IS NULL, w.due_on, w.id DESC LIMIT 500`);
-  const activityRows = many(db, 'SELECT e.*,u.name AS actor_name FROM work_order_events e JOIN users u ON u.id=e.actor_id ORDER BY e.created_at DESC,e.id DESC LIMIT 3000');
+  const activityRows = many(db, `SELECT * FROM (SELECT e.*,u.name AS actor_name FROM work_order_events e JOIN users u ON u.id=e.actor_id ORDER BY e.created_at DESC,e.id DESC LIMIT 3000) ORDER BY created_at ASC,id ASC`);
   const activityByWorkOrder = new Map();
   for (const event of activityRows) { if (!activityByWorkOrder.has(event.work_order_id)) activityByWorkOrder.set(event.work_order_id, []); activityByWorkOrder.get(event.work_order_id).push(event); }
   const requestedIdRaw = r.url.searchParams.get('request_id') ?? '';
