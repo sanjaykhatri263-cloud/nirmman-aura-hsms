@@ -77,15 +77,15 @@ export async function runCoordinatorCycle({
     if (assignments.length >= availableSlots) break;
     const lease = await leases.acquire(issue.number, workerId);
     if (lease?.acquired && typeof lease.token === 'string' && lease.token.length > 0) {
-      assignments.push({ issue, token: lease.token });
+      assignments.push({ issue, token: lease.token, taskWorkerId: `${workerId}:issue-${issue.number}` });
     }
   }
 
-  const outcomes = await Promise.all(assignments.map(async ({ issue, token }) => {
+  const outcomes = await Promise.all(assignments.map(async ({ issue, token, taskWorkerId }) => {
     let status = 'completed';
     let error = null;
     const assertLeaseCurrent = async () => {
-      const current = await leases.isCurrent(issue.number, workerId, token, {
+      const current = await leases.isCurrent(issue.number, taskWorkerId, token, {
         minimumRemainingMs: minimumLeaseRemainingMs,
       });
       if (!current) throw new LeaseLostError(issue.number);
@@ -94,13 +94,13 @@ export async function runCoordinatorCycle({
 
     try {
       await assertLeaseCurrent();
-      await executeTask({ issue, workerId, leaseToken: token, assertLeaseCurrent });
+      await executeTask({ issue, workerId: taskWorkerId, coordinatorId: workerId, leaseToken: token, assertLeaseCurrent });
     } catch (cause) {
       status = 'failed';
       error = cause instanceof Error ? cause.message : 'Unknown task execution failure';
     } finally {
       try {
-        const released = await leases.release(issue.number, workerId, token);
+        const released = await leases.release(issue.number, taskWorkerId, token);
         if (!released && status === 'completed') {
           status = 'failed';
           error = 'Lease could not be released; manual reconciliation is required.';
@@ -110,7 +110,7 @@ export async function runCoordinatorCycle({
         error = cause instanceof Error ? `Lease release failed: ${cause.message}` : 'Lease release failed.';
       }
     }
-    return { issueNumber: issue.number, status, error };
+    return { issueNumber: issue.number, workerId: taskWorkerId, status, error };
   }));
 
   const completed = outcomes.filter(item => item.status === 'completed').length;
