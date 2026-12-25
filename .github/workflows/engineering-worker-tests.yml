@@ -41,6 +41,10 @@ jobs:
             test_file: coordinator.test.js
           - lane: publisher
             test_file: publisher.test.js
+          - lane: mock-executor
+            test_file: mock-executor.test.js
+          - lane: mock-execution-e2e
+            test_file: mock-execution-e2e.test.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,4 +56,3 @@ jobs:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         # Keep the matrix mapping explicit and reviewable.
         # Each lane owns one independent worker module's tests.
-        
