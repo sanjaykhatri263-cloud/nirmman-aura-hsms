@@ -1,0 +1,57 @@
+name: Roadmap step delivery
+description: Deliver one evidence-backed ClearBlock roadmap step
+title: "[Step N] "
+labels: ["roadmap"]
+body:
+  - type: input
+    id: step_id
+    attributes:
+      label: Permanent step ID
+      placeholder: "H2-09 / Step 9"
+    validations:
+      required: true
+  - type: dropdown
+    id: grade
+    attributes:
+      label: Required quality grade
+      options:
+        - Supervised pilot
+        - World-grade
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: User outcome
+      description: One measurable outcome, not a list of unrelated features.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable pass/fail criteria.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and blockers
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Required evidence
+      description: Exact tests, workflow checks, screenshots, audit or sign-off records.
+    validations:
+      required: true
+  - type: checkboxes
+    id: controls
+    attributes:
+      label: Safety boundaries
+      options:
+        - label: Synthetic or anonymised data only
+          required: true
+        - label: No production action is included
+          required: true
+        - label: Human approval identified for any consequential gate
+          required: true
