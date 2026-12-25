@@ -63,7 +63,7 @@ test('rejects floating-point and unsafe numeric payload values', () => {
 });
 
 test('rejects non-JSON payload objects and forbidden property names', () => {
-  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: new Date() })), /JSON object/);
+  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: new Date() })), /plain JSON values/);
   const payload = {};
   Object.defineProperty(payload, '__proto__', { value: 'unsafe', enumerable: true });
   assert.throws(() => buildAccountingSourceEvent(validEvent({ payload })), /forbidden object key/);
