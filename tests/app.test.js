@@ -1861,7 +1861,7 @@ describe('society app', () => {
     assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
     assert.match(tasksPage.text, /Audit & AGM evidence index/);
     assert.match(tasksPage.text, /EXPERT_CONFIRMATION_REQUIRED/);
-    assert.match(tasksPage.text, /Registered bye-laws and amendments/);
+    assert.match(tasksPage.text, /Society registered bye-laws and amendments/);
     const evidenceIndex = buildEvidenceIndex([
       { task_code: 'GOVERNANCE', status: 'COMPLETED', evidence_reference: 'DOC-DEMO-AGM-01', completion_note: 'Synthetic minutes reference recorded.' },
       { task_code: 'COMPLIANCE', status: 'NOT_APPLICABLE', evidence_reference: null, completion_note: 'CA confirmed no filing for this example.' },
