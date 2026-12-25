@@ -1880,7 +1880,7 @@ describe('society app', () => {
     assert.match(exportPage.text, /Download immutable evidence snapshot/);
     const exported = await chair.get('/admin/financial-close/' + period.id + '/export');
     assert.equal(exported.status, 200);
-    assert.match(exported.headers.get('content-type'), /application\\/json/);
+    assert.match(exported.headers.get('content-type'), /application\/json/);
     const exportPayload = JSON.parse(exported.text);
     assert.equal(exportPayload.snapshot_hash, snapshotHash);
     assert.deepEqual(exportPayload.snapshot, JSON.parse(snapshotJson));
