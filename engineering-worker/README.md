@@ -14,6 +14,14 @@ The worker polls open GitHub Issues and PRs every five minutes by default (confi
 
 This first long-running runtime is intentionally **read-only**. It reports the next eligible task but does not claim it, invoke a model, write to GitHub, create branches/PRs, or execute repository code. This makes the process safe to host before the write-capable execution pipeline and approval controls are complete.
 
+## GitHub Actions queue scan
+
+`.github/workflows/clearblock-queue-scan.yml` runs one read-only scan every 15 minutes and supports manual dispatch. It uses the workflow's short-lived `GITHUB_TOKEN` with only Contents, Issues, and Pull Requests read permissions. It reports the oldest eligible task but cannot claim it, edit files, create branches, or open PRs.
+
+The scheduled workflow runs only after this workflow is present on the repository's default branch. It is therefore prepared on this feature branch but is not yet active on `main`. The long-running poller remains a separate optional hosting path; GitHub Actions is the lower-cost event/schedule-driven route.
+
+`.github/workflows/engineering-worker-tests.yml` runs five specialist test lanes in parallel (policy, queue scanner, lease store, GitHub queue client, and runtime). These are parallel verification jobs, not yet parallel AI coding agents.
+
 ## Task admission contract
 
 A task is eligible only when all of these are true:
