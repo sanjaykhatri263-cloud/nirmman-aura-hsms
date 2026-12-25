@@ -37,6 +37,8 @@ jobs:
             test_file: worker.test.js
           - lane: queue-scan
             test_file: scan-once.test.js
+          - lane: coordinator
+            test_file: coordinator.test.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
