@@ -1038,11 +1038,9 @@ export function migrate(db) {
   if (!documentColumns.includes('uploader_relation_at_upload')) {
     db.exec('ALTER TABLE documents ADD COLUMN uploader_relation_at_upload TEXT');
   }
-  // Idempotent backfill also repairs an interrupted first migration.
-  db.exec(`UPDATE documents SET uploader_relation_at_upload = (
-    SELECT relation FROM users WHERE users.id = documents.uploaded_by
-  ) WHERE uploader_relation_at_upload IS NULL
-    AND (SELECT relation FROM users WHERE users.id = documents.uploaded_by) IS NOT NULL`);
+  // Legacy records have no trustworthy upload-time relationship history.
+  // Keep their snapshot NULL: downstream owner/co-owner predicates must fail closed.
+  // New uploads capture the relationship atomically in storeNewDocument().
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
   // The durable marker makes the physical-erasure checkpoint restart-safe: a busy checkpoint
