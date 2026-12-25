@@ -4,20 +4,35 @@ const BLOCKING_LABELS = new Set([
   'worker:approval-required',
   'founder-approval-required',
   'security-sensitive',
+  'security',
+  'permissions',
+  'access-control',
+  'accounting',
+  'finance',
   'financial-rules',
   'real-member-data',
   'destructive-migration',
+  'migration',
   'backup-restore',
+  'restore',
   'production-deployment',
+  'production',
+  'deployment',
   'payments',
+  'payment',
   'external-notifications',
+  'notifications',
+  'external-communications',
   'paid-infrastructure',
   'credentials',
+  'api-credentials',
+  'real-data',
   'permission-expansion',
 ]);
 
 function labelsOf(issue) {
-  return new Set((issue.labels ?? []).map((label) =>
+  if (!Array.isArray(issue.labels)) return new Set();
+  return new Set(issue.labels.map((label) =>
     typeof label === 'string' ? label : label?.name,
   ).filter(Boolean));
 }
@@ -25,8 +40,9 @@ function labelsOf(issue) {
 function section(body, heading) {
   const lines = String(body ?? '').split(/\r?\n/);
   const target = `## ${heading}`.toLowerCase();
-  const start = lines.findIndex((line) => line.trim().toLowerCase() === target);
-  if (start < 0) return '';
+  const matches = lines.flatMap((line, index) => line.trim().toLowerCase() === target ? [index] : []);
+  if (matches.length !== 1) return null;
+  const start = matches[0];
   const end = lines.findIndex((line, index) => index > start && /^##\s+/.test(line));
   return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n').trim();
 }
@@ -34,13 +50,19 @@ function section(body, heading) {
 function workerClassification(body) {
   const content = section(body, 'Worker classification');
   if (!content) return null;
-  const type = content.match(/^type:\s*([a-z-]+)\s*$/im)?.[1]?.toLowerCase();
-  const risk = content.match(/^risk:\s*([a-z-]+)\s*$/im)?.[1]?.toLowerCase();
+  const fields = content.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (fields.length !== 2) return null;
+  const types = fields.filter((line) => /^type:\s*[a-z-]+$/i.test(line));
+  const risks = fields.filter((line) => /^risk:\s*[a-z-]+$/i.test(line));
+  if (types.length !== 1 || risks.length !== 1) return null;
+  const type = types[0].match(/^type:\s*([a-z-]+)$/i)[1].toLowerCase();
+  const risk = risks[0].match(/^risk:\s*([a-z-]+)$/i)[1].toLowerCase();
   return { type, risk };
 }
 
 function hasAcceptanceCriteria(body) {
   const content = section(body, 'Acceptance criteria');
+  if (content === null) return false;
   return content.split('\n').some((line) => /^\s*(?:[-*]|\d+\.)\s+\S/.test(line));
 }
 

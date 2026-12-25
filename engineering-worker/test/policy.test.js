@@ -32,7 +32,7 @@ test('fails closed when the ready label is absent', () => {
 });
 
 test('blocks founder approval and sensitive-work labels even when ready is present', () => {
-  for (const label of ['worker:approval-required', 'financial-rules', 'security-sensitive', 'production-deployment', 'real-member-data']) {
+  for (const label of ['worker:approval-required', 'financial-rules', 'security-sensitive', 'security', 'permissions', 'accounting', 'migration', 'restore', 'production', 'payment', 'notifications', 'api-credentials', 'real-member-data']) {
     const result = assessIssueEligibility(task({ labels: [{ name: 'worker:ready' }, { name: label }] }));
     assert.equal(result.eligible, false, label);
     assert.equal(result.reason, 'approval-or-blocker-label', label);
@@ -42,6 +42,11 @@ test('blocks founder approval and sensitive-work labels even when ready is prese
 test('blocks non-routine or unknown classifications', () => {
   assert.equal(assessIssueEligibility(task({ body: task().body.replace('risk: routine', 'risk: elevated') })).eligible, false);
   assert.equal(assessIssueEligibility(task({ body: task().body.replace('type: tests', 'type: accounting') })).eligible, false);
+});
+
+test('rejects duplicate or ambiguous worker classification fields', () => {
+  const duplicate = task().body.replace('risk: routine', 'risk: routine\ntype: docs');
+  assert.equal(assessIssueEligibility(task({ body: duplicate })).reason, 'classification-not-allowlisted');
 });
 
 test('blocks tasks without concrete acceptance criteria', () => {
