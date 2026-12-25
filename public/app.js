@@ -222,12 +222,16 @@
   const installButton = document.querySelector('[data-pwa-install]');
   let deferredInstallPrompt = null;
   const iosInstallHint = document.querySelector('[data-ios-install-hint]');
-  if (iosInstallHint && /iPhone|iPad|iPod/i.test(navigator.userAgent) && !navigator.standalone) iosInstallHint.hidden = false;
+  const androidInstallHint = document.querySelector('[data-android-install-hint]');
+  const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
+  if (!standalone && iosInstallHint && /iPhone|iPad|iPod/i.test(navigator.userAgent)) iosInstallHint.hidden = false;
+  if (!standalone && androidInstallHint && /Android/i.test(navigator.userAgent)) androidInstallHint.hidden = false;
   if (installButton) {
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
       deferredInstallPrompt = event;
       installButton.hidden = false;
+      if (androidInstallHint) androidInstallHint.hidden = true;
     });
     installButton.addEventListener('click', async () => {
       if (!deferredInstallPrompt) return;
@@ -240,6 +244,8 @@
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       installButton.hidden = true;
+      if (androidInstallHint) androidInstallHint.hidden = true;
+      if (iosInstallHint) iosInstallHint.hidden = true;
     });
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
