@@ -19,7 +19,7 @@ function activityPage(r) {
   const events=many(r.c.db,`SELECT e.*,u.name AS actor_name FROM work_order_events e JOIN users u ON u.id=e.actor_id
     WHERE e.work_order_id=? AND e.visibility='OFFICE' ORDER BY e.created_at DESC,e.id DESC LIMIT 500`,id);
   const editable=can(r.user,'maintenance.manage')&&['OPEN','IN_PROGRESS'].includes(work.status);
-  const canReview=can(r.user,'governance.manage')&&work.status==='COMPLETED'&&work.acceptance_status==='PENDING';
+  const canReview=can(r.user,'governance.manage')&&work.status==='COMPLETED'&&['PENDING','NOT_SUBMITTED','LEGACY'].includes(work.acceptance_status);
   render(r,{title:`Work order #${id} activity`,body:html`
     <p><a href="/admin/work-orders">← Back to work orders</a></p><h1>${work.title}</h1><p class="muted">${work.description}</p>
     <section class="cards">${card('Status',work.status.replaceAll('_',' '),work.acceptance_status==='PENDING'?'Awaiting independent acceptance':work.acceptance_status==='VERIFIED'?'Independently accepted':'Work order state')}
