@@ -1,0 +1,32 @@
+name: clearblock-queue-scan
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: clearblock-queue-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Read-only task queue scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan eligible engineering tasks
+        run: npm run worker:scan
+        env:
+          GITHUB_OWNER: ${{ github.repository_owner }}
+          GITHUB_REPO: ${{ github.event.repository.name || github.repository }}
+          GITHUB_READ_TOKEN: ${{ github.token }}
