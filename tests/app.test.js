@@ -661,16 +661,16 @@ describe('society app', () => {
     const pendingResolve = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(pendingResolvePage.text) });
     assert.equal(pendingResolve.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /not been independently accepted/i);
-    const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Work Order Reviewer','work-order-reviewer@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
-    const workOrderReviewer = makeClient();
-    await signIn(workOrderReviewer, 'work-order-reviewer@example.invalid');
-    const acceptancePage = await workOrderReviewer.get('/admin/work-orders');
-    const accepted = await workOrderReviewer.post(`/admin/work-orders/${linkedJob.id}/review`, {
+    const reviewerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
+    run(app.c.db, "UPDATE users SET role='SECRETARY' WHERE id=?", reviewerId);
+    const acceptancePage = await treasurer.get('/admin/work-orders');
+    const accepted = await treasurer.post(`/admin/work-orders/${linkedJob.id}/review`, {
       _csrf: csrfOf(acceptancePage.text), decision: 'VERIFIED', review_note: 'Inspected the synthetic completion report and confirmed the pump operation test.'
     });
     assert.equal(accepted.status, 303);
     assert.equal(one(app.c.db, 'SELECT closure_review_status FROM work_orders WHERE id = ?', linkedJob.id).closure_review_status, 'VERIFIED');
-    assert.equal(one(app.c.db, 'SELECT closure_verified_by FROM work_orders WHERE id = ?', linkedJob.id).closure_verified_by, secretaryId);
+    assert.equal(one(app.c.db, 'SELECT closure_verified_by FROM work_orders WHERE id = ?', linkedJob.id).closure_verified_by, reviewerId);
+    run(app.c.db, "UPDATE users SET role='TREASURER' WHERE id=?", reviewerId);
     const resolvedAfterJob = await chair.get('/admin/requests');
     const requestResolved = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(resolvedAfterJob.text) });
     assert.equal(requestResolved.status, 303);
