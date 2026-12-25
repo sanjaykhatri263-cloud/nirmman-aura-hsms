@@ -597,7 +597,7 @@ describe('society app', () => {
     assert.equal(closeAgain.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
 
-    const secretaryId = one(app.c.db, "SELECT id FROM users WHERE email='secretary@example.invalid'").id;
+    const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Test Secretary','secretary@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
     assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
 
     // A maintenance request can deliberately spawn one linked work order.
