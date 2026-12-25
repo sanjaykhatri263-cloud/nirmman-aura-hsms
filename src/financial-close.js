@@ -201,7 +201,7 @@ function closePage(r){
         ${editable&&['IN_PROGRESS','REOPENED'].includes(selected.status)?html`
           <form class="form" method="post" action="/admin/financial-close/${selected.id}/snapshot"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit">Prepare immutable readiness snapshot</button></form>
         `:''}
-        ${selected.snapshot_hash?html`<p class="notice">Snapshot hash: <code>${selected.snapshot_hash}</code> · Captured ${fmtDate(selected.snapshot_at.slice(0,10))}. Any new review must refer to this exact snapshot.</p><p><a class="button" href="/admin/financial-close/${selected.id}/export">Download immutable evidence snapshot (JSON) ↗</a></p>`:''}
+        ${selected.snapshot_hash?html`<p class="notice">Snapshot hash: <code>${selected.snapshot_hash}</code> · Captured ${fmtDate(selected.snapshot_at.slice(0,10))}. Any new review must refer to this exact snapshot.</p><p><a class="button" href="/admin/financial-close/${selected.id}/export">Download immutable evidence snapshot (JSON) ↗</a> <a class="button secondary" href="/admin/financial-close/${selected.id}/report">Download printable evidence pack (HTML) ↗</a></p>`:''}
         ${reviewer&&selected.status==='READY_FOR_REVIEW'&&selected.created_by!==r.user.id?form({action:`/admin/financial-close/${selected.id}/review`,csrf:r.csrf,submit:'Record independent close review',body:html`
           ${field({label:'Decision',name:'decision',type:'select',options:[{value:'REVIEWED',label:'Reviewed — controls and evidence reviewed'},{value:'RETURNED',label:'Return for correction / further evidence'}]})}
           ${field({label:'Review note',name:'review_note',type:'textarea',required:true})}
@@ -291,6 +291,50 @@ function exportSnapshot(r){
   appendAudit(db,{actorId:r.user.id,action:'FINANCIAL_CLOSE_SNAPSHOT_EXPORTED',entity:'financial_close_periods',entityId:id,payload:{financial_year:period.financial_year,snapshot_hash:period.snapshot_hash,format:'JSON'}});
   sendDownload(r.res,{buffer:Buffer.from(payload,'utf8'),contentType:'application/json; charset=utf-8',filename:'clearblock-financial-close-'+period.financial_year+'.json'});
 }
+function exportEvidenceReport(r){
+  requireUser(r,'admin.view');
+  const db=r.c.db,id=idParam(r.params.id);
+  const period=one(db,'SELECT * FROM financial_close_periods WHERE id=?',id);
+  if(!period||!period.snapshot_json||!period.snapshot_hash)throw new HttpError(404,'Readiness snapshot not found.');
+  const actualHash=createHash('sha256').update(period.snapshot_json).digest('hex');
+  if(actualHash!==period.snapshot_hash)throw new HttpError(409,'Snapshot integrity check failed. Do not export this record; ask the technical operator to investigate.');
+  let snapshot;
+  try{snapshot=JSON.parse(period.snapshot_json);}catch{throw new HttpError(409,'Snapshot content is not valid JSON. Do not export this record.');}
+  const controlsTable=table([{label:'Control'},{label:'Result'},{label:'Records / exceptions'},{label:'Interpretation'}],
+    (snapshot.controls||[]).map(item=>[item.title||item.code,badge(item.status,item.status==='PASS'?'good':item.status==='EXCEPTION'?'bad':'muted'),String(item.count??'—'),item.detail||'—']),
+    {empty:'No controls were captured.'});
+  const evidenceTable=table([{label:'Evidence area'},{label:'Index status'},{label:'Records'},{label:'Exceptions'},{label:'Reference'},{label:'Interpretation'}],
+    (snapshot.evidence_index||[]).map(item=>[item.title,badge(item.status,item.status==='REFERENCE_RECORDED'?'good':item.status==='NOT_APPLICABLE_RECORDED'?'muted':'warn'),item.record_count===null||item.record_count===undefined?'Not established':String(item.record_count),item.exception_count===null||item.exception_count===undefined?'—':String(item.exception_count),item.evidence_reference||'Not recorded',item.interpretation||'—']),
+    {empty:'No evidence index was captured.'});
+  const taskTable=table([{label:'Checklist item'},{label:'Status'},{label:'Owner ID'},{label:'Due'},{label:'Evidence reference'},{label:'Completion note'}],
+    (snapshot.tasks||[]).map(item=>[item.task_code,badge(item.status,item.status==='COMPLETED'?'good':item.status==='NOT_APPLICABLE'?'muted':'warn'),item.owner_user_id||'Unassigned',item.due_on||'—',item.evidence_reference||'Not recorded',item.completion_note||'—']),
+    {empty:'No checklist tasks were captured.'});
+  const report=html`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClearBlock financial close evidence pack · ${period.financial_year}</title>
+<style>
+:root{color-scheme:light}body{font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#17202a;margin:32px auto;padding:0 20px;max-width:1200px}
+h1,h2{line-height:1.2}h1{font-size:28px}h2{font-size:20px;margin-top:30px}.muted{color:#586574}
+.notice{border:1px solid #b8c4d1;padding:12px;border-radius:6px;background:#f6f8fa;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;margin:12px 0 24px;font-size:13px}th,td{border:1px solid #d7dde4;padding:8px;text-align:left;vertical-align:top}th{background:#f0f3f6}
+code{overflow-wrap:anywhere}.disclaimer{border-top:2px solid #d7dde4;padding-top:14px;margin-top:28px}
+@media print{body{margin:0;max-width:none;padding:0 8mm}h2{break-after:avoid}tr{break-inside:avoid}a{color:inherit;text-decoration:none}}
+</style></head><body>
+<header><p class="muted">CLEARBLOCK · SOCIETY FINANCIAL GOVERNANCE</p><h1>Annual financial close evidence pack</h1>
+<p><strong>Financial year:</strong> ${period.financial_year} · <strong>Period:</strong> ${period.from_on} to ${period.to_on}</p>
+<p><strong>Captured:</strong> ${snapshot.captured_at||period.snapshot_at||'Not recorded'}</p></header>
+<p class="notice"><strong>Integrity:</strong> SHA-256 ${period.snapshot_hash}<br>Export verifies that the stored snapshot bytes match this hash before generating this report. This report is a rendering of the immutable JSON snapshot; it does not independently verify source documents.</p>
+<h2>Automated controls</h2>${controlsTable}
+<h2>Audit & AGM evidence index</h2>${evidenceTable}
+<h2>Close checklist</h2>${taskTable}
+<h2>Control summary</h2><pre>${JSON.stringify(snapshot.summary||{},null,2)}</pre>
+<section class="disclaimer"><strong>Important limitations</strong>
+<p>This is a readiness and evidence index, not a statutory audit, accounting certification, tax return, legal opinion, ledger lock or proof of source completeness. A recorded reference does not establish authenticity, completeness, legal effect or accounting treatment. Statutory applicability, filing forms, due dates, registered bye-laws and AGM validity require the appropriate source records and qualified professional confirmation. Unknown or unavailable fields have not been inferred.</p>
+<p>Generated by ClearBlock from the saved financial-close snapshot. Snapshot hash: <code>${period.snapshot_hash}</code>.</p></section>
+</body></html>`;
+  appendAudit(db,{actorId:r.user.id,action:'FINANCIAL_CLOSE_SNAPSHOT_EXPORTED',entity:'financial_close_periods',entityId:id,payload:{financial_year:period.financial_year,snapshot_hash:period.snapshot_hash,format:'HTML'}});
+  sendDownload(r.res,{buffer:Buffer.from(report,'utf8'),contentType:'text/html; charset=utf-8',filename:'clearblock-financial-close-'+period.financial_year+'.html'});
+}
 function reopenPeriod(r){
   requireUser(r,'financial.close.reopen');
   const db=r.c.db,id=idParam(r.params.id),reason=text(r.fields.reason,1500);
@@ -305,6 +349,7 @@ function reopenPeriod(r){
 export function financialCloseRoutes(router){
   router.get('/admin/financial-close',closePage)
     .get('/admin/financial-close/:id/export',exportSnapshot)
+    .get('/admin/financial-close/:id/report',exportEvidenceReport)
     .post('/admin/financial-close',createPeriod,{back:'/admin/financial-close'})
     .post('/admin/financial-close/tasks/:id',updateTask,{back:'/admin/financial-close'})
     .post('/admin/financial-close/:id/snapshot',prepareSnapshot,{back:'/admin/financial-close'})
