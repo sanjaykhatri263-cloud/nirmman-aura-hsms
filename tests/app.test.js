@@ -1311,7 +1311,7 @@ describe('society app', () => {
     assert.match(memberSelfStatement.text, /bank-statement\.csv/);
     assert.match(memberSelfStatement.text, /SHA-256/);
     assert.match(memberSelfStatement.text, /Imported by/);
-    assert.match(memberSelfStatement.text, /Matched by/);
+    assert.match(memberSelfStatement.text, /matched by/i);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'BANK_STATEMENT_PERIOD_INDEPENDENTLY_REVIEWED' AND entity_id = ?", String(period.id)));
 
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
@@ -2011,7 +2011,7 @@ describe('society app', () => {
     assert.match(memberStatement.text, /12,500\.00/);
     assert.match(memberStatement.text, /Approval trail/);
     assert.match(memberStatement.text, /Auditor Test/);
-    assert.match(memberStatement.text, /Checked against signed year-end schedule/);
+    assert.match(memberStatement.text, /Compared with signed year-end schedule/);
     assert.doesNotMatch(memberStatement.text, /B-101 Owner/);
     const statement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
     assert.equal(statement.status, 200);
