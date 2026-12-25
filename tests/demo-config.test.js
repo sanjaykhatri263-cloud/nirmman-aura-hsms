@@ -17,6 +17,15 @@ test('accepts the public-safe synthetic society configuration', () => {
   assert.equal(assertPublicSafeSocietyConfig(safeSociety), true);
 });
 
+test('rejects a missing or malformed society configuration', () => {
+  for (const value of [null, undefined, [], 'not-an-object']) {
+    assert.throws(
+      () => assertPublicSafeSocietyConfig(value),
+      /valid society configuration object/,
+    );
+  }
+});
+
 test('rejects a non-synthetic society name', () => {
   assert.throws(
     () => assertPublicSafeSocietyConfig({ ...safeSociety, name: 'A real society' }),
@@ -36,6 +45,22 @@ for (const field of ['registration_no', 'gstin', 'pan', 'upi_id', 'email', 'phon
     assert.throws(
       () => assertPublicSafeSocietyConfig({ ...safeSociety, [field]: 'must-not-be-public' }),
       new RegExp(field),
+    );
+  });
+
+  test(`rejects a missing customer identity field: ${field}`, () => {
+    const incomplete = { ...safeSociety };
+    delete incomplete[field];
+    assert.throws(
+      () => assertPublicSafeSocietyConfig(incomplete),
+      new RegExp(`identity field ${field}`),
+    );
+  });
+
+  test(`rejects a non-string customer identity field: ${field}`, () => {
+    assert.throws(
+      () => assertPublicSafeSocietyConfig({ ...safeSociety, [field]: null }),
+      new RegExp(`identity field ${field}`),
     );
   });
 }
