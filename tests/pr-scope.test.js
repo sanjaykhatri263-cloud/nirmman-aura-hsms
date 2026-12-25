@@ -14,7 +14,7 @@ describe('pull request scope policy', () => {
 
   test('rejects a missing or multiple primary step declarations', () => {
     assert.match(validatePullRequest(event('A small change'))[0], /exactly one/);
-    assert.match(validatePullRequest(event('Primary roadmap step: 3\\nPrimary roadmap step: 4'))[0], /exactly one/);
+    assert.match(validatePullRequest(event('Primary roadmap step: 3\nPrimary roadmap step: 4'))[0], /exactly one/);
   });
 
   test('rejects invalid step identifiers', () => {
@@ -27,7 +27,7 @@ describe('pull request scope policy', () => {
   });
 
   test('accepts an oversized change only with a documented exception', () => {
-    assert.deepEqual(validatePullRequest(event('Primary roadmap step: 7\\nDelivery exception: inseparable generated schema and matching fixture update', 250, 151)), []);
+    assert.deepEqual(validatePullRequest(event('Primary roadmap step: 7\nDelivery exception: inseparable generated schema and matching fixture update', 250, 151)), []);
   });
 
   test('rejects malformed GitHub change-count metadata', () => {
