@@ -203,7 +203,7 @@ function workOrdersPage(r) {
           ? html`<a href="/admin/vouchers">${w.linked_voucher_count} voucher(s)</a><br><small>Approved total: ${rs(w.approved_voucher_total || 0)}</small><br><small>${w.linked_voucher_refs}</small>`
           : can(r.user, 'voucher.manage') && w.status !== 'CANCELLED' ? html`<a class="button small" href="/admin/vouchers?work_order_id=${w.id}">Link payment voucher</a>` : 'No voucher linked',
         editable && ['OPEN', 'IN_PROGRESS'].includes(w.status)
-          ? form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' }), field({ label: 'Evidence reference (required to complete)', name: 'closure_evidence_reference', placeholder: 'Service report / approved document reference' })}` })
+          ? html`${form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' }), field({ label: 'Evidence reference (required to complete)', name: 'closure_evidence_reference', placeholder: 'Service report / approved document reference' })}` })
           : w.status==='COMPLETED' && w.closure_review_status==='PENDING' && can(r.user,'governance.manage') && w.completed_by!==r.user.id
             ? form({action:'/admin/work-orders/'+w.id+'/review',csrf:r.csrf,submit:'Review completion',body:field({label:'Decision',name:'decision',type:'select',options:[{value:'VERIFIED',label:'Accept completion'},{value:'RETURNED',label:'Return for more work'}]})+field({label:'Inspection / review note',name:'review_note',type:'textarea',required:true,rows:2})})
             : w.status==='COMPLETED' && w.closure_review_status==='PENDING' && w.completed_by===r.user.id ? 'Submitted by you · another authorised officer must review' : '—']),
@@ -250,6 +250,7 @@ function createWorkOrder(r) {
     const saved = run(r.c.db, `INSERT INTO work_orders (asset_id, member_request_id, vendor_id, assignee_user_id, title, description, priority, estimated_cost_paise, opened_on, due_on, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
+    run(r.c.db, 'INSERT INTO work_order_events(work_order_id,event_type,to_status,note,actor_id,created_at) VALUES(?,?,?,?,?,?)', saved.lastId, 'STATUS_CHANGED', 'OPEN', 'Work order created.', r.user.id, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId, memberRequestId } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', 'Work order created and added to the follow-up list.');
@@ -295,6 +296,14 @@ function addWorkOrderActivity(r) {
     appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_ACTIVITY_ADDED',entity:'work_orders',entityId:id,payload:{eventType:type,hasEvidence:Boolean(evidence),hasMemberSafeMessage:Boolean(memberSafe)}});
   });
   flashRedirect(r,'/admin/work-orders','ok','Job update added to the chronological history.');
+}
+function workOrderActivityForm(r,w) {
+  if (!can(r.user,'maintenance.manage') || !['OPEN','IN_PROGRESS'].includes(w.status)) return '';
+  return form({action:'/admin/work-orders/'+w.id+'/activity',csrf:r.csrf,submit:'Add job update',body:
+    field({label:'Activity type',name:'event_type',type:'select',options:[{value:'VENDOR_ACKNOWLEDGED',label:'Vendor acknowledged'},{value:'INSPECTION',label:'Inspection completed'},{value:'WORK_STARTED',label:'Work started'},{value:'VISIT_UPDATE',label:'Visit / parts update'},{value:'BLOCKED',label:'Blocked'},{value:'NOTE',label:'Office update'}]})+
+    field({label:'Internal progress note',name:'note',type:'textarea',required:true,rows:2})+
+    field({label:'Evidence reference (optional)',name:'evidence_reference',placeholder:'Service report / approved vault reference'})
+  });
 }
 function reviewWorkOrder(r) {
   requireUser(r,'governance.manage');
