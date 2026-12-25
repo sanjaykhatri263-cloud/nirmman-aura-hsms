@@ -47,6 +47,7 @@ jobs:
             test_file: mock-execution-e2e.test.js
           - lane: sandbox-executor
             test_file: sandbox-executor.test.js
+          # Planner output is untrusted proposal data; this lane validates schema and admission only.
           - lane: task-planner
             test_file: task-planner.test.js
     steps:
