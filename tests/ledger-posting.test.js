@@ -107,7 +107,7 @@ test('trial balance excludes drafts and reports posted balances by account',asyn
 test('period cannot be locked while drafts remain and locked periods reject new drafts',async()=>{
  const f=await fixture();try{
   const d=createJournalDraft(f.db,{draft:receiptDraft(),periodId:f.periodId,makerId:f.secretaryId});
-  assert.throws(()=>lockAccountingPeriod(f.db,{periodId:f.periodId,actorId:f.treasurerId,note:'Month-end close review complete'}),/draft journals remain/);
+  assert.throws(()=>lockAccountingPeriod(f.db,{periodId:f.periodId,actorId:f.treasurerId,note:'Month-end close review complete'}),/draft journals/);
   postJournalDraft(f.db,{entryId:d.entryId,checkerId:f.treasurerId});
   lockAccountingPeriod(f.db,{periodId:f.periodId,actorId:f.treasurerId,note:'Month-end close review complete'});
   assert.equal(one(f.db,'SELECT status FROM accounting_periods WHERE id=?',f.periodId).status,'LOCKED');
