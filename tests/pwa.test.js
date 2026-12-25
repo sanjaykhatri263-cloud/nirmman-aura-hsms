@@ -81,10 +81,14 @@ describe('installable app delivery', () => {
     assert.ok(page.includes('manifest.webmanifest'));
     assert.match(page, /data-pwa-install/);
     assert.match(page, /data-ios-install-hint/);
+    assert.match(page, /data-android-install-hint/);
     const clientScript = await fetch(`${base}/static/app.js`);
     assert.equal(clientScript.status, 200);
     const clientCode = await clientScript.text();
     assert.match(clientCode, /beforeinstallprompt/);
+    assert.match(clientCode, /data-android-install-hint/);
+    assert.match(clientCode, /Install app or Add to Home screen/);
+    assert.match(clientCode, /display-mode: standalone/);
     assert.ok(clientCode.includes('navigator.serviceWorker.register'));
   });
 });
