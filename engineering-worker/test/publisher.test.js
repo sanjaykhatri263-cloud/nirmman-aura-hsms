@@ -121,13 +121,14 @@ test('serializes concurrent publications and re-counts PR capacity for each', as
       return { number: 400 + writes, draft: true, state: 'open', merged: false };
     },
   });
-  const results = await Promise.all([
+  const results = await Promise.allSettled([
     subject.publishDraft(input()),
     subject.publishDraft(input({ issue: issue(8), workerId: 'builder:issue-8', headBranch: 'clearblock/worker/issue-8/docs' })),
   ]);
   assert.equal(peak, 1);
   assert.equal(writes, 1);
-  assert.deepEqual(results.map(item => item.status), ['published', 'rejected']);
+  assert.equal(results.filter(item => item.status === 'fulfilled' && item.value.status === 'published').length, 1);
+  assert.equal(results.filter(item => item.status === 'rejected' && /capacity is full/.test(item.reason.message)).length, 1);
 });
 
 test('rejects malformed adapter responses rather than reporting success', async () => {

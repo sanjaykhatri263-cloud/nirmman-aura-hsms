@@ -89,6 +89,7 @@ export function createSerializedPublisher({
         }
         const currentIssue = openIssues.find(item => item?.number === issueNumber);
         if (!currentIssue || currentIssue.state !== 'open'
+          || currentIssue.requiresFounderApproval === true || currentIssue.approvalRequired === true
           || !assessIssueEligibility(currentIssue).eligible) {
           throw new PublishBlockedError('the issue is no longer open and eligible');
         }
