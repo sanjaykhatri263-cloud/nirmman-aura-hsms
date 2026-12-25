@@ -1902,7 +1902,7 @@ describe('society app', () => {
     assert.equal(blocked.status, 303);
     assert.equal(one(app.c.db, 'SELECT snapshot_hash FROM financial_close_periods WHERE id=?', period.id).snapshot_hash, null);
 
-    const snapshotJson = JSON.stringify({ financial_year: '2026-27', controls: [{ code: 'SYNTHETIC_TEST', status: 'PASS' }], evidence_index: evidenceIndex });
+    const snapshotJson = JSON.stringify({ financial_year: '2026-27', controls: [{ code: 'SYNTHETIC_TEST', status: 'PASS' }], evidence_index: evidenceIndex, tasks: [{ task_code: 'XSS_TEST', status: 'COMPLETED', completion_note: '<script>alert(1)</script>' }] });
     const snapshotHash = createHash('sha256').update(snapshotJson).digest('hex');
     run(app.c.db, "UPDATE financial_close_periods SET status='READY_FOR_REVIEW',snapshot_json=?,snapshot_hash=?,snapshot_at=? WHERE id=?",
       snapshotJson, snapshotHash, new Date().toISOString(), period.id);
@@ -1929,6 +1929,7 @@ describe('society app', () => {
     assert.match(report.text, /not a statutory audit/i);
     assert.match(report.text, new RegExp(snapshotHash));
     assert.doesNotMatch(report.text, /<script\b/i);
+    assert.match(report.text, /&lt;script&gt;alert\\(1\\)&lt;\\/script&gt;/);
     const htmlExportEvent = one(app.c.db, "SELECT payload FROM audit_log WHERE action='FINANCIAL_CLOSE_SNAPSHOT_EXPORTED' AND entity_id=? ORDER BY seq DESC LIMIT 1", String(period.id));
     assert.equal(JSON.parse(htmlExportEvent.payload).format, 'HTML');
     assert.equal((await member.get('/admin/financial-close/' + period.id + '/report')).status, 403);
