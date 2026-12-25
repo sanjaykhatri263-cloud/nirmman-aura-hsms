@@ -11,16 +11,16 @@ function issue(number, createdAt = `2026-12-${String(number).padStart(2, '0')}T0
 }
 
 function leaseDouble({ unavailable = [], stale = [], releaseFails = [] } = {}) {
-  const held = new Set();
+  const held = new Map();
   return {
-    async acquire(number) {
+    async acquire(number, workerId) {
       if (unavailable.includes(number) || held.has(number)) return { acquired: false, reason: 'lease-held' };
-      held.add(number);
+      held.set(number, workerId);
       return { acquired: true, token: `secret-token-${number}` };
     },
-    async isCurrent(number) { return held.has(number) && !stale.includes(number); },
-    async release(number) {
-      if (releaseFails.includes(number)) return false;
+    async isCurrent(number, workerId) { return held.get(number) === workerId && !stale.includes(number); },
+    async release(number, workerId) {
+      if (releaseFails.includes(number) || held.get(number) !== workerId) return false;
       held.delete(number);
       return true;
     },
