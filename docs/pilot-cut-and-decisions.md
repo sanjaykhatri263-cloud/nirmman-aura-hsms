@@ -16,10 +16,11 @@ Status: Proposed operating baseline; not a release approval.
 
 - PR #197: future public-demo build isolation for customer-specific society configuration. Keep draft pending independent review and a full historical/public-artifact exposure assessment.
 - PR #198: remove the committee roster from current public seed source. Keep draft pending independent review and reachable-history/fork/cache assessment.
-- PR #193: isolated request-resolution permission correction. Review and integrate only after checking overlap with #196 and current main.
+- PR #193: closed as superseded after exact diff comparison confirmed its `maintenance.manage` resolution guard and auditor UI/test coverage are present in PR #196. No code was deleted or merged by that closure.
 - PR #195: superseded by #196; do not merge independently. Close only after preserving any unique evidence and confirming #196 contains the complete intended change.
-- PR #196: keep draft while reconciling its base and security-sensitive overlaps. Do not merge on historical green checks.
-- Restore stack: retain fail-closed master-key mismatch and restore path confinement protections. Pilot target is restore into a fresh volume, verify row counts and hashes, then controlled maintenance-window cutover. Park the in-place journaled restore engine unless a security review identifies a necessary pilot dependency.
+- PR #196: keep draft while reconciling its base and security-sensitive overlaps. Its current head is 25 commits ahead and 8 behind the security base; newer base work touches database migration, document ownership, member pages and tests. Historical exact-head CI is green, but branch reconciliation and fresh exact-head checks are still required before any merge.
+- Security chain: PR #180 has diverged from the current PR #179 base (one commit ahead, 18 behind; GitHub reports it not mergeable). PRs #181 and #183 descend from #180, and the restore stack descends from #183. Their historical exact-head CI runs passed, but this does not resolve the ancestry conflict. Do not rebase, cherry-pick or merge this chain without an independent security review and fresh exact-head verification.
+- Restore stack: retain fail-closed master-key mismatch and restore path confinement protections. Pilot target is restore into a fresh volume, verify row counts and hashes, then controlled maintenance-window cutover. Park the in-place journaled restore engine unless a security review identifies a necessary pilot dependency. The restore stack remains blocked behind the PR #180 ancestry reconciliation.
 
 ## Pilot exclusions and decisions
 
