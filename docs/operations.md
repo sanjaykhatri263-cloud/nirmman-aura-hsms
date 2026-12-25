@@ -98,4 +98,4 @@ If an upgrade fails, stop the server, restore the backup made in step 1 into the
 - One process and one SQLite database per society. There is no high availability and no multi-society hosting.
 - Backups read each file into memory. Switch to streaming before the vault grows large.
 - The scheduler runs inside the server process. If the server is down at 02:00, the backup runs when the server starts again.
-- The GitHub Actions workflow and the Docker image have not been run yet.
+- GitHub Actions CI has run successfully on recent commits. The Docker image build and runtime remain unverified.
