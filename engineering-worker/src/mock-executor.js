@@ -49,6 +49,7 @@ export function createMockTaskExecutor({
   return async function executeMockTask({
     issue,
     assertLeaseCurrent,
+    renewLease,
   } = {}) {
     if (typeof assertLeaseCurrent !== 'function') {
       throw new TypeError('A lease freshness assertion is required.');
@@ -61,6 +62,7 @@ export function createMockTaskExecutor({
     if (!commands) throw new MockExecutionError('No fixed checks exist for this task type.');
 
     await assertLeaseCurrent();
+    if (typeof renewLease === 'function') await renewLease();
     const rawResults = await runChecks(Object.freeze({
       issueNumber: issue.number,
       type: admission.type,
@@ -68,7 +70,8 @@ export function createMockTaskExecutor({
       mode: 'mock-only',
     }));
     const checks = validateCheckResults(commands, rawResults);
-    await assertLeaseCurrent();
+    if (typeof renewLease === 'function') await renewLease();
+    else await assertLeaseCurrent();
 
     const failed = checks.filter(check => check.exitCode !== 0);
     const timestamp = clock();
