@@ -63,7 +63,7 @@ test('posted journal headers and lines cannot be edited or deleted',async()=>{
   const d=createJournalDraft(f.db,{draft:receiptDraft(),periodId:f.periodId,makerId:f.secretaryId});
   postJournalDraft(f.db,{entryId:d.entryId,checkerId:f.treasurerId});
   assert.throws(()=>run(f.db,'UPDATE journal_entries SET description=? WHERE id=?','tampered',d.entryId),/immutable|only be changed while attached to a draft entry/);
-  assert.throws(()=>run(f.db,'UPDATE journal_lines SET amount_paise=1 WHERE entry_id=?',d.entryId),/immutable/);
+  assert.throws(()=>run(f.db,'UPDATE journal_lines SET amount_paise=1 WHERE entry_id=?',d.entryId),/immutable|only be changed while attached to a draft entry/);
   assert.throws(()=>run(f.db,'DELETE FROM journal_lines WHERE entry_id=?',d.entryId),/immutable/);
   assert.throws(()=>run(f.db,'DELETE FROM journal_entries WHERE id=?',d.entryId),/cannot be deleted/);
   assert.throws(()=>run(f.db,"UPDATE ledger_accounts SET account_type='EXPENSE' WHERE account_code='BANK_MAIN'"),/cannot change/);
