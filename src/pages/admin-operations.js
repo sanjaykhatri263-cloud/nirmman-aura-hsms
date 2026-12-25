@@ -294,10 +294,17 @@ function addWorkOrderActivity(r) {
   if(memberSafe&&(!linkedRequest||linkedRequest.kind!=='MAINTENANCE'||linkedRequest.status!=='OPEN')) throw new UserError('A resident-safe update can only be published to an open linked maintenance request.');
   const now=new Date().toISOString();
   transaction(r.c.db,()=>{
+    const currentWork=one(r.c.db,'SELECT id,status,member_request_id FROM work_orders WHERE id=?',id);
+    if(!currentWork||!['OPEN','IN_PROGRESS'].includes(currentWork.status)) throw new UserError('Only active work orders can receive progress updates.');
+    if(memberSafe){
+      const currentRequest=one(r.c.db,'SELECT id,status,kind FROM member_requests WHERE id=?',currentWork.member_request_id);
+      if(!currentRequest||currentRequest.kind!=='MAINTENANCE'||currentRequest.status!=='OPEN') throw new UserError('The linked maintenance request is no longer open; no resident update was published.');
+    }
     run(r.c.db,'INSERT INTO work_order_events(work_order_id,event_type,note,evidence_reference,member_safe_message,actor_id,created_at) VALUES(?,?,?,?,?,?,?)',id,type,note,evidence||null,memberSafe||null,r.user.id,now);
     if(memberSafe){
-      run(r.c.db,"UPDATE member_requests SET progress_note=?,updated_at=? WHERE id=? AND status='OPEN'",memberSafe,now,work.member_request_id);
-      appendAudit(r.c.db,{actorId:r.user.id,action:'MEMBER_REQUEST_PROGRESS_PUBLISHED',entity:'member_requests',entityId:work.member_request_id,payload:{source:'work_order_activity',workOrderId:id,messageLength:memberSafe.length}});
+      const published=run(r.c.db,"UPDATE member_requests SET progress_note=?,updated_at=? WHERE id=? AND kind='MAINTENANCE' AND status='OPEN'",memberSafe,now,currentWork.member_request_id);
+      if(published.changes!==1) throw new UserError('The linked maintenance request changed before publication; no resident update was saved.');
+      appendAudit(r.c.db,{actorId:r.user.id,action:'MEMBER_REQUEST_PROGRESS_PUBLISHED',entity:'member_requests',entityId:currentWork.member_request_id,payload:{source:'work_order_activity',workOrderId:id,messageLength:memberSafe.length}});
     }
     appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_ACTIVITY_ADDED',entity:'work_orders',entityId:id,payload:{eventType:type,hasEvidence:Boolean(evidence),hasMemberSafeMessage:Boolean(memberSafe)}});
   });
