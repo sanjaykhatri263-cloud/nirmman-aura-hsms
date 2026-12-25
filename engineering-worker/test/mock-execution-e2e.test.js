@@ -27,6 +27,10 @@ function leaseStore() {
       const lease = held.get(number);
       return lease?.workerId === workerId && lease?.token === token;
     },
+    async renew(number, workerId, token) {
+      const lease = held.get(number);
+      return lease?.workerId === workerId && lease?.token === token;
+    },
     async release(number, workerId, token) {
       const lease = held.get(number);
       if (lease?.workerId !== workerId || lease?.token !== token) return false;
