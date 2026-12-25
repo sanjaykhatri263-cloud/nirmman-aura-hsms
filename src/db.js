@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 47;
+export const SCHEMA_VERSION = 48;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1145,6 +1145,19 @@ export function openDatabase(path) {
 export function migrate(db) {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  // Schema v48: replace the original line-update guard, which checked only OLD.entry_id.
+  // Existing databases already have that trigger, so CREATE TRIGGER IF NOT EXISTS is insufficient.
+  if (previousSchemaVersion < 48) {
+    db.exec(`
+      DROP TRIGGER IF EXISTS journal_posted_line_no_update;
+      CREATE TRIGGER journal_posted_line_no_update BEFORE UPDATE ON journal_lines
+      WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED')
+        OR NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=NEW.entry_id AND e.status='DRAFT')
+      BEGIN
+        SELECT RAISE(ABORT,'journal lines may only be changed while attached to a draft entry');
+      END;
+    `);
+  }
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
   if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
