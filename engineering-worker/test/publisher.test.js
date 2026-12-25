@@ -81,6 +81,25 @@ test('publishes only a confirmed draft after fresh queue and lease checks', asyn
   assert.deepEqual(order, ['pr-count', 'lease-check', 'publish']);
 });
 
+test('does not publish while another host holds the durable global publisher lease', async () => {
+  let writes = 0;
+  const leases = leaseStore(true, null, { held: true });
+  const subject = publisher({ leases, createDraftPullRequest: adapter(undefined, () => writes++) });
+  await assert.rejects(subject.publishDraft(input()), /another publisher holds/);
+  assert.equal(writes, 0);
+  assert.equal(leases.shared.held, true);
+});
+
+test('releases the global publisher lease when the injected adapter fails', async () => {
+  const leases = leaseStore();
+  const subject = publisher({
+    leases,
+    createDraftPullRequest: async () => { throw new Error('synthetic adapter failure'); },
+  });
+  await assert.rejects(subject.publishDraft(input()), /synthetic adapter failure/);
+  assert.equal(leases.shared.held, false);
+});
+
 test('refuses a full PR queue using the fresh count and performs no write', async () => {
   let writes = 0;
   const subject = publisher({
