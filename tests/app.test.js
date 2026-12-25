@@ -1907,14 +1907,14 @@ describe('society app', () => {
 
     const report = await chair.get('/admin/financial-close/' + period.id + '/report');
     assert.equal(report.status, 200);
-    assert.match(report.headers.get('content-type'), /text\\/html/);
+    assert.match(report.headers.get('content-type'), /text\/html/);
     assert.match(report.text, /Annual financial close evidence pack/);
     assert.match(report.text, /Audit &amp; AGM evidence index|Audit & AGM evidence index/);
     assert.match(report.text, /EXPERT_CONFIRMATION_REQUIRED/);
     assert.match(report.text, /DOC-DEMO-AGM-01/);
     assert.match(report.text, /not a statutory audit/i);
     assert.match(report.text, new RegExp(snapshotHash));
-    assert.doesNotMatch(report.text, /<script\\b/i);
+    assert.doesNotMatch(report.text, /<script\b/i);
     const htmlExportEvent = one(app.c.db, "SELECT payload FROM audit_log WHERE action='FINANCIAL_CLOSE_SNAPSHOT_EXPORTED' AND entity_id=? ORDER BY seq DESC LIMIT 1", String(period.id));
     assert.equal(JSON.parse(htmlExportEvent.payload).format, 'HTML');
     assert.equal((await member.get('/admin/financial-close/' + period.id + '/report')).status, 403);
