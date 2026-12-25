@@ -836,8 +836,8 @@ function resolveRequest(r) {
   }
   const activeJobs = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status IN ('OPEN','IN_PROGRESS')", id).n;
   if (activeJobs > 0) throw new UserError('Complete or cancel the linked maintenance work order(s) before resolving this member request.');
-  const awaitingAcceptance = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status='COMPLETED' AND closure_review_status='PENDING'", id).n;
-  if (awaitingAcceptance > 0) throw new UserError('The linked work order is awaiting independent acceptance before this request can be resolved.');
+  const awaitingAcceptance = one(r.c.db, "SELECT COUNT(*) AS n FROM work_orders WHERE member_request_id = ? AND status='COMPLETED' AND closure_review_status<>'VERIFIED'", id).n;
+  if (awaitingAcceptance > 0) throw new UserError('The linked work order has not been independently accepted. Review or re-submit it before resolving this request.');
   const resolvedAt = new Date().toISOString();
   transaction(r.c.db, () => {
     run(r.c.db, "UPDATE member_requests SET status = 'DONE', resolved_at = ? WHERE id = ? AND status = 'OPEN'", resolvedAt, id);
