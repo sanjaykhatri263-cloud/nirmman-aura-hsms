@@ -446,8 +446,11 @@ END;
 CREATE TRIGGER IF NOT EXISTS journal_entry_no_delete BEFORE DELETE ON journal_entries BEGIN
   SELECT RAISE(ABORT,'journal entries cannot be deleted');
 END;
-CREATE TRIGGER IF NOT EXISTS journal_posted_line_no_update BEFORE UPDATE ON journal_lines WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED') BEGIN
-  SELECT RAISE(ABORT,'posted journal lines are immutable');
+CREATE TRIGGER IF NOT EXISTS journal_posted_line_no_update BEFORE UPDATE ON journal_lines
+WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED')
+  OR NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=NEW.entry_id AND e.status='DRAFT')
+BEGIN
+  SELECT RAISE(ABORT,'journal lines may only be changed while attached to a draft entry');
 END;
 CREATE TRIGGER IF NOT EXISTS journal_posted_line_no_delete BEFORE DELETE ON journal_lines WHEN EXISTS (SELECT 1 FROM journal_entries e WHERE e.id=OLD.entry_id AND e.status='POSTED') BEGIN
   SELECT RAISE(ABORT,'posted journal lines are immutable');
