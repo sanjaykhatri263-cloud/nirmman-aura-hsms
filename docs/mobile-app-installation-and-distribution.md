@@ -22,7 +22,7 @@ Do not publish an APK from an unknown source or ask residents to enable Android 
 - Product display name: **ClearBlock**. Society deployment label: **Nirmman Aura**.
 - Provide a recognisable, legible launcher icon and launch/splash treatment using approved brand assets.
 - After first successful sign-in, explain how to install the app when the platform supports it. Do not repeatedly nag users who dismissed the prompt.
-- On Android, use the browser's supported install prompt only when its installability criteria are met; otherwise show concise browser-specific instructions.
+- On Android, use the browser's supported install prompt only when its installability criteria are met; otherwise show concise Chrome menu instructions for Install app / Add to Home screen. Hide fallback guidance once the app is installed or the native prompt is available.
 - On iPhone/iPad, provide Safari-specific Add to Home Screen guidance; do not display a false native install prompt.
 - After installation, open in standalone mode where supported, preserve safe navigation and provide a clear sign-out/account-switch path for shared devices.
 - The app must remain usable by stakeholders who choose not to install it.
