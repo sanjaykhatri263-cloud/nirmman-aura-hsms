@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit.js';
+import { appendMemberRequestEvent, listMemberRequestEventsForResident } from '../member-request-events.js';
 import { istDate } from '../dates.js';
 import { many, one, run, transaction } from '../db.js';
 import { addDocumentVersion, confirmFields, documentCompleteness, readDocument, REQUIRED_FLAT_DOCS, storeNewDocument } from '../documents.js';
@@ -661,6 +662,14 @@ function acknowledgeNotice(r) {
   flashRedirect(r, '/me/notices', 'ok', 'Your acknowledgement has been recorded.');
 }
 
+function requestEventTimeline(events, legacyNote, legacyUpdatedAt) {
+  const latestProgress = [...events].reverse().find((event) => event.event_type === 'PROGRESS_UPDATED');
+  const showLegacyNote = Boolean(legacyNote && (!latestProgress || latestProgress.member_message !== legacyNote));
+  const labels = { REQUEST_RECEIVED: 'Request received', OWNER_ASSIGNED: 'Office owner assigned', PROGRESS_UPDATED: 'Office update', WORK_ORDER_LINKED: 'Maintenance job linked', WORK_ORDER_STATUS_CHANGED: 'Maintenance job update', RESOLVED: 'Request resolved' };
+  if (events.length) return html`${showLegacyNote ? html`<div class="request-progress-legacy"><strong>Earlier saved progress note</strong><p>${legacyNote}</p>${legacyUpdatedAt ? html`<small class="muted">Updated ${fmtDateTime(legacyUpdatedAt)}</small>` : ''}<p class="muted">This note predates the recorded event history.</p></div>` : ''}<ol class="request-progress-timeline">${events.map((event) => html`<li><strong>${labels[event.event_type] ?? 'Request update'}</strong><p>${event.member_message}</p><small class="muted">${fmtDateTime(event.created_at)}</small></li>`)}</ol>`;
+  if (legacyNote) return html`<div class="request-progress-legacy"><strong>Latest saved update</strong><p>${legacyNote}</p>${legacyUpdatedAt ? html`<small class="muted">Updated ${fmtDateTime(legacyUpdatedAt)}</small>` : ''}<p class="muted">Earlier event history is not available for this older request.</p></div>`;
+  return html`<p class="muted">No progress events have been recorded yet.</p>`;
+}
 function requestsPage(r) {
   needFlat(r);
   const mine = many(r.c.db, `SELECT q.*, f.id AS feedback_id, f.rating AS feedback_rating, f.comment AS feedback_comment,
@@ -669,6 +678,13 @@ function requestsPage(r) {
       (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
     FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id = q.id
     WHERE q.user_id = ? ORDER BY q.id DESC LIMIT 50`, r.user.id);
+  const eventRows = listMemberRequestEventsForResident(r.c.db, mine.map((q) => q.id), r.user.id);
+  const eventsByRequest = new Map();
+  for (const event of eventRows) {
+    const items = eventsByRequest.get(event.request_id) ?? [];
+    items.push(event);
+    eventsByRequest.set(event.request_id, items);
+  }
   render(r, {
     title: 'Requests',
     body: html`
@@ -704,13 +720,13 @@ function requestsPage(r) {
       })}
       <h2>Your requests</h2>
       ${table(
-        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }, { label: 'Your feedback' }],
+        [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Progress timeline' }, { label: 'Your feedback' }],
         mine.map((q) => [
           fmtDate(q.created_at.slice(0, 10)),
           labelOf(REQUEST_LABEL, q.kind),
           html`${badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')}${q.resolved_at ? html`<br><small>Resolved ${fmtDate(q.resolved_at.slice(0,10))}</small>` : ''}`,
           q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked',
-          html`${q.progress_note || 'No progress update yet'}${q.updated_at ? html`<br><small>Updated ${fmtDate(q.updated_at.slice(0, 10))}</small>` : ''}`,
+          requestEventTimeline(eventsByRequest.get(q.id) ?? [], q.progress_note, q.updated_at),
           q.feedback_id
             ? html`${badge('Feedback submitted','good')}<br><small>Rating: ${q.feedback_rating}/5</small>${q.feedback_comment ? html`<br>${q.feedback_comment}` : ''}`
             : q.status === 'DONE'
@@ -739,16 +755,17 @@ function postRequest(r) {
   if (body.length < 10) throw new UserError('Describe the request in at least 10 characters.');
   if (body.length > 2000) throw new UserError('Keep the request under 2,000 characters.');
   transaction(r.c.db, () => {
+    const now = new Date().toISOString();
     const { lastId } = run(
       r.c.db,
       'INSERT INTO member_requests (flat_id, user_id, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      flat.id,
-      r.user.id,
-      kind,
-      body,
-      'OPEN',
-      new Date().toISOString(),
+      flat.id, r.user.id, kind, body, 'OPEN', now,
     );
+    appendMemberRequestEvent(r.c.db, {
+      requestId: lastId, eventType: 'REQUEST_RECEIVED', actorUserId: r.user.id,
+      memberMessage: 'Your request was received by the society office.',
+      eventKey: `request:${lastId}:received`, createdAt: now,
+    });
     appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST', entity: 'member_requests', entityId: lastId, payload: { kind } });
   });
   flashRedirect(r, '/me/requests', 'ok', 'Sent to the office. You can see its status here.');
@@ -793,11 +810,19 @@ function exportData(r) {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { id: d.id, doc_type: d.doc_type, title: d.title, scope: d.scope, status: d.status, current_version: d.current_version, expiry_date: d.expiry_date, created_at: d.created_at, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
-  const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
+  const requests = many(db, `SELECT q.id, q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
     f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at,
     (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
     (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
     FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
+  const requestEvents = listMemberRequestEventsForResident(db, requests.map((q) => q.id), r.user.id);
+  const eventsByRequest = new Map();
+  for (const event of requestEvents) {
+    const items = eventsByRequest.get(event.request_id) ?? [];
+    items.push(event);
+    eventsByRequest.set(event.request_id, items);
+  }
+  const requestsWithEvents = requests.map((request) => ({ ...request, events: eventsByRequest.get(request.id) ?? [] }));
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
@@ -806,7 +831,7 @@ function exportData(r) {
     payments: ownerOrCoOwner ? st.payments.map((p) => ({ receipt_no: p.receipt_no, received_on: p.received_on, amount_paise: p.amount_paise, mode: p.mode, purpose: p.purpose, status: p.status })) : [],
     deposits: ownerOrCoOwner ? st.deposits.map((d) => ({ kind: d.kind, received_on: d.received_on, amount_paise: d.amount_paise, status: d.status, refunded_on: d.refunded_on })) : [],
     documents,
-    requests,
+    requests: requestsWithEvents,
   };
   appendAudit(db, { actorId: r.user.id, action: 'MEMBER_EXPORT', entity: 'users', entityId: r.user.id, payload: { bills: payload.bills.length } });
   sendDownload(r.res, {

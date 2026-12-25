@@ -158,39 +158,42 @@ test('migrate fails safely when WAL truncation is blocked by a concurrent reader
   }
 });
 
-test('schema v46 upgrades without inferring legacy uploader relationships from current roles', async () => {
-  const dir = await makeTempDir('clearblock-legacy-relationship-migration-');
+test('schema v48 upgrades v46 without inferring legacy uploader relationships across role changes', async () => {
+  const dir = await makeTempDir('clearblock-v48-migration-');
   const dbPath = join(dir, 'hsms.db');
   const db = openDatabase(dbPath);
   try {
     migrate(db);
+    // Recreate the v46 shape: no upload-time relationship snapshot and no v48 event ledger.
+    db.exec('ALTER TABLE documents DROP COLUMN uploader_relation_at_upload');
+    db.exec('DROP TABLE member_request_events');
     db.exec('PRAGMA user_version = 46');
 
     const flatId = run(db, "INSERT INTO flats (wing,number,carpet_sqft,occupancy,active) VALUES ('A','201',650,'OWNER_OCCUPIED',1)").lastId;
     const tenantId = run(db, "INSERT INTO users (name,role,relation,flat_id,active,created_at) VALUES ('Legacy Tenant','MEMBER','TENANT',?,1,'2026-01-01T00:00:00Z')", flatId).lastId;
     const officeId = run(db, "INSERT INTO users (name,role,relation,flat_id,active,created_at) VALUES ('Legacy Office','SECRETARY',NULL,?,1,'2026-01-01T00:00:00Z')", flatId).lastId;
 
-    const legacyTenantDoc = run(db, "INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,uploader_relation_at_upload,status,current_version,created_at) VALUES (?,'FLAT','LEASE_AGREEMENT','Legacy Lease',?,NULL,'UPLOADED',1,'2026-01-01T00:00:00Z')", flatId, tenantId).lastId;
-    const legacyOfficeDoc = run(db, "INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,uploader_relation_at_upload,status,current_version,created_at) VALUES (?,'FLAT','SHARE_CERTIFICATE','Legacy Share Cert',?,NULL,'VERIFIED',1,'2026-01-01T00:00:00Z')", flatId, officeId).lastId;
+    const legacyTenantDoc = run(db, "INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,status,current_version,created_at) VALUES (?,'FLAT','LEASE_AGREEMENT','Legacy Lease',?,'UPLOADED',1,'2026-01-01T00:00:00Z')", flatId, tenantId).lastId;
+    const legacyOfficeDoc = run(db, "INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,status,current_version,created_at) VALUES (?,'FLAT','SHARE_CERTIFICATE','Legacy Share Cert',?,'VERIFIED',1,'2026-01-01T00:00:00Z')", flatId, officeId).lastId;
 
-    // Upgrading the old schema preserves both upload-time relationships as unknown.
     migrate(db);
     assert.equal(one(db, 'PRAGMA user_version').user_version, SCHEMA_VERSION);
     assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', legacyTenantDoc).uploader_relation_at_upload, null);
     assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', legacyOfficeDoc).uploader_relation_at_upload, null);
 
-    // A later role change must not rewrite the historical upload-time snapshot.
+    // A later change to either account's current relationship cannot rewrite upload history.
     run(db, "UPDATE users SET role='MEMBER', relation='OWNER' WHERE id = ?", tenantId);
     run(db, "UPDATE users SET role='MEMBER', relation='TENANT' WHERE id = ?", officeId);
     migrate(db);
     assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', legacyTenantDoc).uploader_relation_at_upload, null);
     assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', legacyOfficeDoc).uploader_relation_at_upload, null);
 
-    // A legacy/interrupted migration marker cannot trigger a role-based backfill.
+    // A stale v47 backfill marker must not infer missing upload-time history after v48.
     const lateDoc = run(db, "INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,uploader_relation_at_upload,status,current_version,created_at) VALUES (?,'FLAT','OTHER','Interrupted Row',?,NULL,'UPLOADED',1,'2026-01-02T00:00:00Z')", flatId, tenantId).lastId;
     run(db, "DELETE FROM meta WHERE key = 'migration:v47_uploader_relation_backfilled'");
     migrate(db);
     assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', lateDoc).uploader_relation_at_upload, null);
+    assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

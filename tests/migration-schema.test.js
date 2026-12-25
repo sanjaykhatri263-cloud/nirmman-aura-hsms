@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v47 adds procurement decision lineage and preserves committee controls and legacy migration history',()=>{
+test('schema v48 adds request history while preserving procurement controls and legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -16,7 +16,7 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,47);
+  assert.equal(one(db,'PRAGMA user_version').user_version,48);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(db.prepare('PRAGMA table_info(procurement_requests)').all().some(column=>column.name==='resolution_id'));
   assert.ok(db.prepare('PRAGMA index_list(procurement_requests)').all().some(index=>index.name==='procurement_requests_resolution_idx'));
@@ -25,6 +25,10 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   assert.ok(db.prepare('PRAGMA table_info(vouchers)').all().some(column=>column.name==='vendor_id'));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='vendor_invoice_voucher_links'"));
   assert.ok(db.prepare('PRAGMA table_info(member_requests)').all().some(column=>column.name==='resolved_at'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index=>index.name==='member_request_events_history_idx'));
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_update'").get());
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name='member_request_events_no_delete'").get());
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_feedback'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='notice_acknowledgements'"));
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='utility_invoice_lines'"));
@@ -61,9 +65,42 @@ test('schema v47 adds procurement decision lineage and preserves committee contr
   migrate(db);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,47);
+  assert.equal(one(db,'PRAGMA user_version').user_version,48);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-MEMBER'").entity,'MEMBERS');
+});
+
+test('schema v48 composes after the v47 document snapshot migration and is idempotent', () => {
+  db = openDatabase(':memory:');
+  db.exec('PRAGMA user_version = 47');
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.ok(db.prepare('PRAGMA table_info(documents)').all().some(column => column.name === 'uploader_relation_at_upload'));
+  assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='member_request_events'"));
+  assert.ok(db.prepare('PRAGMA index_list(member_request_events)').all().some(index => index.name === 'member_request_events_history_idx'));
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.equal(one(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='member_request_events'").n, 1);
+});
+
+test('v46-shaped database upgrades without inferring legacy uploader relationships or inventing request events', () => {
+  db = openDatabase(':memory:');
+  migrate(db);
+  const flatId = run(db, "INSERT INTO flats (wing, number) VALUES ('M', '601')").lastId;
+  const uploaderId = run(db, "INSERT INTO users (name, role, relation, flat_id, created_at) VALUES ('Legacy Tenant', 'MEMBER', 'TENANT', ?, '2025-01-01T00:00:00.000Z')", flatId).lastId;
+  const documentId = run(db, "INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, created_at) VALUES (?, 'FLAT', 'OTHER', 'Legacy tenant document', ?, '2025-01-02T00:00:00.000Z')", flatId, uploaderId).lastId;
+  const requestId = run(db, "INSERT INTO member_requests (user_id,kind,body,status,created_at) VALUES (?,'GRIEVANCE','Old request without event history','OPEN','2025-01-01T00:00:00.000Z')", uploaderId).lastId;
+  run(db, "UPDATE users SET relation = 'OWNER' WHERE id = ?", uploaderId);
+  db.exec('ALTER TABLE documents DROP COLUMN uploader_relation_at_upload');
+  db.exec('DROP TABLE member_request_events');
+  db.exec('PRAGMA user_version = 46');
+  migrate(db);
+  assert.equal(one(db, 'PRAGMA user_version').user_version, 48);
+  assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', documentId).uploader_relation_at_upload, null);
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ?', requestId).n, 0);
+  migrate(db);
+  assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE id = ?', documentId).uploader_relation_at_upload, null);
+  assert.equal(one(db, 'SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ?', requestId).n, 0);
 });

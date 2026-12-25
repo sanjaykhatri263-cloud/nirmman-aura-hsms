@@ -606,6 +606,9 @@ describe('society app', () => {
     const sent = await member.post('/me/requests', { _csrf: csrfOf(page.text), kind: 'CORRECTION', body });
     assert.equal(sent.status, 303);
     assert.equal(sent.location, '/me/requests');
+    const request = one(app.c.db, 'SELECT id FROM member_requests WHERE body = ?', body);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'REQUEST_RECEIVED'", request.id).n, 1);
+    assert.match((await member.get('/me/requests')).text, /Request received/);
   });
 
   test('flat 360 view connects ownership, logins, documents and service history without changing records', async () => {
@@ -628,13 +631,22 @@ describe('society app', () => {
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
     assert.equal(request.status, 'OPEN');
-    run(app.c.db, 'UPDATE member_requests SET created_at = ? WHERE id = ?', new Date(Date.now() - 10 * 86400000).toISOString(), request.id);
+    run(app.c.db, 'UPDATE member_requests SET created_at = ?, progress_note = ?, updated_at = ? WHERE id = ?', new Date(Date.now() - 10 * 86400000).toISOString(), 'Legacy progress note retained from before the timeline rollout.', new Date().toISOString(), request.id);
     const page = await chair.get('/admin/requests');
     assert.equal(page.status, 200);
     assert.match(page.text, /Society service desk/);
     assert.match(page.text, /The carpet area on my flat record looks wrong/);
     assert.match(page.text, /Needs triage/);
     assert.match(page.text, /Open 7\+ days/);
+    assert.match(page.text, /Request timeline/);
+    assert.match(page.text, /Request received/);
+    const auditorPage = await auditor.get('/admin/requests');
+    assert.equal(auditorPage.status, 200, 'auditors retain read access to the service desk');
+    assert.doesNotMatch(auditorPage.text, /Mark resolved/);
+    const deniedResolve = await auditor.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(auditorPage.text) });
+    assert.equal(deniedResolve.status, 403);
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'OPEN');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)).n, 0);
     const chairId = one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id;
     const memberPage = await member.get('/me/requests');
     const forbidden = await member.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(memberPage.text), assignee_user_id: String(chairId) });
@@ -642,6 +654,11 @@ describe('society app', () => {
     const assigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(page.text), assignee_user_id: String(chairId) });
     assert.equal(assigned.status, 303);
     assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'OWNER_ASSIGNED'", request.id).n, 1);
+    const memberHistory = await member.get('/me/requests');
+    assert.match(memberHistory.text, /Earlier saved progress note/);
+    assert.match(memberHistory.text, /Legacy progress note retained from before the timeline rollout/);
+    assert.ok(memberHistory.text.indexOf('Legacy progress note retained from before the timeline rollout') < memberHistory.text.indexOf('Request received'));
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_ASSIGNED' AND entity_id = ?", String(request.id)));
     const personalQueue = await chair.get('/admin/my-work');
     assert.match(personalQueue.text, /The carpet area on my flat record looks wrong/);
@@ -695,9 +712,11 @@ describe('society app', () => {
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_PROGRESS_UPDATED' AND entity_id = ?", String(progressRequest.id)));
     const memberStatus = await member.get('/me/requests');
     assert.match(memberStatus.text, /The ownership and area records are being checked/);
-    assert.match(memberStatus.text, /Latest office update/);
+    assert.match(memberStatus.text, /Progress timeline/);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'PROGRESS_UPDATED'", progressRequest.id).n, 1);
     const memberExport = await member.get('/me/export.json');
     assert.match(memberExport.text, /progress_note/);
+    assert.match(memberExport.text, /\"events\": \[/);
     const closeAgain = await chair.post(`/admin/requests/${progressRequest.id}/done`, { _csrf: csrfOf(progressPage.text) });
     assert.equal(closeAgain.status, 303);
     assert.match((await chair.get('/admin/requests')).text, /Closed/);
@@ -730,6 +749,7 @@ describe('society app', () => {
     const linkedJob = one(app.c.db, 'SELECT id, status, member_request_id FROM work_orders WHERE member_request_id = ?', maintenanceRequest.id);
     assert.ok(linkedJob);
     assert.equal(linkedJob.status, 'OPEN');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'WORK_ORDER_LINKED'", maintenanceRequest.id).n, 1);
     const requestDesk = await chair.get('/admin/requests');
     assert.match(requestDesk.text, /Create linked work order|1 job\(s\)/);
     assert.match(requestDesk.text, new RegExp(`${linkedJob.id}:OPEN`));
@@ -752,10 +772,17 @@ describe('society app', () => {
     });
     assert.equal(completedLinked.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM work_orders WHERE id = ?', linkedJob.id).status, 'COMPLETED');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'WORK_ORDER_STATUS_CHANGED'", maintenanceRequest.id).n, 2);
+    const memberAfterWork = await member.get('/me/requests');
+    assert.match(memberAfterWork.text, /maintenance job has been marked complete/i);
+    assert.doesNotMatch(memberAfterWork.text, /Technician inspected the pump/);
+    assert.doesNotMatch(memberAfterWork.text, /4500/);
     const resolvedAfterJob = await chair.get('/admin/requests');
     const requestResolved = await chair.post(`/admin/requests/${maintenanceRequest.id}/done`, { _csrf: csrfOf(resolvedAfterJob.text) });
     assert.equal(requestResolved.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', maintenanceRequest.id).status, 'DONE');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM member_request_events WHERE request_id = ? AND event_type = 'RESOLVED'", maintenanceRequest.id).n, 1);
+    assert.match((await member.get('/me/requests')).text, /Request resolved/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_CREATED' AND entity_id = ?", String(linkedJob.id)));
   });
 
