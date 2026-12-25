@@ -50,6 +50,8 @@ jobs:
           # Planner output is untrusted proposal data; this lane validates schema and admission only.
           - lane: task-planner
             test_file: task-planner.test.js
+          - lane: gemini-provider
+            test_file: gemini-provider.test.js
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

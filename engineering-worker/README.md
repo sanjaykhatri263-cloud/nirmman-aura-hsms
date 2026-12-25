@@ -91,3 +91,7 @@ This is **not yet a live sandbox integration**: no Render Sandbox SDK adapter is
 ## Provider-neutral planning boundary (new, mock-only)
 
 `src/task-planner.js` adds a provider adapter contract and deterministic mock provider. It passes only bounded issue fields as JSON data alongside a policy prompt that treats issue text as untrusted input. Provider output is strictly schema-checked, size-limited and path-validated; arbitrary command fields and credential paths are rejected. The result is a proposal only (`applied=false`, `executed=false`, `published=false`). No live model provider, API credential, patch application, shell execution or PR publication is wired.
+
+## Opt-in Gemini planner adapter (new, disabled by default)
+
+`src/gemini-provider.js` adds a provider adapter for Gemini structured JSON planning. It requires explicit `enabled: true`, a caller-supplied API key, and a bounded per-instance call budget (1–20); it has bounded input/output and timeout settings, sends the key only in the request header, and withholds provider response bodies from errors. It has no patch, GitHub, shell, filesystem or execution capabilities. Tests use an injected fake fetch and make no network calls. No API key is configured and the adapter is not activated; API credentials and billing require founder approval.
