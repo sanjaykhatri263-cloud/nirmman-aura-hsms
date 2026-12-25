@@ -34,7 +34,9 @@ function labelsOf(issue) {
   if (!Array.isArray(issue.labels)) return new Set();
   return new Set(issue.labels.map((label) =>
     typeof label === 'string' ? label : label?.name,
-  ).filter(Boolean));
+  ).filter((label) => typeof label === 'string')
+    .map((label) => label.trim().toLowerCase())
+    .filter(Boolean));
 }
 
 function section(body, heading) {
