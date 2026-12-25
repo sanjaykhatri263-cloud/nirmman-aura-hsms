@@ -1308,7 +1308,7 @@ describe('society app', () => {
     assert.match(memberStatement.text, /matched by/);
     const bankCsv = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101') + '/export');
     assert.equal(bankCsv.status, 200);
-    assert.match(bankCsv.text, /bank-statement\\.csv/);
+    assert.match(bankCsv.text, /bank-statement\.csv/);
     assert.match(bankCsv.text, /SHA-256/);
     assert.match(bankCsv.text, /bank line/i);
     const memberSelfStatement = await b101.get('/me/statement');
