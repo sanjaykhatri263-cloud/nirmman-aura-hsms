@@ -89,3 +89,10 @@ The long-running poller is read-only. The coordinator, mock executor and publish
 Resource limits are bounded (default: 10-minute wall clock, 2 GiB memory, 4 GiB disk). The create request contains no credentials. Results are validated for exact command identity and order. The returned result is explicitly non-publishable and does not represent a repository change.
 
 The new `sandbox-contract` CI lane tests deny-all enforcement, fixed command IDs, lease loss, malformed results, ineligible-task rejection and cleanup on success/failure. All tests use an in-memory synthetic adapter. **No real sandbox, process runner, model provider, network access, GitHub write or paid infrastructure is implemented or activated.** A production adapter still needs independent security review and founder approval before provisioning or use.
+
+
+## Model proposal contract (new, mock-tested; no live provider)
+
+`src/model-contract.js` defines an injected provider interface for a future model adapter. It passes issue content as explicitly untrusted task data, limits request/output tokens, bounds file count and bytes, validates strict response shapes, rejects path traversal and protected society/security/backup paths, and restricts proposed paths by task type. The result is a proposal only: it does not write files, execute commands, change the repository or become publishable. The module makes no network calls and reads no credentials.
+
+`test/model-contract.test.js` covers untrusted issue text, ineligible tasks, path traversal, protected files, task-type path boundaries, duplicate paths, token-budget violations and output-size limits. Tests use an injected synthetic provider. **No live model provider, API credential or paid model usage is configured.** This is a contract, not prompt-injection-proofing; a real provider adapter still requires independent review, sandboxed execution and explicit founder approval for credentials/spend.
