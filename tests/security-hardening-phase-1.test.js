@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { createNotifier } from '../src/notify.js';
 import { buildCsvTemplate } from '../src/migration.js';
 import { run, one, migrate } from '../src/db.js';
+import { documentCompleteness } from '../src/documents.js';
 import { makeTempDir, openTestDb, seedSociety } from './helpers.js';
 import { buildCorrectionReport, buildWarningReport } from '../src/migration-core.js';
 
@@ -111,4 +112,37 @@ test('migration correction and warning reports use the shared formula-safe CSV e
   const warning = buildWarningReport([{ row: 3, code: 'WARN', message: '\n=1+1' }]);
   assert.match(correction, /'   =1\+1/);
   assert.match(warning, /'\n=1\+1/);
+});
+
+
+test('unknown legacy uploader relationships stay unknown and are excluded from owner completeness', async () => {
+  const dir = await makeTempDir('clearblock-legacy-document-privacy-');
+  const db = openTestDb(dir);
+  try {
+    seedSociety(db);
+    const flatId = one(db, 'SELECT id FROM flats ORDER BY id LIMIT 1').id;
+    const ownerId = run(db, `INSERT INTO users (name, role, relation, flat_id, created_at)
+      VALUES ('Privacy Test Owner', 'MEMBER', 'OWNER', ?, ?)`, flatId, new Date().toISOString()).lastId;
+    const tenantId = run(db, `INSERT INTO users (name, role, relation, flat_id, created_at)
+      VALUES ('Privacy Test Tenant', 'MEMBER', 'TENANT', ?, ?)`, flatId, new Date().toISOString()).lastId;
+    const now = new Date().toISOString();
+
+    run(db, `INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, uploader_relation_at_upload, created_at)
+      VALUES (?, 'FLAT', 'AGREEMENT_FOR_SALE', 'Legacy unknown relationship', ?, NULL, ?)`, flatId, tenantId, now);
+    run(db, `INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, uploader_relation_at_upload, created_at)
+      VALUES (?, 'FLAT', 'POSSESSION_LETTER', 'Explicit owner upload', ?, 'OWNER', ?)`, flatId, ownerId, now);
+
+    // Re-running startup migration must never infer an old upload's relationship from today's user role.
+    migrate(db);
+    assert.equal(one(db, 'SELECT uploader_relation_at_upload FROM documents WHERE title = ?', 'Legacy unknown relationship').uploader_relation_at_upload, null);
+
+    const completeness = documentCompleteness(db, flatId, 'OWNER', ownerId);
+    assert.ok(!completeness.uploadedNotVerified.includes('AGREEMENT_FOR_SALE'),
+      'an unknown legacy upload is not counted as an owner-visible document');
+    assert.ok(completeness.uploadedNotVerified.includes('POSSESSION_LETTER'),
+      'an explicitly recorded owner upload remains visible');
+    assert.ok(completeness.missing.includes('AGREEMENT_FOR_SALE'));
+  } finally {
+    db.close();
+  }
 });
