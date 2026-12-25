@@ -53,7 +53,7 @@ function allowedPath(path, taskType) {
 
 function validateProposal(proposal, taskType, limits) {
   if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)
-    || Object.keys(proposal).sort().join(',') !== 'files,summary,status'
+    || Object.keys(proposal).sort().join(',') !== 'files,status,summary'
     || proposal.status !== 'proposed' || typeof proposal.summary !== 'string'
     || proposal.summary.trim().length < 1 || proposal.summary.length > 500
     || !Array.isArray(proposal.files) || proposal.files.length < 1
