@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,6 @@ const seedScript = fileURLToPath(new URL('../scripts/seed.js', import.meta.url))
 
 test('first-time seed does not embed or import a real committee roster', () => {
   // Static guard catches accidental reintroduction of the previously embedded personal names.
-  const { readFileSync } = await import('node:fs');
   const seedSource = readFileSync(seedScript, 'utf8');
   assert.doesNotMatch(seedSource, /SOURCE_ROSTER|COMMITTEE_ROSTER_SOURCE_IMPORTED/);
   assert.doesNotMatch(seedSource, /INSERT INTO committee_roster/i);
