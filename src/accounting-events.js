@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 const IDENTIFIER = /^[A-Z][A-Z0-9_]{1,39}$/;
 const EVENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,179}$/;
-const ISO_DAY = /^\\d{4}-\\d{2}-\\d{2}$/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
 /**
