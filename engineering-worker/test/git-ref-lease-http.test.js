@@ -183,6 +183,7 @@ test('HTTP-backed ref updates use force:false and reject stale sibling commits',
   const first = await storeA.acquire(305, 'builder-a');
   assert.equal(first.acquired, true);
 
+  assert.equal(await storeA.renew(305, 'builder-a', first.token), true);
   const patch = api.requests.findLast(request => request.method === 'PATCH');
   assert.equal(patch.body.force, false);
   assert.match(patch.path, /^\/git\/refs\/heads\/clearblock-worker-lease-issue-305$/);
