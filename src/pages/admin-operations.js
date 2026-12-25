@@ -246,6 +246,8 @@ function createWorkOrder(r) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       assetId, memberRequestId, vendorId, assigneeUserId, title, description, priority, estimate, istDate(), dueOn, r.user.id, now, now);
     appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_CREATED', entity: 'work_orders', entityId: saved.lastId, payload: { priority, assetId, vendorId, assigneeUserId, memberRequestId } });
+    if (memberRequestId) run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,work_order_id,created_at)
+      VALUES (?,'WORK_ORDER_CREATED','The office linked a maintenance job to your request.',?,?,?)`, memberRequestId, r.user.id, saved.lastId, now);
   });
   flashRedirect(r, '/admin/work-orders', 'ok', 'Work order created and added to the follow-up list.');
 }
@@ -253,7 +255,7 @@ function createWorkOrder(r) {
 function updateWorkOrderStatus(r) {
   requireUser(r, 'maintenance.manage');
   const id = idParam(r.params.id), next = text(r.fields.status, 30);
-  const work = one(r.c.db, 'SELECT id, status FROM work_orders WHERE id = ?', id);
+  const work = one(r.c.db, 'SELECT id, status, member_request_id FROM work_orders WHERE id = ?', id);
   const closureNote = text(r.fields.closure_note, 1500);
   if (next === 'COMPLETED' && !closureNote) throw new UserError('Add a short service report or completion evidence before closing this work order.');
   if (!work) throw new HttpError(404, 'Work order not found.');
@@ -261,8 +263,16 @@ function updateWorkOrderStatus(r) {
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id);
+    const changed = run(r.c.db, 'UPDATE work_orders SET status = ?, completed_on = ?, closure_note = CASE WHEN ? = \'COMPLETED\' THEN ? ELSE closure_note END, updated_at = ? WHERE id = ? AND status = ?', next, next === 'COMPLETED' ? istDate() : null, next, closureNote || null, now, id, work.status);
+    if (changed.changes !== 1) throw new UserError('The work order changed while you were updating it. Refresh and try again.');
     appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
+    if (work.member_request_id) {
+      const safeMessage = next === 'IN_PROGRESS' ? 'The linked maintenance job has started.'
+        : next === 'COMPLETED' ? 'The linked maintenance job is marked complete by the office; this does not itself confirm your satisfaction.'
+          : 'The linked maintenance job was cancelled by the office.';
+      run(r.c.db, `INSERT INTO member_request_events (request_id,event_type,member_message,actor_id,work_order_id,created_at)
+        VALUES (?,'WORK_ORDER_STATUS_CHANGED',?,?,?,?)`, work.member_request_id, safeMessage, r.user.id, id, now);
+    }
   });
   flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
 }
