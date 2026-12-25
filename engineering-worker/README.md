@@ -1,6 +1,6 @@
 # ClearBlock Coding Worker — queue monitor and execution foundations
 
-This directory contains the fail-closed task policy, read-only GitHub queue scanner, atomic Git-ref lease prototype, and a long-running Node.js queue-monitor process.
+This directory contains the fail-closed task policy, read-only GitHub queue scanner, atomic Git-ref lease prototype, bounded coordinator, default-off publisher boundary and mock-only task execution harness.
 
 ## Current runtime
 
@@ -12,27 +12,11 @@ GITHUB_OWNER=sanjaykhatri263-cloud GITHUB_REPO=nirmman-aura-hsms npm run worker:
 
 The worker polls open GitHub Issues and PRs every five minutes by default (configurable with `WORKER_POLL_INTERVAL_MS`), writes structured heartbeat/scan events to stdout, and handles SIGTERM/SIGINT cleanly. For a public repository it can read queue data without a token; the five-minute default stays within the unauthenticated API rate limit. Set `GITHUB_READ_TOKEN` only if authenticated read access is required.
 
-This first long-running runtime is intentionally **read-only**. It reports the next eligible task but does not claim it, invoke a model, write to GitHub, create branches/PRs, or execute repository code. This makes the process safe to host before the write-capable execution pipeline and approval controls are complete.
-
-## GitHub Actions queue scan
-
-`.github/workflows/clearblock-queue-scan.yml` runs one read-only scan every 15 minutes and supports manual dispatch. It uses the workflow's short-lived `GITHUB_TOKEN` with only Contents, Issues, and Pull Requests read permissions. It reports the oldest eligible task but cannot claim it, edit files, create branches, or open PRs.
-
-The scheduled workflow runs only after this workflow is present on the repository's default branch. It is therefore prepared on this feature branch but is not yet active on `main`. The long-running poller remains a separate optional hosting path; GitHub Actions is the lower-cost event/schedule-driven route.
-
-`.github/workflows/engineering-worker-tests.yml` runs five specialist test lanes in parallel (policy, queue scanner, lease store, GitHub queue client, and runtime). These are parallel verification jobs, not yet parallel AI coding agents.
+This first long-running runtime is intentionally **read-only**. It reports the next eligible task but does not claim it, invoke a model, write to GitHub, create branches/PRs, or execute repository code.
 
 ## Task admission contract
 
-A task is eligible only when all of these are true:
-
-1. It is an open GitHub Issue, not a pull request.
-2. A human has applied `worker:ready`.
-3. No blocker / founder-approval label is present.
-4. `## Worker classification` contains exactly an allow-listed `type` (`docs`, `tests`, `ui`, `refactor`, `dependency-patch`) and `risk: routine`.
-5. `## Acceptance criteria` contains at least one concrete list item.
-
-The model cannot self-assign a classification or override an approval label. Security, permissions, finance/accounting, destructive or real-data migrations, restore, production deployment, payments, external notifications, paid infrastructure and credential changes remain founder-controlled.
+A task is eligible only when it is an open GitHub Issue (not a PR), has a human-applied `worker:ready` label, has no blocker/founder-approval label, declares exactly one allow-listed type (`docs`, `tests`, `ui`, `refactor`, `dependency-patch`) and `risk: routine`, and has at least one concrete acceptance-criteria list item. The gate fails closed. Security, permissions, finance/accounting, destructive or real-data migrations, restore, production deployment, payments, external notifications, paid infrastructure and credential changes remain founder-controlled.
 
 The scanner reads open Issues and PRs, paginates issue results, excludes PR records returned by the Issues API, and fails closed if the issue scan is incomplete. It selects the oldest eligible task only when fewer than two PRs are open.
 
@@ -44,61 +28,56 @@ Lease changes create a commit whose parent is the exact lease-branch head that w
 
 This is a prototype coordination mechanism, not yet integrated into a write-capable queue controller. Lease branches are retained for auditability; automated cleanup is not implemented. The GitHub App will need narrowly scoped Contents read/write permission for this mechanism. That permission remains a founder approval gate.
 
-## Bounded multi-builder coordinator
+## Bounded coordinator and publisher
 
-`src/coordinator.js` adds a mock-driven orchestration boundary. One coordinator cycle reads the complete issue queue and open-PR count, admits only policy-approved routine issues, and reserves at most two independent issue leases. It reduces builder slots to the remaining two-PR capacity, skips tasks already leased by another coordinator, and releases each lease after execution.
+`src/coordinator.js` reads the complete issue queue and open-PR count, admits only policy-approved routine issues, and reserves at most two independent issue leases. It reduces builder slots to the remaining two-PR capacity, skips tasks already leased by another coordinator, and releases each lease after execution. Every executor receives `assertLeaseCurrent()`; stale leases block execution, and execution/release failures are surfaced.
 
-The executor is injected; this module does not invoke a model, spawn a process, write repository contents, publish a PR, or provision a sandbox. Each executor receives `assertLeaseCurrent()` and must call it immediately before any external side effect. A stale lease prevents execution; executor and release failures are surfaced in the cycle report rather than reported as success. A serialized publisher and stale-worker fencing are still required before any write-capable adapter is enabled.
+`src/publisher.js` provides a default-off draft publication boundary. It serializes calls, re-reads queue state, enforces the two-open-PR limit, checks issue eligibility and both task/global publisher leases immediately before an injected publication adapter. It has no built-in GitHub write adapter and returns `disabled` unless explicitly enabled. No live GitHub write is enabled.
 
-The coordinator's initial hard ceiling is two builders. Parallel test lanes do not themselves constitute multiple AI agents. The tests use synthetic issues and an in-memory lease double only.
+## Mock-only execution harness (new)
 
-## Serialized draft-publisher boundary
+`src/mock-executor.js` adds a deterministic execution boundary for tests. It maps each allow-listed task type to fixed **symbolic check IDs** (for example `tests:unit`); it does not invoke a shell, process, filesystem, model, Git client or network API. An injected mock runner returns structured results, which are validated for exact order, command identity and exit-code shape. The executor checks lease freshness before and after the checks and reports failures without creating artifacts or making work publishable.
 
-`src/publisher.js` provides a default-off draft publication boundary. It serializes calls within one Node.js process, re-reads the open issue queue and PR count inside the critical section, refuses publication at the fixed two-open-PR ceiling, checks that the issue remains open and routine-eligible, validates the task branch prefix (`clearblock/worker/issue-N/`), and checks the lease as the final awaited guard before calling an injected adapter. It accepts only a confirmed open, unmerged draft PR result.
+`test/mock-execution-e2e.test.js` exercises the complete synthetic path: queue admission → issue lease → mock checks → default-disabled publisher → lease release. It proves the adapter is not called and no repository change or PR is produced. This is an orchestration proof, **not** a real test-command runner or AI coding agent.
 
-The publisher has no built-in GitHub write adapter and returns `disabled` unless explicitly constructed with `enabled: true`. Founder-approval tasks are blocked because no trusted approver identity/authorization source is configured. It takes a durable global publisher lease on a reserved synthetic lease key (the maximum safe integer, outside the range of real GitHub issue numbers) and rechecks that lease immediately before the write; a process-local mutex also prevents in-process overlap. The durable lease uses the existing Git-ref lease store and therefore still requires separately approved GitHub Contents read/write permission. This boundary is not wired into the coordinator and does not enable any live GitHub writes.
+## GitHub Actions queue scan
 
-## Execution sandbox boundary
+`.github/workflows/clearblock-queue-scan.yml` runs a read-only scan every 15 minutes and supports manual dispatch. It uses short-lived `GITHUB_TOKEN` permissions limited to read-only repository/issue/PR data. The scheduled workflow becomes active only after merged to the repository's default branch.
 
-Agent-generated code must run in a disposable isolated sandbox, not in the long-running worker process. Render Sandboxes are currently in public beta. Every sandbox must explicitly use `deny-all` or a narrowly scoped HTTPS allowlist; the documented default for a new sandbox is allow-all. The Render API key stays in the worker environment and must never be copied into the sandbox. Sandbox provisioning and usage require separate approval.
+`.github/workflows/engineering-worker-tests.yml` runs nine specialist test lanes in parallel: policy, GitHub queue, Git-ref lease, runtime, queue scan, coordinator, publisher, mock executor and mock end-to-end orchestration. These are verification jobs, not AI coding agents.
 
 ## Verification
 
-Run from this directory with Node.js 22:
+Run the full worker suite with Node.js 22:
 
 ```sh
-node --test
+npm run worker:test
 ```
 
-Tests use deterministic in-memory Git Data API doubles. No live GitHub write, model credential, Render API key, sandbox, paid resource or production data is used.
+Or run a focused test file:
 
-## Parallel worker topology (planned)
+```sh
+node --test engineering-worker/test/mock-executor.test.js
+node --test engineering-worker/test/mock-execution-e2e.test.js
+```
 
-ClearBlock should scale through bounded specialist workers, not by allowing several agents to push to the same branch.
+Tests use synthetic issues and deterministic in-memory doubles. No live GitHub write, model credential, Render API key, sandbox, paid resource or production/member data is used.
 
-- **Coordinator (single authority):** scans the queue, applies the policy gate, checks open-PR capacity, and assigns task IDs.
-- **Builder lanes (parallel):** documentation, tests, UI, and behaviour-neutral refactors. Each task gets its own branch and issue lease; workers never share a working tree or task branch.
-- **Verification lane (parallel):** runs focused tests and static checks against each isolated candidate branch.
-- **Review lane (independent):** reviews the candidate diff and evidence; it cannot approve its own changes.
-- **Integration/publisher (serialized):** the only lane allowed to open/update PRs. It rechecks the two-open-PR limit immediately before publishing and refuses stale leases.
+## Isolation and approval boundaries
 
-Parallelism is bounded by available independent eligible issues, not a fixed worker count. The initial target is at most two concurrent builders plus one verification lane; increase only after lease contention, runner usage, and PR throughput are measured. One integration publisher prevents two builders from racing the global PR limit. If no independent tasks exist, workers stay idle rather than inventing work.
+Agent-generated code must eventually run in a disposable isolated sandbox, not in the long-running worker process. Any sandbox must explicitly use `deny-all` or a narrowly scoped HTTPS allowlist; never rely on an allow-all default. Sandbox provisioning and usage require separate approval. The Render API key must stay in the worker environment and never be copied into a sandbox.
 
-This topology is a design target, not an enabled autonomous coding system. The current queue monitor is read-only. GitHub write permissions, a model-provider credential/budget, and isolated execution remain separate founder approval gates. Until those gates are approved and the coordinator is tested, Actions jobs must not modify repository contents or publish PRs.
+The topology remains: one coordinator, at most two isolated builders, parallel verification, independent review, and one serialized integration publisher. No workers share a working tree or task branch. The PR ceiling remains two.
 
-## Not implemented yet
+## Not implemented / not activated
 
-- Integrating the coordinator with the production GitHub queue and lease client behind approved credentials.
-- Implementing bounded specialist builder lanes and a single serialized PR publisher.
+- Real model-provider adapter, usage/cost controls and prompt-injection containment.
+- Real fixed-command test runner in an isolated disposable sandbox.
+- Render Sandbox SDK integration, restricted file transfer and cleanup.
+- Lease renewal/fencing integrated into a real execution and publication lifecycle.
 - Trusted approver identity verification at label/event level.
-- Model-provider adapter, usage/cost limits and deterministic mock end-to-end flow.
-- Render Sandbox SDK integration, restricted file transfer and fixed-command test runner.
-- Retry/checkpoint orchestration, lease-aware PR publication and stale-worker fencing.
 - Independent reviewer handoff.
+- Production GitHub write adapter and narrow write credential.
 - Render background-worker service creation, paid compute approval and activation.
 
-## Always-on hosting
-
-`worker` is the correct Render service type for this poll loop: it is a continuously running process that pulls/polls work and does not need inbound HTTP traffic. The process emits a heartbeat/scan log on each poll; Render worker services do not expose an inbound health-check URL.
-
-The runtime is ready for a Render background-worker deployment, but **no Render service has been created or deployed**. Hosting requires choosing and approving a compute plan and recurring cost. The worker also remains read-only until a separate, explicitly approved GitHub write credential and the tested execution pipeline are available.
+The long-running poller is read-only. The coordinator, mock executor and publisher boundary are testable modules but are not wired into a live autonomous service. No Render service has been created or deployed.
