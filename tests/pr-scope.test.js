@@ -26,8 +26,21 @@ describe('pull request scope policy', () => {
     assert.match(validatePullRequest(event('Primary roadmap step: 7', 250, 151))[0], /exceeds 400/);
   });
 
-  test('accepts an oversized change only with a documented exception', () => {
-    assert.deepEqual(validatePullRequest(event('Primary roadmap step: 7\nDelivery exception: inseparable generated schema and matching fixture update', 250, 151)), []);
+  test('rejects an exception that omits why the work cannot be split', () => {
+    const body = 'Primary roadmap step: 7\nDelivery exception: inseparable generated schema and matching fixture update';
+    assert.match(validatePullRequest(event(body, 250, 151))[0], /why it cannot be split/);
+  });
+
+  test('rejects vague or duplicate oversized-change exceptions', () => {
+    const vague = 'Primary roadmap step: 7\nDelivery exception: this is a large change\nWhy it cannot be split: this is just not possible to split';
+    assert.match(validatePullRequest(event(vague, 250, 151))[0], /why it cannot be split/);
+    const duplicate = 'Primary roadmap step: 7\nDelivery exception: generated schema and matching fixture update are inseparable\nDelivery exception: another reason\nWhy it cannot be split: shared schema and fixture need one atomic compatibility change';
+    assert.match(validatePullRequest(event(duplicate, 250, 151))[0], /why it cannot be split/);
+  });
+
+  test('accepts an oversized change with a reason and split rationale', () => {
+    const body = 'Primary roadmap step: 7\nDelivery exception: generated schema and matching fixture update are inseparable\nWhy it cannot be split: separating these files would leave the generated schema and its required fixture inconsistent';
+    assert.deepEqual(validatePullRequest(event(body, 250, 151)), []);
   });
 
   test('rejects malformed GitHub change-count metadata', () => {
