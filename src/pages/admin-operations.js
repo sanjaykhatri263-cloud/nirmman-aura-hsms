@@ -203,7 +203,7 @@ function workOrdersPage(r) {
           ? html`<a href="/admin/vouchers">${w.linked_voucher_count} voucher(s)</a><br><small>Approved total: ${rs(w.approved_voucher_total || 0)}</small><br><small>${w.linked_voucher_refs}</small>`
           : can(r.user, 'voucher.manage') && w.status !== 'CANCELLED' ? html`<a class="button small" href="/admin/vouchers?work_order_id=${w.id}">Link payment voucher</a>` : 'No voucher linked',
         editable && ['OPEN', 'IN_PROGRESS'].includes(w.status)
-          ? html`${form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' }), field({ label: 'Evidence reference (required to complete)', name: 'closure_evidence_reference', placeholder: 'Service report / approved document reference' })}` })
+          ? html`${form({ action: `/admin/work-orders/${w.id}/status`, csrf: r.csrf, submit: 'Update', body: html`${field({ label: 'Move to', name: 'status', type: 'select', value: w.status, options: (w.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : ['COMPLETED', 'CANCELLED']).map((s) => ({ value: s, label: label(s) })) })}${field({ label: 'Completion evidence / service report (required to complete)', name: 'closure_note', type: 'textarea', rows: 2, placeholder: 'What was checked, repaired or verified?' }), field({ label: 'Evidence reference (required to complete)', name: 'closure_evidence_reference', placeholder: 'Service report / approved document reference' })}` })}${workOrderActivityForm(r,w)}`
           : w.status==='COMPLETED' && w.closure_review_status==='PENDING' && can(r.user,'governance.manage') && w.completed_by!==r.user.id
             ? form({action:'/admin/work-orders/'+w.id+'/review',csrf:r.csrf,submit:'Review completion',body:field({label:'Decision',name:'decision',type:'select',options:[{value:'VERIFIED',label:'Accept completion'},{value:'RETURNED',label:'Return for more work'}]})+field({label:'Inspection / review note',name:'review_note',type:'textarea',required:true,rows:2})})
             : w.status==='COMPLETED' && w.closure_review_status==='PENDING' && w.completed_by===r.user.id ? 'Submitted by you · another authorised officer must review' : '—']),
@@ -263,7 +263,7 @@ function updateWorkOrderStatus(r) {
   const closureNote = text(r.fields.closure_note, 1500);
   const evidenceReference = text(r.fields.closure_evidence_reference, 240);
   if (!work) throw new HttpError(404, 'Work order not found.');
-  if (next === 'COMPLETED' && (!closureNote || !evidenceReference)) throw new UserError('Add a completion report and evidence reference before submitting for independent acceptance.');
+  if (next === 'COMPLETED' && (!closureNote || !evidenceReference)) throw new UserError('Add a short service report or completion evidence, plus an evidence reference, before submitting for independent acceptance.');
   const allowed = work.status === 'OPEN' ? ['IN_PROGRESS', 'CANCELLED'] : work.status === 'IN_PROGRESS' ? ['COMPLETED', 'CANCELLED'] : [];
   if (!allowed.includes(next)) throw new UserError('That status change is not allowed. Refresh the page and choose the next available step.');
   const now = new Date().toISOString();
