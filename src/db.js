@@ -1057,19 +1057,9 @@ export function migrate(db) {
   if (!documentColumns.includes('uploader_relation_at_upload')) {
     db.exec('ALTER TABLE documents ADD COLUMN uploader_relation_at_upload TEXT');
   }
-  // One-time atomic backfill (schema v47): the meta marker is written in the same transaction
-  // as the backfill so an interrupted migration retries cleanly, while later startups never
-  // overwrite NULL on post-v47 office/admin uploads if that account later changes role.
-  const v47BackfillKey = 'migration:v47_uploader_relation_backfilled';
-  if (!getMeta(db, v47BackfillKey)) {
-    transaction(db, () => {
-      db.exec(`UPDATE documents SET uploader_relation_at_upload = (
-        SELECT relation FROM users WHERE users.id = documents.uploaded_by
-      ) WHERE uploader_relation_at_upload IS NULL
-        AND (SELECT relation FROM users WHERE users.id = documents.uploaded_by) IS NOT NULL`);
-      setMeta(db, v47BackfillKey, '1');
-    });
-  }
+  // Do not infer historical uploader relationships from a user's current role.
+  // Legacy rows remain NULL and are treated as unknown by document visibility checks.
+  // New uploads record the relationship in storeNewDocument at upload time.
   // Remove legacy plaintext login codes during every database upgrade/startup, including
   // maintenance-script and notifier-override paths. secure_delete is enabled before this write.
   // Persist the pending-checkpoint marker in the same transaction as the scrub so an
