@@ -49,7 +49,7 @@ function ownDocument(r, id) {
   if (!doc) throw new HttpError(404, 'Document not found');
   const relation = currentRelation(r);
   const ownerOrCoOwner = relation === 'OWNER' || relation === 'CO_OWNER';
-  const ownerDocument = ownerOrCoOwner && !['TENANT', 'FAMILY'].includes(doc.uploader_relation_at_upload);
+  const ownerDocument = ownerOrCoOwner && ['OWNER', 'CO_OWNER'].includes(doc.uploader_relation_at_upload);
   const personalDocument = doc.uploaded_by === r.user.id;
   if (!ownerDocument && !personalDocument) throw new HttpError(404, 'Document not found');
   return doc;
@@ -61,7 +61,7 @@ function flatDocumentsVisibleTo(r, flatId) {
   if (relation === 'OWNER' || relation === 'CO_OWNER') {
     return many(r.c.db, `SELECT d.* FROM documents d
       WHERE d.flat_id = ? AND d.scope = 'FLAT'
-        AND (COALESCE(d.uploader_relation_at_upload, '') NOT IN ('TENANT','FAMILY') OR d.uploaded_by = ?)
+        AND (d.uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR d.uploaded_by = ?)
       ORDER BY d.created_at DESC, d.id DESC`, flatId, r.user.id);
   }
   return many(r.c.db, "SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ? ORDER BY created_at DESC, id DESC", flatId, r.user.id);
@@ -75,7 +75,7 @@ function readableDocument(r, id) {
   const ownFlat = doc !== null && doc.scope === 'FLAT' && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
   const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
   const ownerDocument = ownFlat && ownerOrCoOwner
-    && !['TENANT', 'FAMILY'].includes(doc.uploader_relation_at_upload);
+    && ['OWNER', 'CO_OWNER'].includes(doc.uploader_relation_at_upload);
   const personalDocument = ownFlat && doc.uploaded_by === r.user.id;
   if (!doc || (!shared && !ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
