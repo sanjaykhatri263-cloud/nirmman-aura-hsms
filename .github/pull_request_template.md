@@ -21,6 +21,6 @@ Primary roadmap step:
 - Known limitations:
 
 ## Delivery exception
-<!-- Required only above 400 additions + deletions. Give concrete detail; placeholders are rejected. -->
+<!-- Required only above 400 additions + deletions. This is a format check, not approval. A human reviewer must judge necessity and splitability. -->
 - Delivery exception: 
 - Why it cannot be split: 
