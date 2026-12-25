@@ -263,9 +263,26 @@ function statementPage(r) {
   const st = statementFor(db, flat.id, today);
   const t = st.totals;
   const deposits = st.deposits;
-  const openingRows = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note
-    FROM opening_balance_records WHERE flat_id=? AND status='APPROVED'
-    ORDER BY as_of_date DESC,id DESC`, flat.id);
+  const openingRows = many(db, `SELECT o.balance_type,o.amount_paise,o.as_of_date,o.evidence_reference,o.note,o.created_at,
+      o.reviewed_at,o.review_note,maker.name AS maker_name,reviewer.name AS reviewer_name
+    FROM opening_balance_records o
+    JOIN users maker ON maker.id=o.created_by
+    LEFT JOIN users reviewer ON reviewer.id=o.reviewed_by
+    WHERE o.flat_id=? AND o.status='APPROVED'
+    ORDER BY o.as_of_date DESC,o.id DESC`, flat.id);
+  const billLineEvidence = many(db, `SELECT b.id AS bill_id,b.bill_no,bl.code,bl.label,bl.kind,bl.amount_paise
+    FROM bills b JOIN bill_lines bl ON bl.bill_id=b.id
+    WHERE b.flat_id=? ORDER BY b.issued_on DESC,b.id DESC,bl.id`, flat.id);
+  const allocationEvidence = many(db, `SELECT p.id AS payment_id,a.id AS allocation_id,a.allocated_on,a.amount_paise,b.bill_no
+    FROM payments p JOIN allocations a ON a.payment_id=p.id JOIN bills b ON b.id=a.bill_id
+    WHERE p.flat_id=? ORDER BY p.received_on DESC,p.id DESC,a.id`, flat.id);
+  const bankEvidence = many(db, `SELECT p.id AS payment_id,l.id AS line_id,l.account_label,l.transaction_on,l.description,
+      l.reference,l.credit_paise,l.matched_at,matcher.name AS matched_by,b.filename,b.sha256,b.imported_at,importer.name AS imported_by
+    FROM payments p JOIN bank_statement_lines l ON l.match_type='PAYMENT' AND l.match_id=p.id
+    JOIN bank_statement_batches b ON b.id=l.batch_id
+    LEFT JOIN users matcher ON matcher.id=l.matched_by
+    LEFT JOIN users importer ON importer.id=b.imported_by
+    WHERE p.flat_id=? ORDER BY p.received_on DESC,p.id DESC`, flat.id);
   const openingDate = openingRows[0]?.as_of_date ?? null;
   const openingSnapshot = openingDate ? openingRows.filter(x=>x.as_of_date===openingDate) : [];
   render(r, {
@@ -286,11 +303,12 @@ function statementPage(r) {
         <h2 id="historical-opening">Historical opening balance · approved records</h2>
         <p class="muted">${openingDate ? 'Latest approved snapshot as at '+fmtDate(openingDate)+'.' : 'No approved historical opening balance has been recorded for this flat.'} These are historical records and are shown separately from current bills and receipts. They are not a new receipt or a demand for payment.</p>
         ${table(
-          [{label:'Category'},{label:'Amount',align:'right'},{label:'Source reference'}],
+          [{label:'Category'},{label:'Amount',align:'right'},{label:'Source reference'},{label:'Approval trail'}],
           openingSnapshot.map(x=>[
             ({RECEIVABLE:'Historical maintenance receivable',ADVANCE:'Member advance / credit',DEPOSIT_LIABILITY:'Deposit liability',CREDIT:'Other member credit'})[x.balance_type],
             inr(x.amount_paise),
             html`<strong>${x.evidence_reference}</strong><br><span class="muted">${x.note}</span>`,
+            html`Submitted by ${x.maker_name} on ${fmtDateTime(x.created_at)}<br>Independently reviewed by ${x.reviewer_name||'not recorded'} on ${x.reviewed_at?fmtDateTime(x.reviewed_at):'not recorded'}<br><span class="muted">Review note: ${x.review_note||'not recorded'}</span>`,
           ]),
           {empty:'No approved opening snapshot is available. This does not mean the historical balance is zero.'}
         )}
@@ -324,18 +342,31 @@ function statementPage(r) {
         { empty: 'No bills yet.' },
       )}
 
+      <h2>Bill components & source breakdown</h2>
+      ${table(
+        [{label:'Bill'},{label:'Code'},{label:'Component'},{label:'Type'},{label:'Amount',align:'right'}],
+        billLineEvidence.map(x=>[x.bill_no,x.code,x.label,x.kind,inr(x.amount_paise)]),
+        {empty:'No itemized bill components are recorded for these bills.'},
+      )}
+
       <h2>Payments</h2>
       ${table(
-        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Towards' }, { label: 'Status' }],
-        st.payments.map((p) => [
-          html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
-          fmtDate(p.received_on),
-          inr(p.amount_paise),
-          p.mode,
-          p.reference || '—',
-          purposeLabel(p.purpose),
-          badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
-        ]),
+        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Bill allocations' }, { label: 'Bank source evidence' }, { label: 'Towards' }, { label: 'Status' }],
+        st.payments.map((p) => {
+          const allocations = allocationEvidence.filter(x=>x.payment_id===p.id);
+          const bank = bankEvidence.find(x=>x.payment_id===p.id);
+          return [
+            html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
+            fmtDate(p.received_on),
+            inr(p.amount_paise),
+            p.mode,
+            p.reference || '—',
+            allocations.length ? allocations.map(x=>`Allocation #${x.allocation_id} · ${x.bill_no} · ${inr(x.amount_paise)} · ${fmtDate(x.allocated_on)}`).join('; ') : (p.unallocated_paise>0?'Unallocated advance: '+inr(p.unallocated_paise):'No allocation recorded'),
+            bank ? html`Matched bank line #${bank.line_id}<br>${bank.account_label} · ${fmtDate(bank.transaction_on)} · ${bank.reference||'no bank reference'} · ${inr(bank.credit_paise)}<br>File: ${bank.filename} · SHA-256 ${bank.sha256}<br><span class="muted">Imported by ${bank.imported_by||'not recorded'} on ${fmtDateTime(bank.imported_at)}; matched by ${bank.matched_by||'not recorded'} on ${fmtDateTime(bank.matched_at)}</span>` : 'No linked bank statement line recorded',
+            purposeLabel(p.purpose),
+            badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
+          ];
+        }),
         { empty: 'No payments recorded yet.' },
       )}
 
