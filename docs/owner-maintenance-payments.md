@@ -37,7 +37,7 @@ Do not store card numbers, CVV, UPI PIN, OTP, banking passwords, payment app cre
 
 Alternative terminal paths: `PENDING → FAILED`, `PENDING → EXPIRED`. A late provider success after local expiry must be reconciled as an exception, not silently discarded or applied twice. Refund/chargeback is a separate audited workflow; never rewrite a confirmed payment as if it never happened.
 
-Only a verified server-to-server provider status or signed webhook can confirm settlement. Validate signature, timestamp, replay window, provider order, transaction ID, exact amount, currency, merchant account and expected status. Enforce idempotency at both provider-event and payment-application layers. The provider return URL is informational only.
+Only a verified server-to-server provider status or signed webhook can confirm settlement. Validate signature, timestamp, replay window, provider order, transaction ID, exact amount, currency, merchant account and expected status. Enforce idempotency at both provider-event and payment-application layers. The provider return URL is informational only. The current pure intent helper also brands snapshots and transitions in-process with a `WeakSet`, so caller-created frozen objects cannot impersonate trusted intents. This is process-local integrity only; it is not durable persistence or replay protection across restarts.
 
 ## Accounting and receipt invariants
 
