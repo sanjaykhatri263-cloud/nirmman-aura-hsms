@@ -7,16 +7,18 @@
 ## Verified synthetic build evidence
 
 - Branch: `pilot/three-day-bank-to-statement-acceptance`
-- Latest verified commit: `ca40ecf2f5d7754c0d7985a30d001361522abedf`
-- Exact-head push CI run: [51876756822](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51876756822) — completed successfully.
-- All workflow steps passed: tracked-secrets/data guard, full test suite, public sample-data demo build, generated demo links/assets/safety audit and cleanup.
-- The synthetic acceptance coverage includes bank CSV import and one-to-one receipt/voucher matching, balanced statement-period review by a different Treasurer actor, member-statement bank-reference traceability, and explicit exception treatment for unmatched credits.
-- Bank CSV boundary tests reject malformed post-quote text, invalid UTF-8, files above the 2 MB bank-file limit (HTTP 413), and workbook MIME types disguised as CSV (HTTP 415); rejection cases assert that no import batch is created.
-- Financial-close evidence exports include an immutable JSON snapshot with SHA-256 verification, a printable HTML evidence index with checklist status and application source routes, HTML-escaping regression coverage, and an authenticated route-reachability test for each emitted source route.
-- Member-statement provenance coverage includes opening-balance approval, bill/receipt/allocation references, and bank import/match provenance. These are synthetic tests and do not establish the correctness of any live society record.
-- The operations runbook documents the configured private S3-compatible backup upload and its limits; it explicitly distinguishes metadata verification from remote retrieval and an isolated restore drill.
-- The independent-review brief is refreshed for the current PR #208 corrected head. PR #208 still requires fresh independent review; PR #193 still requires formal independent approval.
-- These checks use repository test/demo fixtures. They do not validate live society records, legal status, accounting policy, production deployment configuration, real remote-backup retrieval or restore, or operational readiness. The 67 live acceptance checks below remain NOT RUN.
+- Latest verified functional commit: `a3225e326724b7e4cdf49a4e2d4aba309551e42d`.
+- Exact-head push CI run: [51920540926](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51920540926) — completed successfully. GitHub reports the single `test` job and every workflow step successful.
+- Exact-head test result recorded in the sprint evidence: **273 passed, 0 failed, 0 skipped**. Public sample-data demo build and generated-output safety/link audit also passed.
+- The synthetic acceptance path proves bank CSV import, exact receipt/voucher matching, independent statement-period review by a different officer, refusal of further imports into a reviewed period, bank-reference traceability in the office member statement and CSV, and member-scoped statement visibility.
+- Member self-service CSV provenance includes bill, receipt, allocation and matched bank-reference evidence. Historical opening-balance evidence and deposit memo rows remain separate; incomplete or duplicate opening snapshots do not become a definitive running balance. Bounced payments are not exported as credits.
+- Bank CSV boundary tests reject malformed post-quote text, invalid UTF-8, files above the 2 MB limit (HTTP 413), and workbook MIME types disguised as CSV (HTTP 415); rejected files create no import batch.
+- Bank reconciliation close requires every imported line to fall within a recorded statement period, zero unmatched lines, and independent review of every relevant period. Missing period coverage and unreviewed periods remain exceptions.
+- Financial-close evidence exports use an immutable JSON snapshot with SHA-256 verification and a printable HTML evidence index with checklist status and application source routes. Export escaping and authenticated route-reachability regressions are covered.
+- The operations runbook documents private S3-compatible backup upload and metadata checks. Metadata verification is not remote retrieval or an isolated restore drill.
+- **Not verified:** no live-society data, real bank data, member delivery, CA/advocate opinion, production configuration, external pentest, remote-backup retrieval/restore, device/screen-reader UAT or live pilot acceptance. All 67 live acceptance checks remain **NOT RUN**.
+- PR #208 still requires fresh independent review of corrected head `b80a586fd048d4997d6c17cec68175ff795f4e3a`; PR #193 still requires formal independent approval. Neither is merged.
+- This evidence is synthetic CI only. It does not establish the correctness of live society records, legal status, accounting policy, statutory compliance, security certification or operational readiness.
 
 ## Data-handling statement for pilot operators
 
