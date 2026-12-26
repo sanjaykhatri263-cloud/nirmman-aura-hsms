@@ -1282,6 +1282,73 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('bank period is independently reviewed, frozen and traceable from the member statement', async () => {
+    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    const account = 'Demo society current account';
+    const fromOn = istDate();
+    const totals = one(app.c.db, `SELECT COALESCE(SUM(debit_paise),0) debits, COALESCE(SUM(credit_paise),0) credits
+      FROM bank_statement_lines WHERE account_label=? AND transaction_on>=? AND transaction_on<=?`, account, fromOn, fromOn);
+    const openingPaise = 100000;
+    const closingPaise = openingPaise + totals.credits - totals.debits;
+    const page = await chair.get('/admin/bank-reconciliation');
+    const created = await chair.post('/admin/bank-reconciliation/periods', {
+      _csrf: csrfOf(page.text), account_label: account, from_on: fromOn, to_on: fromOn,
+      opening_balance: '1000.00', closing_balance: (closingPaise / 100).toFixed(2),
+      evidence_reference: 'BANK-DEMO-STATEMENT-DEC-2026',
+      note: 'Synthetic statement period created for integrated acceptance verification.',
+    });
+    assert.equal(created.status, 303);
+    const period = one(app.c.db, "SELECT * FROM bank_statement_periods WHERE evidence_reference='BANK-DEMO-STATEMENT-DEC-2026'");
+    assert.ok(period);
+    assert.equal(period.reviewed_by, null);
+
+    const selfReviewPage = await chair.get('/admin/bank-reconciliation');
+    const selfReview = await chair.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
+      _csrf: csrfOf(selfReviewPage.text), review_note: 'Chairman cannot review own statement period.',
+    });
+    assert.equal(selfReview.status, 303);
+    assert.equal(one(app.c.db, 'SELECT reviewed_by FROM bank_statement_periods WHERE id=?', period.id).reviewed_by, null);
+
+    assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
+    const reviewPage = await treasurer.get('/admin/bank-reconciliation');
+    const reviewed = await treasurer.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
+      _csrf: csrfOf(reviewPage.text), review_note: 'Independently checked opening, imported movements and closing statement balance.',
+    });
+    assert.equal(reviewed.status, 303);
+    const finalPeriod = one(app.c.db, 'SELECT * FROM bank_statement_periods WHERE id=?', period.id);
+    assert.equal(finalPeriod.reviewed_by, one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id);
+    assert.notEqual(finalPeriod.created_by, finalPeriod.reviewed_by);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='BANK_STATEMENT_PERIOD_INDEPENDENTLY_REVIEWED' AND entity_id=?", String(period.id)));
+
+    const snapshot = (await chair.get('/admin/bank-reconciliation')).text;
+    assert.match(snapshot, /Independently reviewed/);
+    assert.match(snapshot, /1 matched|2 matched/);
+    assert.match(snapshot, /unmatched/);
+
+    const lateCsv = [
+      'date,description,reference,debit,credit',
+      `${fromOn},Late unrecorded bank item,BANK-RECON-LATE-001,,10.00`,
+    ].join('\\n');
+    const lateUpload = new FormData();
+    lateUpload.append('_csrf', csrfOf(await chair.get('/admin/bank-reconciliation').then(x => x.text)));
+    lateUpload.append('account_label', account);
+    lateUpload.append('csv', new Blob([lateCsv], { type: 'text/csv' }), 'late-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', lateUpload)).status, 303);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) n FROM bank_statement_lines WHERE reference='BANK-RECON-LATE-001'").n, 0);
+
+    const statement = await chair.get('/admin/member-ledger/flat/' + flatId('B','101'));
+    assert.equal(statement.status, 200);
+    assert.match(statement.text, /BANK-RECON-CREDIT-01/, 'the office statement traces the receipt to its bank line');
+    assert.match(statement.text, /matched BANK-RECON-CREDIT-01/);
+    const csv = await chair.get('/admin/member-ledger/flat/' + flatId('B','101') + '/export');
+    assert.equal(csv.status, 200);
+    assert.match(csv.text, /BANK-RECON-CREDIT-01/);
+    const memberStatement = await b101.get('/me/statement');
+    assert.equal(memberStatement.status, 200);
+    assert.match(memberStatement.text, /RCP\\/2026-27\\//);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+  });
+
   test('vendor CSV imports are permissioned, deduplicated and audited', async () => {
     const page = await chair.get('/admin/data-import');
     assert.equal(page.status, 200);
