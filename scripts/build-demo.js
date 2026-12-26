@@ -645,7 +645,7 @@ function decoratePage(html, pageDir, session, ctx) {
   let out = rewriteTags(html, pageDir, session, ctx);
   if (session.name === 'member' && new URL(ctx.origin + ctx.results.get('member /me')?.path).pathname === '/me' && pageDir === 'member/me') {
     const paymentLink = '<section class="notice" aria-label="Maintenance payment preview"><h2>Pay maintenance</h2><p>Review a sample checkout journey. This public demo never collects money.</p><p><a class="button" href="../pay-maintenance/">Open payment preview</a></p></section>';
-    out = out.replace(/(<h1[^>]*>[\\s\\S]*?<\\/h1>)/i, '$1' + paymentLink);
+    out = out.replace(/(<h1[^>]*>[\s\S]*?<\/h1>)/i, '$1' + paymentLink);
   }
   // Receipts print their verification address as text. Link it to the copied check page when there is one.
   const verifyText = new RegExp(escapeRe(ctx.origin) + '(/verify/receipt/[^\\s<"\']+)', 'g');
