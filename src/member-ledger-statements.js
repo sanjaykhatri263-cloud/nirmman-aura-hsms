@@ -17,9 +17,12 @@ function buildStatement(db, flatId) {
   const missing=types.filter(type=>!snapshot.some(x=>x.balance_type===type));
   const openingEvidence=snapshot.map(x=>[x.balance_type,inr(x.amount_paise),x.evidence_reference+' · '+x.note]);
   const duplicate=types.filter(type=>snapshot.filter(x=>x.balance_type===type).length>1);
-  const openingNet=opening.RECEIVABLE-opening.ADVANCE-opening.CREDIT;
+  // A partial or ambiguous snapshot is evidence, not a complete opening position.
+  // Never treat missing categories as zero or add duplicate categories into a balance.
+  const openingComplete=snapshot.length>0&&missing.length===0&&duplicate.length===0;
+  const openingNet=openingComplete?opening.RECEIVABLE-opening.ADVANCE-opening.CREDIT:null;
   const rows=[];
-  if(snapshot.length) rows.push({date:cutoff,order:0,id:0,type:'OPENING',reference:'Approved opening snapshot',description:'Receivable '+inr(opening.RECEIVABLE)+'; advance '+inr(opening.ADVANCE)+'; other credit '+inr(opening.CREDIT),debit:Math.max(openingNet,0),credit:Math.max(-openingNet,0),status:'APPROVED',evidence:snapshot.map(x=>x.evidence_reference).join('; ')});
+  if(openingComplete) rows.push({date:cutoff,order:0,id:0,type:'OPENING',reference:'Approved opening snapshot',description:'Receivable '+inr(opening.RECEIVABLE)+'; advance '+inr(opening.ADVANCE)+'; other credit '+inr(opening.CREDIT),debit:Math.max(openingNet,0),credit:Math.max(-openingNet,0),status:'APPROVED',evidence:snapshot.map(x=>x.evidence_reference).join('; ')});
   const bills=many(db,`SELECT b.*,COALESCE((SELECT SUM(a.amount_paise) FROM allocations a WHERE a.bill_id=b.id),0) allocated_paise
     FROM bills b WHERE b.flat_id=? AND b.status!='VOID' AND (? IS NULL OR b.issued_on>?) ORDER BY b.issued_on,b.id`,flatId,cutoff,cutoff);
   for(const b of bills) rows.push({date:b.issued_on,order:1,id:b.id,type:'BILL',reference:b.bill_no,description:'Maintenance bill · '+fmtPeriod(b.period)+' · paid '+inr(b.paid_paise)+' of '+inr(b.total_paise),debit:b.total_paise,credit:0,status:b.status,evidence:'Bill record '+b.id,allocated:b.allocated_paise,paid:b.paid_paise});
@@ -31,8 +34,13 @@ function buildStatement(db, flatId) {
     FROM payments p WHERE p.flat_id=? AND p.purpose='MAINTENANCE' AND (? IS NULL OR p.received_on>?) ORDER BY p.received_on,p.id`,flatId,cutoff,cutoff);
   for(const p of payments) rows.push({date:p.received_on,order:2,id:p.id,type:p.status==='BOUNCED'?'REVERSAL':'RECEIPT',reference:p.receipt_no,description:'Maintenance receipt · '+p.mode+' · UTR '+(p.reference||'not supplied')+' · applied '+(p.allocation_refs||'not allocated')+' · advance '+inr(p.unallocated_paise)+' · bank statement '+(p.bank_reference?('matched '+p.bank_reference+' on '+p.bank_date):'not matched'),debit:0,credit:p.status==='CLEARED'?p.amount_paise:0,status:p.status,evidence:p.notes||'Receipt '+p.receipt_no,allocated:p.allocated_paise,unallocated:p.unallocated_paise,amount:p.amount_paise});
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order||a.id-b.id);
-  let running=0;
-  for(const row of rows){running+=row.debit-row.credit;row.running=running;}
+  let running=cutoff?(openingComplete?openingNet:null):0;
+  let activityNetPaise=0;
+  for(const row of rows){
+    activityNetPaise+=row.debit-row.credit;
+    if(running!==null)running+=row.debit-row.credit;
+    row.running=running;
+  }
   const issues=[];
   for(const b of bills) if(b.paid_paise!==b.allocated_paise) issues.push('Bill '+b.bill_no+' paid amount differs from its allocation total.');
   for(const p of payments) {
@@ -45,7 +53,7 @@ function buildStatement(db, flatId) {
   const currentAdvance=payments.filter(p=>p.status==='CLEARED').reduce((sum,p)=>sum+p.unallocated_paise,0);
   const deposits=many(db,'SELECT * FROM deposits WHERE flat_id=? ORDER BY received_on DESC,id DESC',flatId);
   const other=many(db,"SELECT * FROM payments WHERE flat_id=? AND purpose='OTHER' AND status='CLEARED' ORDER BY received_on DESC,id DESC",flatId);
-  return {flat,cutoff,opening,openingNet,missing,rows,issues,st,deposits,other,running,openingEvidence,currentAdvance};
+  return {flat,cutoff,opening,openingNet,openingComplete,missing,duplicate,rows,issues,st,deposits,other,running,activityNetPaise,openingEvidence,currentAdvance};
 }
 
 function statementPage(r){
@@ -56,7 +64,7 @@ function statementPage(r){
     <h1>Financial statement · ${d.flat.wing}-${d.flat.number}</h1>
     <p class="muted">As on ${fmtDate(istDate())} · Read-only · Amounts in INR</p>
     <section class="grid-cards">
-      ${card(d.cutoff?'Net maintenance position since approved snapshot':'Recorded maintenance position',inr(d.running),d.cutoff?'Opening date: '+fmtDate(d.cutoff):'No approved historical starting balance',d.running>0?'warn':'good')}
+      ${card(d.cutoff?(d.openingComplete?'Net maintenance position since approved snapshot':'Maintenance position not calculable'):'Recorded maintenance activity only',d.running===null?'Not calculable':inr(d.running),d.cutoff?(d.openingComplete?'Complete opening snapshot: '+fmtDate(d.cutoff):'Opening snapshot is incomplete or ambiguous. Activity since '+fmtDate(d.cutoff)+': '+inr(d.activityNetPaise)):'No approved historical starting balance; this is not a complete historical balance.',d.running===null||d.running>0?'warn':'good')}
       ${card('Outstanding bills',inr(d.st.totals.outstandingPaise),'Open and part-paid bills')}
       ${card('Unallocated maintenance advance',inr(d.currentAdvance),'New credit since the opening snapshot')}
       ${card('Deposits currently held',inr(d.st.totals.depositsHeldPaise),'Separate liability; never offset')}
@@ -64,7 +72,7 @@ function statementPage(r){
     <section class="notice">
       <h2>How the balance works</h2>
       <p>Opening receivable + bills raised after the opening date − cleared maintenance receipts after that date. Each receipt is counted once; allocations explain which bills it settled. Deposits and other-purpose receipts are excluded from the maintenance balance.</p>
-      <p class="muted">${d.cutoff?'Latest approved opening snapshot: '+fmtDate(d.cutoff)+'.':'No approved opening snapshot exists. Only transactions entered in this system are shown; this is not a complete historical balance.'} Missing categories are unknown, not assumed to be zero. Older snapshots are not added again.</p>
+      <p class="muted">${d.cutoff?'Latest approved opening snapshot: '+fmtDate(d.cutoff)+'.':'No approved opening snapshot exists. Only transactions entered in this system are shown; this is not a complete historical balance.'} Missing categories are unknown, not assumed to be zero. Older snapshots are not added again. ${d.cutoff&&!d.openingComplete?'A definitive running balance is withheld until every opening category has one approved entry.':''}</p>
       <p><a class="button" href="/admin/member-ledger/flat/${d.flat.id}/export">Download CSV statement ↗</a></p>
     </section>
     <h2>Opening snapshot breakdown</h2>
@@ -77,7 +85,7 @@ function statementPage(r){
     ])}
     <h2>Running maintenance statement</h2>
     ${table([{label:'Date'},{label:'Entry'},{label:'Reference'},{label:'Description'},{label:'Debit',align:'right'},{label:'Credit',align:'right'},{label:'Running balance',align:'right'},{label:'Status'}],
-      d.rows.map(x=>[fmtDate(x.date),x.type,x.reference,x.description,inr(x.debit),inr(x.credit),inr(x.running),badge(x.status,x.status==='CLEARED'||x.status==='APPROVED'||x.status==='PAID'?'good':x.status==='BOUNCED'?'bad':'muted')]),
+      d.rows.map(x=>[fmtDate(x.date),x.type,x.reference,x.description,inr(x.debit),inr(x.credit),x.running===null?'—':inr(x.running),badge(x.status,x.status==='CLEARED'||x.status==='APPROVED'||x.status==='PAID'?'good':x.status==='BOUNCED'?'bad':'muted')]),
       {empty:'No bills or maintenance receipts are recorded after the approved opening snapshot.'})}
     <h2>Deposit liability register</h2>
     <p class="muted">Deposits are not maintenance receipts. Current held total above comes from the deposit register and is not offset against maintenance dues.</p>
@@ -93,7 +101,11 @@ function statementPage(r){
 function exportStatement(r){
   requireUser(r,'admin.view');
   const d=buildStatement(r.c.db,idParam(r.params.id));
-  const csv=toCsv(['Date','Entry type','Reference','Description','Debit INR','Credit INR','Running balance INR','Status','Evidence'],d.rows.map(x=>[x.date,x.type,x.reference,x.description,(x.debit/100).toFixed(2),(x.credit/100).toFixed(2),(x.running/100).toFixed(2),x.status,x.evidence||'']));
+  const evidenceRows=d.openingEvidence.map(([type,amount,reference])=>[d.cutoff,'OPENING_EVIDENCE',type,'Approved opening snapshot evidence · '+amount,'','','','APPROVED',reference]);
+  const csv=toCsv(['Date','Entry type','Reference','Description','Debit INR','Credit INR','Running balance INR','Status','Evidence'],[
+    ...d.rows.map(x=>[x.date,x.type,x.reference,x.description,(x.debit/100).toFixed(2),(x.credit/100).toFixed(2),x.running===null?'':(x.running/100).toFixed(2),x.status,x.evidence||'']),
+    ...evidenceRows,
+  ]);
   appendAudit(r.c.db,{actorId:r.user.id,action:'MEMBER_LEDGER_EXPORTED',entity:'flats',entityId:d.flat.id,payload:{rows:d.rows.length,asOf:istDate(),snapshotDate:d.cutoff}});
   sendDownload(r.res,{buffer:Buffer.from('\uFEFF'+csv,'utf8'),contentType:'text/csv; charset=utf-8',filename:'member-ledger-'+d.flat.wing+'-'+d.flat.number+'-'+istDate()+'.csv'});
 }
