@@ -355,3 +355,16 @@ The near-term product focus is intentionally narrower than the full command-cent
 Independent formal review of the privacy seed correction and request-resolution permission change remains outstanding. A CA/appointed auditor must confirm opening balances, accounting treatment, statutory applicability and report formats; an advocate/privacy reviewer must confirm data use and any external delivery model. Committee authorization, production infrastructure approval, security review and an executed isolated restore drill are required before live pilot or production data cutover.
 
 Until those gates are evidenced, the pilot branch is a synthetic-data candidate for controlled review only.
+
+## Flat-owner maintenance payments
+
+The member experience should let an owner review the exact outstanding balance, choose a full or partial amount, and initiate a payment without exposing another flat's information. The payment journey is separate from payment confirmation: a browser redirect, UPI app return, screenshot or member-entered reference is never proof of settlement.
+
+Delivery is staged:
+- First, build a mobile-first synthetic checkout preview and test the owner journey without changing balances or creating receipts.
+- Next, add immutable payment intents with INR integer-paise amounts, flat/user/bill snapshots, expiry and idempotency. Pending, failed and expired attempts never reduce dues.
+- Then implement a provider adapter with signed server-to-server confirmation, replay protection, strict amount/currency/order matching, idempotent callbacks and reconciliation.
+- Only verified settlement may create one cleared payment, one receipt and one set of allocations. Duplicate callbacks must not create duplicate financial records.
+- Refunds, chargebacks, convenience fees, GST/accounting treatment and settlement reconciliation require CA/committee decisions and maker-checker controls.
+
+No live gateway credentials, merchant KYC, real-money transactions or production payment enablement until separately authorised by the founder and society. Public demos use fabricated data and a visibly simulated checkout only. See [the owner maintenance payment design](owner-maintenance-payments.md).
