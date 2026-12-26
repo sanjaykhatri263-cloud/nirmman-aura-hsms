@@ -142,7 +142,7 @@ test('draft journal lines cannot be reassigned into a posted journal',async()=>{
  }finally{await f.close();}
 });
 
-test('schema v48 replaces the vulnerable posted-line update trigger on existing databases',async()=>{
+test('schema upgrade replaces the vulnerable posted-line update trigger on existing databases',async()=>{
  const f=await fixture();try{
   const posted=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-MIGRATION-POSTED'),periodId:f.periodId,makerId:f.secretaryId});
   postJournalDraft(f.db,{entryId:posted.entryId,checkerId:f.treasurerId});
