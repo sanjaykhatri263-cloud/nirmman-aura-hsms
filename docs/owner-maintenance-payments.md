@@ -39,6 +39,26 @@ Alternative terminal paths: `PENDING → FAILED`, `PENDING → EXPIRED`. A late 
 
 Only a verified server-to-server provider status or signed webhook can confirm settlement. Validate signature, timestamp, replay window, provider order, transaction ID, exact amount, currency, merchant account and expected status. Enforce idempotency at both provider-event and payment-application layers. The provider return URL is informational only. The current pure intent helper also brands snapshots and transitions in-process with a `WeakSet`, so caller-created frozen objects cannot impersonate trusted intents. This is process-local integrity only; it is not durable persistence or replay protection across restarts.
 
+
+## Provider adapter contract (design-only; no gateway selected)
+
+A gateway adapter must implement this narrow server-side boundary. The domain layer must not import a provider SDK or accept provider-shaped browser input.
+
+- `createCheckoutOrder({ intent, merchantConfig, idempotencyKey })` creates an order using the exact immutable INR amount and server-generated order reference. It returns only the provider order reference and the provider-hosted checkout URL/token required by the browser. It must not create a payment, receipt, allocation or balance change.
+- `verifyWebhook({ rawBody, headers, merchantConfig, receivedAt })` verifies the provider's documented signature over the exact raw request bytes, timestamp/replay rules, merchant/account identity and event type. It returns a normalized, typed event only after every check passes. No generic HMAC format may be assumed to match a provider.
+- `fetchPaymentStatus({ providerOrderId, merchantConfig })` is an optional server-to-server recovery path for delayed or ambiguous callbacks. It must authenticate to the provider and return the same normalized event shape; it must never trust a browser return URL or client-supplied transaction status.
+- `normalizeProviderEvent(...)` maps only documented provider states. Unknown states, refunds, chargebacks, reversals, partial captures, fee adjustments and settlement discrepancies must be preserved as explicit exceptions, never coerced to `SUCCESS`.
+
+Normalized event contract:
+- `provider`, `merchantAccountRef`, `eventId`, `providerOrderId`, `providerTransactionId`, `amountPaise`, `currency`, `status`, `providerOccurredAt`, and a non-sensitive verification/audit reference.
+- All identifiers are bounded strings; amount is a positive safe integer in paise; currency is exactly INR; status is a closed enum.
+- The server binds the event to the stored intent's provider, merchant account, order, owner, flat, bills, amount and currency. Client input cannot override any of these values.
+- Persisted event IDs and transaction IDs require database uniqueness constraints and an atomic claim/settlement transaction. The in-memory `WeakSet` in the current pure helper is not a substitute.
+- Webhook handling must be safe under duplicate, concurrent, delayed, out-of-order and retried delivery. A failed/expired intent cannot silently become paid; a late verified success is quarantined for reconciliation.
+- Secrets are read only from server-side secret storage, never committed, rendered, logged or returned to the browser. Logs contain correlation IDs and safe outcomes, not raw payloads, signatures or credentials.
+
+This contract is provider-neutral. Implementation must be checked against the selected provider's current official API and webhook documentation, sandbox-tested, independently reviewed and approved before any credentials or persistent settlement integration are introduced.
+
 ## Accounting and receipt invariants
 
 - Pending / failed / expired intents do not create rows in `payments`, `allocations`, or `deposits`; they do not reduce outstanding balances and do not consume receipt numbers.
