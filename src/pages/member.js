@@ -44,18 +44,40 @@ function needFlat(r) {
 }
 
 /** Documents the member may change: only those of their own flat. Other flats get a plain 404. */
+function ownerOrCoOwner(relation) {
+  return relation === 'OWNER' || relation === 'CO_OWNER';
+}
+
+/** Flat documents visible to this member, based on upload-time relationship and personal ownership. */
+function flatDocumentsVisibleTo(r, flatId) {
+  const relation = currentRelation(r);
+  if (ownerOrCoOwner(relation)) {
+    return many(r.c.db, `SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT'
+      AND (uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR uploaded_by = ?)
+      ORDER BY created_at DESC, id DESC`, flatId, r.user.id);
+  }
+  return many(r.c.db, `SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ?
+    ORDER BY created_at DESC, id DESC`, flatId, r.user.id);
+}
+
 function ownDocument(r, id) {
   const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ? AND flat_id = ?', id, r.user.flat_id ?? -1);
-  if (!doc) throw new HttpError(404, 'Document not found');
+  const relation = currentRelation(r);
+  const ownerDocument = ownerOrCoOwner(relation) && ['OWNER','CO_OWNER'].includes(doc?.uploader_relation_at_upload);
+  const personalDocument = doc?.uploaded_by === r.user.id;
+  if (!doc || (!ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
 }
 
-/** Documents the member may read: their own flat's, plus society documents that the office has verified. */
+/** Members may read verified society documents, owner-shared flat documents, and their own uploads. */
 function readableDocument(r, id) {
   const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ?', id);
-  const own = doc !== null && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
+  const ownFlat = doc !== null && doc.scope === 'FLAT' && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
   const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
-  if (!doc || (!own && !shared)) throw new HttpError(404, 'Document not found');
+  const ownerDocument = ownFlat && ownerOrCoOwner(currentRelation(r))
+    && ['OWNER','CO_OWNER'].includes(doc.uploader_relation_at_upload);
+  const personalDocument = ownFlat && doc.uploaded_by === r.user.id;
+  if (!doc || (!shared && !ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
 }
 
@@ -129,7 +151,7 @@ function dashboard(r) {
     flat.id,
     fyStart,
   ).paise;
-  const docs = documentCompleteness(db, flat.id);
+  const docs = documentCompleteness(db, flat.id, currentRelation(r), r.user.id);
   const notices = noticesFor(r, 3);
 
   const checklist = REQUIRED_FLAT_DOCS.map((type) => {
@@ -409,7 +431,7 @@ function uploadFields() {
 function documentsPage(r) {
   const { db } = r.c;
   const flat = needFlat(r);
-  const mine = many(db, 'SELECT * FROM documents WHERE flat_id = ? ORDER BY created_at DESC, id DESC', flat.id);
+  const mine = flatDocumentsVisibleTo(r, flat.id);
   const shared = many(db, "SELECT * FROM documents WHERE scope = 'SOCIETY' AND status = 'VERIFIED' ORDER BY doc_type, title");
   render(r, {
     title: 'Documents',
@@ -797,11 +819,7 @@ function exportData(r) {
   const { db, society } = r.c;
   const flat = needFlat(r);
   const st = statementFor(db, flat.id, istDate());
-  const documents = many(
-    db,
-    'SELECT id, doc_type, title, scope, status, current_version, expiry_date, created_at FROM documents WHERE flat_id = ? ORDER BY id',
-    flat.id,
-  ).map((d) => {
+  const documents = flatDocumentsVisibleTo(r, flat.id).sort((a, b) => a.id - b.id).map((d) => ({ id: d.id, doc_type: d.doc_type, title: d.title, scope: d.scope, status: d.status, current_version: d.current_version, expiry_date: d.expiry_date, created_at: d.created_at })).map((d) => {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
