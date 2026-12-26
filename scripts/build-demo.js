@@ -640,13 +640,19 @@ function landingPage({ office, member, gate, receipt }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0b1b3a">
-<meta name="description" content="ClearBlock A-to-Z — Marathi-first, evidence-led society operations with guided workflows and continuous audit discipline.">
-<title>ClearBlock A-to-Z · Society Operations Demo</title>
+<meta name="description" content="Installable ClearBlock society operations demo with fabricated sample records.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ClearBlock Demo">
+<link rel="icon" href="/static/clearblock-mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/clearblock-mark.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>ClearBlock A-to-Z · Installable Society Operations Demo</title>
 <link rel="stylesheet" href="static/app.css">
 <style>
 .cb-landing{max-width:920px;margin:32px auto;padding:clamp(20px,5vw,48px);background:#fff;border:1px solid #dce5f0;border-radius:26px;box-shadow:0 18px 55px #0b1b3a14;color:#0b1b3a}
 .cb-brand{display:flex;align-items:center;gap:18px;margin-bottom:22px}.cb-brand img{width:82px;height:92px;object-fit:contain}.cb-word{font-size:clamp(2rem,6vw,3.8rem);font-weight:850;letter-spacing:-.055em;line-height:1}.cb-word span{display:inline-block;background:#19b98a;color:#0b1b3a;border-radius:999px;padding:5px 13px;font-size:.48em;letter-spacing:0;vertical-align:middle}
-.cb-kicker{display:inline-block;border-radius:999px;background:#1769e8;color:white;padding:7px 15px;font-weight:700}.cb-usp{font-size:clamp(1.2rem,3vw,1.8rem);font-weight:750;line-height:1.5;margin:18px 0}.cb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:24px 0}.cb-card{border:1px solid #dce5f0;border-left:4px solid #19b98a;border-radius:14px;padding:16px;background:#f7f9fc}.cb-card b{display:block;margin-bottom:5px}.cb-actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}.cb-actions a{display:inline-block;padding:13px 18px;border-radius:12px;background:#1769e8;color:white;text-decoration:none;font-weight:750}.cb-actions a.secondary{background:#e9f7f3;color:#0b1b3a;border:1px solid #19b98a}.cb-note{border-radius:12px;background:#fff7e6;border:1px solid #f2d18a;padding:14px;font-size:.94rem}.cb-footer{color:#52627a;font-size:.88rem;margin-top:24px}
+.cb-kicker{display:inline-block;border-radius:999px;background:#1769e8;color:white;padding:7px 15px;font-weight:700}.cb-usp{font-size:clamp(1.2rem,3vw,1.8rem);font-weight:750;line-height:1.5;margin:18px 0}.cb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:24px 0}.cb-card{border:1px solid #dce5f0;border-left:4px solid #19b98a;border-radius:14px;padding:16px;background:#f7f9fc}.cb-card b{display:block;margin-bottom:5px}.cb-actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}.cb-actions a,.cb-actions button{display:inline-block;padding:13px 18px;border-radius:12px;background:#1769e8;color:white;text-decoration:none;font-weight:750;border:0;font:inherit;cursor:pointer}.cb-actions a.secondary,.cb-actions button.secondary{background:#e9f7f3;color:#0b1b3a;border:1px solid #19b98a}.cb-note{border-radius:12px;background:#fff7e6;border:1px solid #f2d18a;padding:14px;font-size:.94rem}.cb-footer{color:#52627a;font-size:.88rem;margin-top:24px}
 </style>
 </head>
 <body>
@@ -663,6 +669,8 @@ function landingPage({ office, member, gate, receipt }) {
 </div>
 <h2>Explore the sample experience · नमुना अनुभव पाहा</h2>
 <div class="cb-actions">
+<button type="button" data-install-app>Install ClearBlock Demo</button>
+<button type="button" class="secondary" data-share-app>Share demo link</button>
 <a href="${relDir('', office)}">Committee / Office view</a>
 <a class="secondary" href="${relDir('', member)}">Resident / Member view</a>
 <a class="secondary" href="${relDir('', gate)}">Security / Gate view</a>
@@ -671,9 +679,55 @@ function landingPage({ office, member, gate, receipt }) {
 <div class="cb-note"><b>Demo only:</b> This is a static, illustrative copy with fabricated sample records. Forms do not save or send anything. It is not a live society system and must not be used for real transactions.</div>
 <div class="cb-footer">Built for continuous audit discipline — not a guarantee of legal compliance or audit certification. Professional validation remains essential.</div>
 </main>
+<script src="/demo-pwa.js" defer></script>
 </body>
 </html>
 `;
+}
+
+const DEMO_PWA_JS = `(() => {
+  let installPrompt = null;
+  const install = document.querySelector("[data-install-app]");
+  const share = document.querySelector("[data-share-app]");
+  window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); installPrompt = event; });
+  window.addEventListener("appinstalled", () => { installPrompt = null; if (install) install.textContent = "ClearBlock Demo installed"; });
+  install?.addEventListener("click", async () => {
+    if (!installPrompt) { window.alert("Android: open the browser menu and choose Install app or Add to Home screen. iPhone/iPad: open this page in Safari, tap Share, then Add to Home Screen."); return; }
+    installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null;
+  });
+  share?.addEventListener("click", async () => {
+    const data = { title: "ClearBlock Demo", text: "Try the installable ClearBlock society operations demo.", url: location.origin + "/" };
+    try { if (navigator.share) await navigator.share(data); else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(data.url); share.textContent = "Link copied"; } else window.prompt("Copy this demo link", data.url); }
+    catch (error) { if (error?.name !== "AbortError") window.prompt("Copy this demo link", data.url); }
+  });
+})();
+`;
+
+const DEMO_SERVICE_WORKER = `const CACHE_NAME = "clearblock-demo-shell-v1";
+const SHELL = ["/", "/manifest.webmanifest", "/static/app.css", "/static/app.js", "/static/clearblock-mark.svg"];
+self.addEventListener("install", (event) => { event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener("activate", (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("clearblock-demo-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim())); });
+self.addEventListener("fetch", (event) => {
+  const request = event.request, url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  const allowed = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/manifest.webmanifest" || url.pathname.startsWith("/static/");
+  if (!allowed) return;
+  event.respondWith(fetch(request).then((response) => { if (response.ok && response.type === "basic") caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone())); return response; }).catch(async () => (await caches.match(request)) || Response.error()));
+});
+`;
+
+function writeDemoPwaFiles() {
+  const manifest = {
+    id: "/", name: "ClearBlock — Society Operations Demo", short_name: "ClearBlock Demo",
+    description: "Installable, read-only ClearBlock demonstration with synthetic society records.",
+    start_url: "/", scope: "/", display: "standalone", background_color: "#0b1b3a",
+    theme_color: "#0b1b3a", lang: "mr", categories: ["business", "productivity"],
+    prefer_related_applications: false,
+    icons: [{ src: "/static/clearblock-mark.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }]
+  };
+  writeFileSync(join(OUT, "manifest.webmanifest"), JSON.stringify(manifest, null, 2) + "\n");
+  writeFileSync(join(OUT, "service-worker.js"), DEMO_SERVICE_WORKER);
+  writeFileSync(join(OUT, "demo-pwa.js"), DEMO_PWA_JS);
 }
 
 /** Saves the copy: static files, one folder per page, and a landing page. Returns counts for the log. */
@@ -698,6 +752,7 @@ function writeSite(ctx, landing) {
     counts.pages.set(session.name, (counts.pages.get(session.name) ?? 0) + 1);
   }
   writeFileSync(join(OUT, 'index.html'), landingPage(landing));
+  writeDemoPwaFiles();
   return counts;
 }
 
