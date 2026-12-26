@@ -1,5 +1,5 @@
 import { appendAudit } from './audit.js';
-import { fyOf, isIsoDate } from './dates.js';
+import { isIsoDate } from './dates.js';
 import { many, nextCounter, one, run, transaction } from './db.js';
 import { assertJournalDraftBalanced } from './accounting-core.js';
 
@@ -69,6 +69,9 @@ export function lockAccountingPeriod(db,{periodId,actorId,note,now=new Date()}) 
 /** Store a validated draft. This operation does not post or choose a business treatment. */
 export function createJournalDraft(db,{draft,periodId,makerId,reversalOfId=null,now=new Date()}) {
   const clean=assertJournalDraftBalanced(draft);
+  if (reversalOfId !== null && (!Number.isSafeInteger(reversalOfId) || reversalOfId < 1)) throw new TypeError('reversalOfId must be a positive safe integer');
+  if (clean.sourceType === 'JOURNAL_REVERSAL' && reversalOfId === null) throw new Error('JOURNAL_REVERSAL entries must be created through the reversal workflow');
+  if (reversalOfId !== null && clean.sourceType !== 'JOURNAL_REVERSAL') throw new Error('Only JOURNAL_REVERSAL entries may reference an original journal');
   return transaction(db,()=>{
     const period=assertOpenPeriod(db,periodId,clean.entryDate);
     for(const line of clean.lines) if(!one(db,'SELECT account_code FROM ledger_accounts WHERE account_code=? AND active=1',line.accountCode)) throw new Error('Account is missing or inactive: '+line.accountCode);
@@ -83,8 +86,8 @@ export function createJournalDraft(db,{draft,periodId,makerId,reversalOfId=null,
       expected.sort((a,b)=>a.accountCode.localeCompare(b.accountCode));
       if(JSON.stringify(actual)!==JSON.stringify(expected)) throw new Error('Reversal lines must exactly invert the original journal');
     }
-    const fy=fyOf(clean.entryDate);
-    const journalNo='JRN/'+fy+'/'+String(nextCounter(db,'JRN:'+fy)).padStart(5,'0');
+    // The caller-supplied period key is authoritative; do not infer an April-start financial year.
+    const journalNo='JRN/'+period.period_key+'/'+String(nextCounter(db,'JRN:'+period.period_key)).padStart(5,'0');
     const entry=run(db,'INSERT INTO journal_entries (journal_no,period_id,entry_date,description,source_type,source_ref,reversal_of_id,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)',journalNo,period.id,clean.entryDate,clean.description,clean.sourceType,clean.sourceRef,reversalOfId,makerId,now.toISOString());
     clean.lines.forEach((line,index)=>run(db,'INSERT INTO journal_lines (entry_id,line_no,account_code,side,amount_paise,memo) VALUES (?,?,?,?,?,?)',entry.lastId,index+1,line.accountCode,line.side,line.amountPaise,line.memo));
     appendAudit(db,{actorId:makerId,action:'JOURNAL_DRAFT_CREATED',entity:'journal_entries',entityId:entry.lastId,payload:{journalNo,periodKey:period.period_key,sourceType:clean.sourceType,sourceRef:clean.sourceRef,debitPaise:clean.debitPaise,creditPaise:clean.creditPaise,reversalOfId}});
@@ -112,6 +115,7 @@ export function postJournalDraft(db,{entryId,checkerId,now=new Date()}) {
 
 /** Create an exact opposite draft. Posting it is a separate maker-checker action. */
 export function createReversalDraft(db,{entryId,reversalDate,periodId,makerId,reason,now=new Date()}) {
+  if (!isIsoDate(reversalDate)) throw new TypeError('reversalDate must be a real ISO calendar date');
   const original=one(db,"SELECT * FROM journal_entries WHERE id=? AND status='POSTED'",entryId);
   if(!original) throw new Error('Only a posted journal can be reversed');
   const note=requiredText(reason,'Reversal reason',500);
@@ -128,10 +132,35 @@ export function trialBalance(db,{fromOn=null,toOn=null}={}) {
   if(fromOn!==null&&!isIsoDate(fromOn)) throw new TypeError('fromOn must be a real ISO date');
   if(toOn!==null&&!isIsoDate(toOn)) throw new TypeError('toOn must be a real ISO date');
   if(fromOn&&toOn&&toOn<fromOn) throw new TypeError('toOn cannot precede fromOn');
-  const rows=many(db,"SELECT a.account_code,a.account_name,a.account_type,COALESCE(SUM(CASE WHEN e.status='POSTED' AND j.side='DEBIT' THEN j.amount_paise ELSE 0 END),0) AS debit_paise,COALESCE(SUM(CASE WHEN e.status='POSTED' AND j.side='CREDIT' THEN j.amount_paise ELSE 0 END),0) AS credit_paise FROM ledger_accounts a LEFT JOIN journal_lines j ON j.account_code=a.account_code LEFT JOIN journal_entries e ON e.id=j.entry_id AND (? IS NULL OR e.entry_date>=?) AND (? IS NULL OR e.entry_date<=?) GROUP BY a.account_code,a.account_name,a.account_type ORDER BY a.account_code",fromOn,fromOn,toOn,toOn).map(x=>({...x,debit_paise:Number(x.debit_paise),credit_paise:Number(x.credit_paise)}));
-  const totalDebitPaise=rows.reduce((sum,x)=>sum+x.debit_paise,0);
-  const totalCreditPaise=rows.reduce((sum,x)=>sum+x.credit_paise,0);
-  return {rows,totalDebitPaise,totalCreditPaise,differencePaise:totalDebitPaise-totalCreditPaise,balanced:totalDebitPaise===totalCreditPaise};
+  const rows=many(db,'SELECT account_code,account_name,account_type FROM ledger_accounts ORDER BY account_code')
+    .map(account=>({...account,debit:0n,credit:0n}));
+  const byCode=new Map(rows.map(row=>[row.account_code,row]));
+  const posted=many(db,`SELECT j.account_code,j.side,CAST(j.amount_paise AS TEXT) AS amount_text
+    FROM journal_lines j JOIN journal_entries e ON e.id=j.entry_id
+    WHERE e.status='POSTED' AND (? IS NULL OR e.entry_date>=?) AND (? IS NULL OR e.entry_date<=?)
+    ORDER BY j.id`,fromOn,fromOn,toOn,toOn);
+  let totalDebit=0n;
+  let totalCredit=0n;
+  for(const line of posted){
+    const row=byCode.get(line.account_code);
+    if(!row) throw new Error('Posted journal references a missing ledger account: '+line.account_code);
+    const amount=BigInt(line.amount_text);
+    if(line.side==='DEBIT'){row.debit+=amount;totalDebit+=amount;}
+    else if(line.side==='CREDIT'){row.credit+=amount;totalCredit+=amount;}
+    else throw new Error('Posted journal contains an invalid debit/credit side');
+  }
+  const max=BigInt(Number.MAX_SAFE_INTEGER);
+  const safeNumber=(value,label)=>{
+    if(value>max||value< -max) throw new RangeError(label+' exceeds JavaScript safe-integer paise range');
+    return Number(value);
+  };
+  const resultRows=rows.map(row=>({
+    account_code:row.account_code,account_name:row.account_name,account_type:row.account_type,
+    debit_paise:safeNumber(row.debit,'Account debit balance'),credit_paise:safeNumber(row.credit,'Account credit balance'),
+  }));
+  const totalDebitPaise=safeNumber(totalDebit,'Trial-balance debit total');
+  const totalCreditPaise=safeNumber(totalCredit,'Trial-balance credit total');
+  return {rows:resultRows,totalDebitPaise,totalCreditPaise,differencePaise:totalDebitPaise-totalCreditPaise,balanced:totalDebitPaise===totalCreditPaise};
 }
 
 export { ACCOUNT_TYPES };
