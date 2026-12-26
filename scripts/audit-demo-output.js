@@ -51,6 +51,28 @@ if (!files.length) {
   process.exit(1);
 }
 
+const manifestPath = join(root, 'manifest.webmanifest');
+const workerPath = join(root, 'service-worker.js');
+if (!existsSync(manifestPath) || !existsSync(workerPath)) {
+  console.error('Installable demo manifest or service worker is missing.');
+  process.exit(1);
+}
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+if (manifest.start_url !== '/' || manifest.scope !== '/' || manifest.display !== 'standalone') {
+  failures.push('manifest.webmanifest: invalid start_url, scope or display mode');
+}
+for (const [size, filename] of [['192x192', 'icon-192.png'], ['512x512', 'icon-512.png']]) {
+  const icon = manifest.icons?.find((item) => item.sizes === size && item.type === 'image/png');
+  const iconPath = join(root, filename);
+  if (!icon || icon.src !== '/' + filename || !existsSync(iconPath)) failures.push('manifest.webmanifest: missing ' + size + ' PNG icon');
+  else if (!readFileSync(iconPath).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) failures.push(filename + ': invalid PNG signature');
+}
+if (!/addEventListener\(["']fetch["']/.test(readFileSync(workerPath, 'utf8'))) failures.push('service-worker.js: fetch handler is missing');
+const landingHtml = readFileSync(join(root, 'index.html'), 'utf8');
+if (!/rel=["']manifest["']/.test(landingHtml) || !/data-install-app/.test(landingHtml) || !/demo-pwa\.js/.test(landingHtml)) {
+  failures.push('index.html: manifest, install control or PWA script is missing');
+}
+
 let checkedLinks = 0;
 for (const file of files) {
   const html = readFileSync(file, 'utf8');
