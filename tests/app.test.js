@@ -378,6 +378,38 @@ describe('society app', () => {
     assert.equal((await chair.get('/me/action-center')).status, 403);
   });
 
+  test('a former tenant upload stays private after their current relation changes to owner', async () => {
+    const flat = flatId('A', '304');
+    const tenantId = run(app.c.db,
+      "INSERT INTO users (name,email,role,relation,flat_id,active,created_at) VALUES ('Former Tenant','tenant.visibility@example.invalid','MEMBER','TENANT',?,1,?)",
+      flat, new Date().toISOString()).lastId;
+    const tenant = makeClient();
+    assert.equal(await signIn(tenant, 'tenant.visibility@example.invalid'), '/me');
+    const page = await tenant.get('/me/documents');
+    const form = new FormData();
+    form.append('_csrf', csrfOf(page.text));
+    form.append('doc_type', 'NOMINATION_FORM');
+    form.append('title', 'Private tenant nomination evidence');
+    form.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'tenant-nomination.pdf');
+    const upload = await tenant.upload('/me/documents', form);
+    assert.equal(upload.status, 303);
+    const tenantDocId = Number(/^\\/me\\/documents\\/(\\d+)\\//.exec(upload.location)[1]);
+
+    run(app.c.db, "UPDATE users SET relation='OWNER' WHERE id=?", tenantId);
+    const ownerList = await member.get('/me/documents');
+    assert.equal(ownerList.status, 200);
+    assert.doesNotMatch(ownerList.text, /Private tenant nomination evidence/);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}`)).status, 404);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}/file/1`)).status, 404);
+    const ownerExport = JSON.parse((await member.get('/me/export.json')).text);
+    assert.ok(!ownerExport.documents.some((document) => document.id === tenantDocId));
+
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}`)).status, 200,
+      'the original uploader retains personal access after their relation changes');
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}/file/1`)).status, 200);
+    assert.equal(one(app.c.db, 'SELECT uploader_relation_at_upload FROM documents WHERE id=?', tenantDocId).uploader_relation_at_upload, 'TENANT');
+  });
+
   test('the member uploads the agreement for sale and the office reads it back', async () => {
     const page = await member.get('/me/documents');
     assert.equal(page.status, 200);
