@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 48;
+export const SCHEMA_VERSION = 49;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -420,6 +420,13 @@ CREATE TABLE IF NOT EXISTS journal_lines (
   UNIQUE(entry_id,account_code)
 );
 CREATE INDEX IF NOT EXISTS journal_lines_account_idx ON journal_lines(account_code,entry_id);
+CREATE TRIGGER IF NOT EXISTS journal_entry_insert_draft_only BEFORE INSERT ON journal_entries WHEN NEW.status<>'DRAFT' BEGIN
+  SELECT RAISE(ABORT,'journal entries must be created as drafts');
+END;
+CREATE TRIGGER IF NOT EXISTS journal_entry_reversal_source_guard BEFORE INSERT ON journal_entries BEGIN
+  SELECT CASE WHEN NEW.source_type='JOURNAL_REVERSAL' AND (NEW.reversal_of_id IS NULL OR NOT EXISTS (SELECT 1 FROM journal_entries original WHERE original.id=NEW.reversal_of_id AND original.status='POSTED' AND original.journal_no=NEW.source_ref)) THEN RAISE(ABORT,'reversal source must identify its posted original journal') END;
+  SELECT CASE WHEN NEW.source_type<>'JOURNAL_REVERSAL' AND NEW.reversal_of_id IS NOT NULL THEN RAISE(ABORT,'only reversal journals may reference an original journal') END;
+END;
 CREATE TRIGGER IF NOT EXISTS journal_entry_period_guard BEFORE INSERT ON journal_entries BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=NEW.period_id AND p.status='OPEN' AND NEW.entry_date>=p.start_on AND NEW.entry_date<=p.end_on)
     THEN RAISE(ABORT,'journal date is outside an open accounting period') END;
@@ -432,6 +439,7 @@ CREATE TRIGGER IF NOT EXISTS journal_post_balance_guard BEFORE UPDATE OF status 
   SELECT CASE WHEN (SELECT COUNT(*) FROM journal_lines WHERE entry_id=OLD.id)<2 THEN RAISE(ABORT,'posted journal requires at least two lines') END;
   SELECT CASE WHEN (SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='DEBIT')<>(SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='CREDIT') THEN RAISE(ABORT,'journal debits and credits must balance') END;
   SELECT CASE WHEN NEW.posted_by=OLD.created_by THEN RAISE(ABORT,'journal maker cannot post own entry') END;
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.account_code=l.account_code WHERE l.entry_id=OLD.id AND a.active<>1) THEN RAISE(ABORT,'posted journal requires active ledger accounts') END;
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=OLD.period_id AND p.status='OPEN' AND OLD.entry_date BETWEEN p.start_on AND p.end_on) THEN RAISE(ABORT,'accounting period is locked') END;
 END;
 CREATE TRIGGER IF NOT EXISTS journal_entry_fields_immutable
@@ -1143,8 +1151,24 @@ export function openDatabase(path) {
  * @param {DatabaseSync} db
  */
 export function migrate(db) {
+  return transaction(db, () => {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  // Schema v49: make database posting invariants explicit on existing installations.
+  if (previousSchemaVersion < 49) {
+    transaction(db, () => {
+      db.exec('DROP TRIGGER IF EXISTS journal_post_balance_guard');
+      db.exec(`
+        CREATE TRIGGER journal_post_balance_guard BEFORE UPDATE OF status ON journal_entries WHEN OLD.status='DRAFT' AND NEW.status='POSTED' BEGIN
+          SELECT CASE WHEN (SELECT COUNT(*) FROM journal_lines WHERE entry_id=OLD.id)<2 THEN RAISE(ABORT,'posted journal requires at least two lines') END;
+          SELECT CASE WHEN (SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='DEBIT')<>(SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='CREDIT') THEN RAISE(ABORT,'journal debits and credits must balance') END;
+          SELECT CASE WHEN NEW.posted_by=OLD.created_by THEN RAISE(ABORT,'journal maker cannot post own entry') END;
+          SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.account_code=l.account_code WHERE l.entry_id=OLD.id AND a.active<>1) THEN RAISE(ABORT,'posted journal requires active ledger accounts') END;
+          SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=OLD.period_id AND p.status='OPEN' AND OLD.entry_date BETWEEN p.start_on AND p.end_on) THEN RAISE(ABORT,'accounting period is locked') END;
+        END;
+      `);
+    });
+  }
   // Schema v48: replace the original line-update guard, which checked only OLD.entry_id.
   // Existing databases already have that trigger, so CREATE TRIGGER IF NOT EXISTS is insufficient.
   if (previousSchemaVersion < 48) {
@@ -1215,7 +1239,7 @@ export function migrate(db) {
   // Expand the controlled migration ledger without losing historical batch records.
   const migrationBatchSql = one(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'migration_batches'")?.sql ?? '';
   if (migrationBatchSql && !migrationBatchSql.includes("'MEMBERS'")) {
-    db.exec(`BEGIN IMMEDIATE;
+    db.exec(`
       CREATE TABLE migration_batches_v20 (
         id INTEGER PRIMARY KEY,
         batch_ref TEXT NOT NULL UNIQUE,
@@ -1236,7 +1260,7 @@ export function migrate(db) {
       DROP TABLE migration_batches;
       ALTER TABLE migration_batches_v20 RENAME TO migration_batches;
       CREATE INDEX migration_batches_status_idx ON migration_batches(status, created_at);
-    COMMIT;`);
+    `);
   }
   const approvalSql = one(db, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approvals'")?.sql ?? '';
   if (!approvalSql.includes('VOUCHER_PAYMENT')) {
@@ -1440,6 +1464,7 @@ export function migrate(db) {
   const insertCategory = db.prepare('INSERT OR IGNORE INTO expense_categories (code, label, created_at) VALUES (?, ?, ?)');
   const now = new Date().toISOString();
   for (const [code, label] of defaults) insertCategory.run(code, label, now);
+  });
 }
 
 /**
