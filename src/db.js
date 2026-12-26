@@ -389,6 +389,10 @@ CREATE TABLE IF NOT EXISTS accounting_periods (
   CHECK ((status='OPEN' AND locked_by IS NULL AND locked_at IS NULL) OR (status='LOCKED' AND locked_by IS NOT NULL AND locked_at IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS accounting_periods_dates_idx ON accounting_periods(start_on,end_on,status);
+CREATE TRIGGER IF NOT EXISTS accounting_period_no_overlap BEFORE INSERT ON accounting_periods BEGIN
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM accounting_periods p WHERE NEW.start_on<=p.end_on AND NEW.end_on>=p.start_on)
+    THEN RAISE(ABORT,'accounting periods must not overlap') END;
+END;
 CREATE TABLE IF NOT EXISTS journal_entries (
   id INTEGER PRIMARY KEY,
   journal_no TEXT NOT NULL UNIQUE,
