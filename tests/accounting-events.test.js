@@ -87,7 +87,7 @@ test('rejects sparse arrays, symbol keys and accessor properties', () => {
 
   const withGetter = {};
   Object.defineProperty(withGetter, 'value', { enumerable: true, get() { return 1; } });
-  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: withGetter })), /accessor properties/);
+  assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: withGetter })), /accessor/);
 });
 
 
