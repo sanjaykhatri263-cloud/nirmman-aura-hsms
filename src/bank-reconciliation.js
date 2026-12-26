@@ -10,13 +10,24 @@ const HEADERS = ['date', 'description', 'reference', 'debit', 'credit'];
 
 function parseCsv(source) {
   const rows = [];
-  let row = [], cell = '', quoted = false;
+  let row = [], cell = '', quoted = false, afterQuote = false;
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
     if (quoted) {
       if (ch === '"' && source[i + 1] === '"') { cell += '"'; i += 1; }
-      else if (ch === '"') quoted = false;
+      else if (ch === '"') { quoted = false; afterQuote = true; }
       else cell += ch;
+    } else if (afterQuote) {
+      if (ch === ',') {
+        row.push(cell); cell = ''; afterQuote = false;
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && source[i + 1] === '\n') i += 1;
+        row.push(cell); cell = ''; afterQuote = false;
+        if (row.some((v) => v.trim() !== '')) rows.push(row);
+        row = [];
+      } else {
+        throw new UserError('CSV has characters after a closing quoted field.');
+      }
     } else if (ch === '"') {
       if (cell.length) throw new UserError('CSV has a quote in the middle of a field.');
       quoted = true;
@@ -271,8 +282,12 @@ async function importStatement(r) {
   if (!/\.csv$/i.test(filename)) throw new UserError('Save the bank export as CSV UTF-8 with a .csv file name.');
   const account = text(r.fields.account_label, 60).replace(/\s+/g,' ');
   if (account.length < 3) throw new UserError('Enter a clear account nickname, not an account number.');
+  const hasBom = file.data.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
+  const utf8Bytes = hasBom ? file.data.subarray(3) : file.data;
   const source = file.data.toString('utf8').replace(/^\uFEFF/,'');
-  if (source.includes('\u0000')) throw new UserError('The file does not look like UTF-8 CSV.');
+  if (source.includes('\u0000') || !Buffer.from(source, 'utf8').equals(utf8Bytes)) {
+    throw new UserError('The file does not look like valid UTF-8 CSV.');
+  }
   const parsed = parseCsv(source);
   if (parsed.length > 10001) throw new UserError('The statement contains more than 10,000 rows. Split it into smaller date ranges.');
   if (parsed.length < 2) throw new UserError('The CSV needs a header and at least one transaction row.');

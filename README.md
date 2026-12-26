@@ -114,10 +114,13 @@ To build it locally, run `node scripts/build-demo.js`. It writes to `demo-site/`
 
 ## Status
 
-Built and tested in this repository:
+Implemented and covered by repository tests does not mean production-ready or approved for real society records.
 
-- Everything above, with the unit and end-to-end tests passing.
-- The server was started and checked with a clean shutdown and a lock against a second copy. The pages were checked at phone and desktop widths in Chromium, with no horizontal scroll and no console errors.
+- Unit and end-to-end tests run in GitHub Actions; the exact commit's run is the source of truth for pass/fail and test count.
+- The server has been started and checked with a clean shutdown and a lock against a second copy. The pages were checked at phone and desktop widths in Chromium, with no horizontal scroll and no console errors.
+- The isolated bank-to-member-statement pilot candidate includes a synthetic bank reconciliation acceptance path, immutable financial-close JSON snapshot, hash-verified printable HTML evidence pack and traceable Audit & AGM evidence index. See [the pilot readiness pack](docs/pilot-readiness-pack.md) for current scope, verification evidence and limitations.
+- The pilot readiness pack's 67-step live acceptance matrix is NOT RUN until an authorized society pilot is conducted. Its restore section is a plan, not a completed restore drill.
+- The pilot candidate is on an isolated branch; it is not the production application and has not been deployed or approved for real member/bank data.
 
 Not done, or needs the society to act:
 

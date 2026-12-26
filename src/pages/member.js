@@ -44,18 +44,40 @@ function needFlat(r) {
 }
 
 /** Documents the member may change: only those of their own flat. Other flats get a plain 404. */
+function ownerOrCoOwner(relation) {
+  return relation === 'OWNER' || relation === 'CO_OWNER';
+}
+
+/** Flat documents visible to this member, based on upload-time relationship and personal ownership. */
+function flatDocumentsVisibleTo(r, flatId) {
+  const relation = currentRelation(r);
+  if (ownerOrCoOwner(relation)) {
+    return many(r.c.db, `SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT'
+      AND (uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR uploaded_by = ?)
+      ORDER BY created_at DESC, id DESC`, flatId, r.user.id);
+  }
+  return many(r.c.db, `SELECT * FROM documents WHERE flat_id = ? AND scope = 'FLAT' AND uploaded_by = ?
+    ORDER BY created_at DESC, id DESC`, flatId, r.user.id);
+}
+
 function ownDocument(r, id) {
   const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ? AND flat_id = ?', id, r.user.flat_id ?? -1);
-  if (!doc) throw new HttpError(404, 'Document not found');
+  const relation = currentRelation(r);
+  const ownerDocument = ownerOrCoOwner(relation) && ['OWNER','CO_OWNER'].includes(doc?.uploader_relation_at_upload);
+  const personalDocument = doc?.uploaded_by === r.user.id;
+  if (!doc || (!ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
 }
 
-/** Documents the member may read: their own flat's, plus society documents that the office has verified. */
+/** Members may read verified society documents, owner-shared flat documents, and their own uploads. */
 function readableDocument(r, id) {
   const doc = one(r.c.db, 'SELECT * FROM documents WHERE id = ?', id);
-  const own = doc !== null && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
+  const ownFlat = doc !== null && doc.scope === 'FLAT' && doc.flat_id !== null && doc.flat_id === r.user.flat_id;
   const shared = doc !== null && doc.scope === 'SOCIETY' && doc.status === 'VERIFIED';
-  if (!doc || (!own && !shared)) throw new HttpError(404, 'Document not found');
+  const ownerDocument = ownFlat && ownerOrCoOwner(currentRelation(r))
+    && ['OWNER','CO_OWNER'].includes(doc.uploader_relation_at_upload);
+  const personalDocument = ownFlat && doc.uploaded_by === r.user.id;
+  if (!doc || (!shared && !ownerDocument && !personalDocument)) throw new HttpError(404, 'Document not found');
   return doc;
 }
 
@@ -129,7 +151,7 @@ function dashboard(r) {
     flat.id,
     fyStart,
   ).paise;
-  const docs = documentCompleteness(db, flat.id);
+  const docs = documentCompleteness(db, flat.id, currentRelation(r), r.user.id);
   const notices = noticesFor(r, 3);
 
   const checklist = REQUIRED_FLAT_DOCS.map((type) => {
@@ -202,7 +224,7 @@ function actionCenter(r) {
   const { db } = r.c;
   const flat = needFlat(r);
   const st = statementFor(db, flat.id, istDate());
-  const docs = documentCompleteness(db, flat.id);
+  const docs = documentCompleteness(db, flat.id, currentRelation(r), r.user.id);
   const requests = many(db, `SELECT q.id,q.kind,q.status,q.progress_note,q.updated_at,q.resolved_at,q.created_at,q.assignee_user_id,f.id AS feedback_id,\n      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_count,\n      (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_statuses\n    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id\n    WHERE q.user_id=? ORDER BY COALESCE(q.updated_at,q.created_at) DESC,q.id DESC LIMIT 100`, r.user.id);
   const openRequests = requests.filter((q) => q.status !== 'DONE');
   const feedbackDue = requests.filter((q) => q.status === 'DONE' && !q.feedback_id);
@@ -263,9 +285,26 @@ function statementPage(r) {
   const st = statementFor(db, flat.id, today);
   const t = st.totals;
   const deposits = st.deposits;
-  const openingRows = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note
-    FROM opening_balance_records WHERE flat_id=? AND status='APPROVED'
-    ORDER BY as_of_date DESC,id DESC`, flat.id);
+  const openingRows = many(db, `SELECT o.balance_type,o.amount_paise,o.as_of_date,o.evidence_reference,o.note,o.created_at,
+      o.reviewed_at,o.review_note,maker.name AS maker_name,reviewer.name AS reviewer_name
+    FROM opening_balance_records o
+    JOIN users maker ON maker.id=o.created_by
+    LEFT JOIN users reviewer ON reviewer.id=o.reviewed_by
+    WHERE o.flat_id=? AND o.status='APPROVED'
+    ORDER BY o.as_of_date DESC,o.id DESC`, flat.id);
+  const billLineEvidence = many(db, `SELECT b.id AS bill_id,b.bill_no,bl.code,bl.label,bl.kind,bl.amount_paise
+    FROM bills b JOIN bill_lines bl ON bl.bill_id=b.id
+    WHERE b.flat_id=? ORDER BY b.issued_on DESC,b.id DESC,bl.id`, flat.id);
+  const allocationEvidence = many(db, `SELECT p.id AS payment_id,a.id AS allocation_id,a.allocated_on,a.amount_paise,b.bill_no
+    FROM payments p JOIN allocations a ON a.payment_id=p.id JOIN bills b ON b.id=a.bill_id
+    WHERE p.flat_id=? ORDER BY p.received_on DESC,p.id DESC,a.id`, flat.id);
+  const bankEvidence = many(db, `SELECT p.id AS payment_id,l.id AS line_id,l.account_label,l.transaction_on,l.description,
+      l.reference,l.credit_paise,l.matched_at,matcher.name AS matched_by,b.filename,b.sha256,b.imported_at,importer.name AS imported_by
+    FROM payments p JOIN bank_statement_lines l ON l.match_type='PAYMENT' AND l.match_id=p.id
+    JOIN bank_statement_batches b ON b.id=l.batch_id
+    LEFT JOIN users matcher ON matcher.id=l.matched_by
+    LEFT JOIN users importer ON importer.id=b.imported_by
+    WHERE p.flat_id=? ORDER BY p.received_on DESC,p.id DESC`, flat.id);
   const openingDate = openingRows[0]?.as_of_date ?? null;
   const openingSnapshot = openingDate ? openingRows.filter(x=>x.as_of_date===openingDate) : [];
   render(r, {
@@ -286,11 +325,12 @@ function statementPage(r) {
         <h2 id="historical-opening">Historical opening balance · approved records</h2>
         <p class="muted">${openingDate ? 'Latest approved snapshot as at '+fmtDate(openingDate)+'.' : 'No approved historical opening balance has been recorded for this flat.'} These are historical records and are shown separately from current bills and receipts. They are not a new receipt or a demand for payment.</p>
         ${table(
-          [{label:'Category'},{label:'Amount',align:'right'},{label:'Source reference'}],
+          [{label:'Category'},{label:'Amount',align:'right'},{label:'Source reference'},{label:'Approval trail'}],
           openingSnapshot.map(x=>[
             ({RECEIVABLE:'Historical maintenance receivable',ADVANCE:'Member advance / credit',DEPOSIT_LIABILITY:'Deposit liability',CREDIT:'Other member credit'})[x.balance_type],
             inr(x.amount_paise),
             html`<strong>${x.evidence_reference}</strong><br><span class="muted">${x.note}</span>`,
+            html`Submitted by ${x.maker_name} on ${fmtDateTime(x.created_at)}<br>Independently reviewed by ${x.reviewer_name||'not recorded'} on ${x.reviewed_at?fmtDateTime(x.reviewed_at):'not recorded'}<br><span class="muted">Review note: ${x.review_note||'not recorded'}</span>`,
           ]),
           {empty:'No approved opening snapshot is available. This does not mean the historical balance is zero.'}
         )}
@@ -324,18 +364,31 @@ function statementPage(r) {
         { empty: 'No bills yet.' },
       )}
 
+      <h2>Bill components & source breakdown</h2>
+      ${table(
+        [{label:'Bill'},{label:'Code'},{label:'Component'},{label:'Type'},{label:'Amount',align:'right'}],
+        billLineEvidence.map(x=>[x.bill_no,x.code,x.label,x.kind,inr(x.amount_paise)]),
+        {empty:'No itemized bill components are recorded for these bills.'},
+      )}
+
       <h2>Payments</h2>
       ${table(
-        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Towards' }, { label: 'Status' }],
-        st.payments.map((p) => [
-          html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
-          fmtDate(p.received_on),
-          inr(p.amount_paise),
-          p.mode,
-          p.reference || '—',
-          purposeLabel(p.purpose),
-          badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
-        ]),
+        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Bill allocations' }, { label: 'Bank source evidence' }, { label: 'Towards' }, { label: 'Status' }],
+        st.payments.map((p) => {
+          const allocations = allocationEvidence.filter(x=>x.payment_id===p.id);
+          const bank = bankEvidence.find(x=>x.payment_id===p.id);
+          return [
+            html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
+            fmtDate(p.received_on),
+            inr(p.amount_paise),
+            p.mode,
+            p.reference || '—',
+            allocations.length ? allocations.map(x=>`Allocation #${x.allocation_id} · ${x.bill_no} · ${inr(x.amount_paise)} · ${fmtDate(x.allocated_on)}`).join('; ') : (p.unallocated_paise>0?'Unallocated advance: '+inr(p.unallocated_paise):'No allocation recorded'),
+            bank ? html`Matched bank line #${bank.line_id}<br>${bank.account_label} · ${fmtDate(bank.transaction_on)} · ${bank.reference||'no bank reference'} · ${inr(bank.credit_paise)}<br>File: ${bank.filename} · SHA-256 ${bank.sha256}<br><span class="muted">Imported by ${bank.imported_by||'not recorded'} on ${fmtDateTime(bank.imported_at)}; matched by ${bank.matched_by||'not recorded'} on ${fmtDateTime(bank.matched_at)}</span>` : 'No linked bank statement line recorded',
+            purposeLabel(p.purpose),
+            badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
+          ];
+        }),
         { empty: 'No payments recorded yet.' },
       )}
 
@@ -378,7 +431,7 @@ function uploadFields() {
 function documentsPage(r) {
   const { db } = r.c;
   const flat = needFlat(r);
-  const mine = many(db, 'SELECT * FROM documents WHERE flat_id = ? ORDER BY created_at DESC, id DESC', flat.id);
+  const mine = flatDocumentsVisibleTo(r, flat.id);
   const shared = many(db, "SELECT * FROM documents WHERE scope = 'SOCIETY' AND status = 'VERIFIED' ORDER BY doc_type, title");
   render(r, {
     title: 'Documents',
@@ -766,11 +819,7 @@ function exportData(r) {
   const { db, society } = r.c;
   const flat = needFlat(r);
   const st = statementFor(db, flat.id, istDate());
-  const documents = many(
-    db,
-    'SELECT id, doc_type, title, scope, status, current_version, expiry_date, created_at FROM documents WHERE flat_id = ? ORDER BY id',
-    flat.id,
-  ).map((d) => {
+  const documents = flatDocumentsVisibleTo(r, flat.id).sort((a, b) => a.id - b.id).map((d) => ({ id: d.id, doc_type: d.doc_type, title: d.title, scope: d.scope, status: d.status, current_version: d.current_version, expiry_date: d.expiry_date, created_at: d.created_at })).map((d) => {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });

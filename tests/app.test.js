@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -6,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.js';
+import { buildEvidenceIndex } from '../src/financial-close.js';
 import { verifyAuditChain } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
@@ -374,6 +376,38 @@ describe('society app', () => {
     assert.match(page.text, /अद्याप कोणतीही विनंती नाही/);
     assert.match(page.text, /\/me\/statement/);
     assert.equal((await chair.get('/me/action-center')).status, 403);
+  });
+
+  test('a former tenant upload stays private after their current relation changes to owner', async () => {
+    const flat = flatId('A', '304');
+    const tenantId = run(app.c.db,
+      "INSERT INTO users (name,email,role,relation,flat_id,active,created_at) VALUES ('Former Tenant','tenant.visibility@example.invalid','MEMBER','TENANT',?,1,?)",
+      flat, new Date().toISOString()).lastId;
+    const tenant = makeClient();
+    assert.equal(await signIn(tenant, 'tenant.visibility@example.invalid'), '/me');
+    const page = await tenant.get('/me/documents');
+    const form = new FormData();
+    form.append('_csrf', csrfOf(page.text));
+    form.append('doc_type', 'NOMINATION_FORM');
+    form.append('title', 'Private tenant nomination evidence');
+    form.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'tenant-nomination.pdf');
+    const upload = await tenant.upload('/me/documents', form);
+    assert.equal(upload.status, 303);
+    const tenantDocId = Number(/^\/me\/documents\/(\d+)\//.exec(upload.location)[1]);
+
+    run(app.c.db, "UPDATE users SET relation='OWNER' WHERE id=?", tenantId);
+    const ownerList = await member.get('/me/documents');
+    assert.equal(ownerList.status, 200);
+    assert.doesNotMatch(ownerList.text, /Private tenant nomination evidence/);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}`)).status, 404);
+    assert.equal((await member.get(`/me/documents/${tenantDocId}/file/1`)).status, 404);
+    const ownerExport = JSON.parse((await member.get('/me/export.json')).text);
+    assert.ok(!ownerExport.documents.some((document) => document.id === tenantDocId));
+
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}`)).status, 200,
+      'the original uploader retains personal access after their relation changes');
+    assert.equal((await tenant.get(`/me/documents/${tenantDocId}/file/1`)).status, 200);
+    assert.equal(one(app.c.db, 'SELECT uploader_relation_at_upload FROM documents WHERE id=?', tenantDocId).uploader_relation_at_upload, 'TENANT');
   });
 
   test('the member uploads the agreement for sale and the office reads it back', async () => {
@@ -1232,6 +1266,42 @@ describe('society app', () => {
     ].join('\n');
     const page = await chair.get('/admin/bank-reconciliation');
     assert.equal(page.status, 200);
+
+    // A quote must terminate a field; stray text after it is malformed and must not be imported.
+    const malformedUpload = new FormData();
+    malformedUpload.append('_csrf', csrfOf(page.text));
+    malformedUpload.append('account_label', 'Demo society current account');
+    malformedUpload.append('csv', new Blob([
+      'date,description,reference,debit,credit\\n' +
+      istDate() + ',"Member UPI collection"x,BANK-RECON-BAD-QUOTE,,2000.00',
+    ], { type: 'text/csv' }), 'malformed-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', malformedUpload)).status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
+    const invalidUtf8Upload = new FormData();
+    invalidUtf8Upload.append('_csrf', csrfOf(page.text));
+    invalidUtf8Upload.append('account_label', 'Demo society current account');
+    invalidUtf8Upload.append('csv', new Blob([Buffer.from([
+      ...Buffer.from('date,description,reference,debit,credit\\n' + istDate() + ',Member UPI collection,BANK-RECON-INVALID-UTF8,,2000.00'),
+      0xff,
+    ])], { type: 'text/csv' }), 'invalid-utf8-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', invalidUtf8Upload)).status, 303);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
+    const oversizedUpload = new FormData();
+    oversizedUpload.append('_csrf', csrfOf(page.text));
+    oversizedUpload.append('account_label', 'Demo society current account');
+    oversizedUpload.append('csv', new Blob([Buffer.alloc(2 * 1024 * 1024 + 1)], { type: 'text/csv' }), 'oversized-bank-statement.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', oversizedUpload)).status, 413);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
+    const unsupportedTypeUpload = new FormData();
+    unsupportedTypeUpload.append('_csrf', csrfOf(page.text));
+    unsupportedTypeUpload.append('account_label', 'Demo society current account');
+    unsupportedTypeUpload.append('csv', new Blob([csv], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'excel-export.csv');
+    assert.equal((await chair.upload('/admin/bank-reconciliation/import', unsupportedTypeUpload)).status, 415);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 0);
+
     const upload = new FormData();
     upload.append('_csrf', csrfOf(page.text));
     upload.append('account_label', 'Demo society current account');
@@ -1274,6 +1344,48 @@ describe('society app', () => {
     duplicateUpload.append('csv', new Blob([csv], { type: 'text/csv' }), 'bank-statement.csv');
     assert.equal((await chair.upload('/admin/bank-reconciliation/import', duplicateUpload)).status, 303);
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM bank_statement_batches').n, 1);
+
+    // Complete the pilot-critical chain: statement import -> exact receipt/voucher matches
+    // -> independently reviewed statement-period control -> member statement evidence.
+    const periodPage = await chair.get('/admin/bank-reconciliation');
+    const openingBalance = ((voucher.net_paise + 5000000) / 100).toFixed(2);
+    const periodCreated = await chair.post('/admin/bank-reconciliation/periods', {
+      _csrf: csrfOf(periodPage.text), account_label: 'Demo society current account',
+      from_on: istDate(), to_on: istDate(), opening_balance: openingBalance,
+      closing_balance: '52999.99', evidence_reference: 'BANK-PERIOD-DEMO-01',
+      note: 'Synthetic bank statement opening and closing balance control.',
+    });
+    assert.equal(periodCreated.status, 303);
+    const period = one(app.c.db, 'SELECT * FROM bank_statement_periods WHERE evidence_reference = ?', 'BANK-PERIOD-DEMO-01');
+    assert.ok(period);
+    const treasurerPeriodPage = await treasurer.get('/admin/bank-reconciliation');
+    const periodReview = await treasurer.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
+      _csrf: csrfOf(treasurerPeriodPage.text), review_note: 'Compared statement totals and exact calculated closing balance.',
+    });
+    assert.equal(periodReview.status, 303);
+    const reviewedPeriod = one(app.c.db, 'SELECT * FROM bank_statement_periods WHERE id = ?', period.id);
+    assert.notEqual(reviewedPeriod.created_by, reviewedPeriod.reviewed_by);
+    assert.equal(reviewedPeriod.reviewed_by, one(app.c.db, "SELECT id FROM users WHERE email = 'treasurer@example.invalid'").id);
+
+    const memberStatement = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101'));
+    assert.equal(memberStatement.status, 200);
+    assert.match(memberStatement.text, /BANK-RECON-CREDIT-01/);
+    assert.match(memberStatement.text, /matched/);
+    assert.match(memberStatement.text, /bank-statement\.csv/);
+    assert.match(memberStatement.text, /SHA-256/);
+    assert.match(memberStatement.text, /matched by/);
+    const bankCsv = await chair.get('/admin/member-ledger/flat/' + flatId('B', '101') + '/export');
+    assert.equal(bankCsv.status, 200);
+    assert.match(bankCsv.text, /bank-statement\.csv/);
+    assert.match(bankCsv.text, /SHA-256/);
+    assert.match(bankCsv.text, /bank line/i);
+    const memberSelfStatement = await b101.get('/me/statement');
+    assert.equal(memberSelfStatement.status, 200);
+    assert.match(memberSelfStatement.text, /bank-statement\.csv/);
+    assert.match(memberSelfStatement.text, /SHA-256/);
+    assert.match(memberSelfStatement.text, /Imported by/);
+    assert.match(memberSelfStatement.text, /matched by/i);
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'BANK_STATEMENT_PERIOD_INDEPENDENTLY_REVIEWED' AND entity_id = ?", String(period.id)));
 
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
     assert.equal((await auditor.get('/admin/bank-reconciliation')).status, 200);
@@ -1825,7 +1937,29 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM financial_close_tasks WHERE period_id=?', period.id).n, 12);
     const tasksPage = await chair.get('/admin/financial-close?period=' + period.id);
     assert.match(tasksPage.text, /Automated reconciliation & readiness controls/);
+    assert.match(tasksPage.text, /Bank statement matching/);
+    assert.match(tasksPage.text, /1 unmatched/);
+    assert.match(tasksPage.text, /EXCEPTION/);
     assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
+    assert.match(tasksPage.text, /Audit & AGM evidence index/);
+    assert.match(tasksPage.text, /EXPERT_CONFIRMATION_REQUIRED/);
+    assert.match(tasksPage.text, /Society registered bye-laws and amendments/);
+    const evidenceIndex = buildEvidenceIndex([
+      { task_code: 'GOVERNANCE', status: 'COMPLETED', evidence_reference: 'DOC-DEMO-AGM-01', completion_note: 'Synthetic minutes reference recorded.' },
+      { task_code: 'COMPLIANCE', status: 'NOT_APPLICABLE', evidence_reference: null, completion_note: 'CA confirmed no filing for this example.' },
+    ], { bankRows: 4, unmatched: 1, receipts: 2, bills: 3, voucherCount: 1, pendingVouchers: 0, complianceCount: 0, openCompliance: 0, observationCount: 1, openObservations: 1 });
+    const governanceIndex = evidenceIndex.find(item => item.code === 'GOVERNANCE');
+    assert.equal(governanceIndex.status, 'REFERENCE_RECORDED');
+    assert.equal(governanceIndex.evidence_reference, 'DOC-DEMO-AGM-01');
+    assert.match(governanceIndex.interpretation, /not verified by this index/);
+    assert.equal(evidenceIndex.find(item => item.code === 'COMPLIANCE').status, 'NOT_APPLICABLE_RECORDED');
+    assert.equal(evidenceIndex.find(item => item.code === 'REGISTERED_BYLAWS').status, 'SOURCE_REQUIRED');
+    assert.equal(evidenceIndex.find(item => item.code === 'STATUTORY_APPLICABILITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
+    assert.equal(evidenceIndex.find(item => item.code === 'AGM_VALIDITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
+    for (const route of new Set(evidenceIndex.map(item => item.source_route))) {
+      const sourcePage = await chair.get(route);
+      assert.equal(sourcePage.status, 200, `evidence index source route ${route} is reachable to an admin viewer`);
+    }
     const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
     const taskUpdate = await chair.post('/admin/financial-close/tasks/' + task.id, {
       _csrf: csrfOf(tasksPage.text), owner_user_id: '', due_on: '', status: 'COMPLETED',
@@ -1839,6 +1973,46 @@ describe('society app', () => {
     });
     assert.equal(blocked.status, 303);
     assert.equal(one(app.c.db, 'SELECT snapshot_hash FROM financial_close_periods WHERE id=?', period.id).snapshot_hash, null);
+
+    const snapshotJson = JSON.stringify({ financial_year: '2026-27', controls: [{ code: 'SYNTHETIC_TEST', status: 'PASS' }], evidence_index: evidenceIndex, tasks: [{ task_code: 'XSS_TEST', status: 'COMPLETED', completion_note: '<script>alert(1)</script>' }] });
+    const snapshotHash = createHash('sha256').update(snapshotJson).digest('hex');
+    run(app.c.db, "UPDATE financial_close_periods SET status='READY_FOR_REVIEW',snapshot_json=?,snapshot_hash=?,snapshot_at=? WHERE id=?",
+      snapshotJson, snapshotHash, new Date().toISOString(), period.id);
+    const exportPage = await chair.get('/admin/financial-close?period=' + period.id);
+    assert.match(exportPage.text, /Download immutable evidence snapshot/);
+    assert.match(exportPage.text, /Download printable evidence pack/);
+    const exported = await chair.get('/admin/financial-close/' + period.id + '/export');
+    assert.equal(exported.status, 200);
+    assert.match(exported.headers.get('content-type'), /application\/json/);
+    const exportPayload = JSON.parse(exported.text);
+    assert.equal(exportPayload.snapshot_hash, snapshotHash);
+    assert.deepEqual(exportPayload.snapshot, JSON.parse(snapshotJson));
+    assert.equal(exportPayload.snapshot.evidence_index.find(item => item.code === 'STATUTORY_APPLICABILITY').status, 'EXPERT_CONFIRMATION_REQUIRED');
+    assert.equal(exportPayload.snapshot.evidence_index.find(item => item.code === 'GOVERNANCE').evidence_reference, 'DOC-DEMO-AGM-01');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='FINANCIAL_CLOSE_SNAPSHOT_EXPORTED' AND entity_id=?", String(period.id)));
+
+    const report = await chair.get('/admin/financial-close/' + period.id + '/report');
+    assert.equal(report.status, 200);
+    assert.match(report.headers.get('content-type'), /text\/html/);
+    assert.match(report.text, /Annual financial close evidence pack/);
+    assert.match(report.text, /Audit &amp; AGM evidence index|Audit & AGM evidence index/);
+    assert.match(report.text, /EXPERT_CONFIRMATION_REQUIRED/);
+    assert.match(report.text, /DOC-DEMO-AGM-01/);
+    assert.match(report.text, /Checklist: COMPLETED/);
+    assert.match(report.text, /\/admin\/governance/);
+    assert.match(report.text, /Application source/);
+    assert.match(report.text, /not a statutory audit/i);
+    assert.match(report.text, new RegExp(snapshotHash));
+    assert.doesNotMatch(report.text, /<script\b/i);
+    assert.match(report.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    const htmlExportEvent = one(app.c.db, "SELECT payload FROM audit_log WHERE action='FINANCIAL_CLOSE_SNAPSHOT_EXPORTED' AND entity_id=? ORDER BY seq DESC LIMIT 1", String(period.id));
+    assert.equal(JSON.parse(htmlExportEvent.payload).format, 'HTML');
+    assert.equal((await member.get('/admin/financial-close/' + period.id + '/report')).status, 403);
+
+
+    run(app.c.db, 'UPDATE financial_close_periods SET snapshot_json=? WHERE id=?', snapshotJson + ' ', period.id);
+    const tamperedExport = await chair.get('/admin/financial-close/' + period.id + '/export');
+    assert.equal(tamperedExport.status, 409);
     assert.equal((await member.get('/admin/financial-close')).status, 403);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='FINANCIAL_CLOSE_PERIOD_CREATED' AND entity_id=?", String(period.id)));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
@@ -1916,6 +2090,9 @@ describe('society app', () => {
     assert.equal(memberStatement.status, 200);
     assert.match(memberStatement.text, /Historical opening balance/);
     assert.match(memberStatement.text, /12,500\.00/);
+    assert.match(memberStatement.text, /Approval trail/);
+    assert.match(memberStatement.text, /Auditor Test/);
+    assert.match(memberStatement.text, /Compared with signed year-end schedule/);
     assert.doesNotMatch(memberStatement.text, /B-101 Owner/);
     const statement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
     assert.equal(statement.status, 200);
@@ -1926,6 +2103,9 @@ describe('society app', () => {
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /text\/csv/);
     assert.match(csv.text, /opening snapshot/i);
+    assert.match(csv.text, /opening record/i);
+    assert.match(csv.text, /submitted by/i);
+    assert.match(csv.text, /reviewed by/i);
 
     // A later approved snapshot replaces the earlier as-at position; it is not added to it.
     run(app.c.db, `INSERT INTO opening_balance_records
