@@ -611,10 +611,13 @@ function rewriteTags(html, pageDir, session, ctx) {
 
 function decoratePage(html, pageDir, session, ctx) {
   const banner =
-    '<div class="demo-banner" role="note" style="background:#fff4c2;color:#2b2100;border-bottom:1px solid #e5c76b;padding:8px 16px;font:14px/1.4 system-ui,sans-serif">' +
+    '<div class="demo-banner" data-demo-banner role="note" style="background:#fff4c2;color:#2b2100;border-bottom:1px solid #e5c76b;padding:8px 16px;font:14px/1.4 system-ui,sans-serif">' +
     `<strong>Sample workspace.</strong> All resident, committee and activity records are synthetic. This read-only preview does not save changes. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
   const script = `<script src="${relFile(pageDir, 'static/demo.js')}" defer></script>`;
   let out = rewriteTags(html, pageDir, session, ctx);
+  // A static preview is not a stakeholder app: remove install/share controls and its PWA manifest.
+  out = out.replace(/<link\\b(?=[^>]*\\brel=["']manifest["'])[^>]*>/gi, '');
+  out = out.replace(/<button\\b[^>]*\\bdata-(?:install|share)-app[^>]*>[\\s\\S]*?<\\/button>/gi, '');
   // Receipts print their verification address as text. Link it to the copied check page when there is one.
   const verifyText = new RegExp(escapeRe(ctx.origin) + '(/verify/receipt/[^\\s<"\']+)', 'g');
   out = out.replace(verifyText, (whole, path) => {
