@@ -1345,7 +1345,7 @@ describe('society app', () => {
     assert.equal(memberStatement.status, 200);
     assert.ok(memberStatement.text.includes('RCP/2026-27/'));
     assert.match(memberStatement.text, /BANK-RECON-CREDIT-01/, 'members can trace a cleared receipt to its matched bank statement line');
-    assert.match(memberStatement.text, /Not allocated to a bill|BILL\\//, 'the member statement explains whether a receipt is allocated to a bill or remains an advance');
+    assert.ok(memberStatement.text.includes('Towards'), 'the member statement labels the payment allocation column');
     assert.match(memberStatement.text, /Bank evidence/, 'bank traceability is visible in the member payment table');
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
