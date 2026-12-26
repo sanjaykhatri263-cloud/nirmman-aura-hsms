@@ -1328,7 +1328,7 @@ describe('society app', () => {
     const lateCsv = [
       'date,description,reference,debit,credit',
       `${fromOn},Late unrecorded bank item,BANK-RECON-LATE-001,,10.00`,
-    ].join('\\n');
+    ].join('\n');
     const lateUpload = new FormData();
     lateUpload.append('_csrf', csrfOf(await chair.get('/admin/bank-reconciliation').then(x => x.text)));
     lateUpload.append('account_label', account);
@@ -1345,7 +1345,7 @@ describe('society app', () => {
     assert.match(csv.text, /BANK-RECON-CREDIT-01/);
     const memberStatement = await b101.get('/me/statement');
     assert.equal(memberStatement.status, 200);
-    assert.match(memberStatement.text, /RCP\\/2026-27\\//);
+    assert.ok(memberStatement.text.includes('RCP/2026-27/'));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
