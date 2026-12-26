@@ -34,7 +34,7 @@ function buildStatement(db, flatId) {
     FROM payments p WHERE p.flat_id=? AND p.purpose='MAINTENANCE' AND (? IS NULL OR p.received_on>?) ORDER BY p.received_on,p.id`,flatId,cutoff,cutoff);
   for(const p of payments) rows.push({date:p.received_on,order:2,id:p.id,type:p.status==='BOUNCED'?'REVERSAL':'RECEIPT',reference:p.receipt_no,description:'Maintenance receipt · '+p.mode+' · UTR '+(p.reference||'not supplied')+' · applied '+(p.allocation_refs||'not allocated')+' · advance '+inr(p.unallocated_paise)+' · bank statement '+(p.bank_reference?('matched '+p.bank_reference+' on '+p.bank_date):'not matched'),debit:0,credit:p.status==='CLEARED'?p.amount_paise:0,status:p.status,evidence:p.notes||'Receipt '+p.receipt_no,allocated:p.allocated_paise,unallocated:p.unallocated_paise,amount:p.amount_paise});
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order||a.id-b.id);
-  let running=cutoff?(openingComplete?openingNet:null):0;
+  let running=cutoff?(openingComplete?0:null):0;
   let activityNetPaise=0;
   for(const row of rows){
     activityNetPaise+=row.debit-row.credit;
