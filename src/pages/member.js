@@ -847,17 +847,27 @@ function exportData(r) {
     (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
     (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
     FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
+  const paymentEvidence = new Map(many(db, `SELECT p.id,
+      COALESCE((SELECT GROUP_CONCAT(b.bill_no || ' (' || printf('%.2f',a.amount_paise/100.0) || ')', '; ')
+        FROM allocations a JOIN bills b ON b.id=a.bill_id WHERE a.payment_id=p.id),'') AS allocations,
+      (SELECT l.reference FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) AS bank_reference,
+      (SELECT l.transaction_on FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) AS bank_date
+    FROM payments p WHERE p.flat_id=?`,flat.id).map(item=>[item.id,item]));
+  const openingBalanceEvidence = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note,status
+    FROM opening_balance_records WHERE flat_id=? ORDER BY as_of_date,id`,flat.id);
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
     member: { name: r.user.name, flat: `${flat.wing}-${flat.number}` },
     bills: st.bills.map((b) => ({ bill_no: b.bill_no, period: b.period, due_on: b.due_on, total_paise: b.total_paise, paid_paise: b.paid_paise, outstanding_paise: b.outstanding_paise, status: b.status })),
-    payments: st.payments.map((p) => ({ receipt_no: p.receipt_no, received_on: p.received_on, amount_paise: p.amount_paise, mode: p.mode, purpose: p.purpose, status: p.status })),
+    opening_balance_evidence: openingBalanceEvidence,
+    financial_data_notes: ['Opening-balance evidence is historical and is not automatically added to current bill balances.','Deposit liabilities are separate from maintenance receivables.','Only cleared payments count as credits; bounced payments are retained as reversed evidence.'],
+    payments: st.payments.map((p) => ({ receipt_no: p.receipt_no, received_on: p.received_on, amount_paise: p.amount_paise, unallocated_paise: p.unallocated_paise, mode: p.mode, reference: p.reference, purpose: p.purpose, status: p.status, allocations: paymentEvidence.get(p.id)?.allocations || '', bank_evidence: paymentEvidence.get(p.id)?.bank_reference ? { reference: paymentEvidence.get(p.id).bank_reference, transaction_on: paymentEvidence.get(p.id).bank_date } : null })),
     deposits: st.deposits.map((d) => ({ kind: d.kind, received_on: d.received_on, amount_paise: d.amount_paise, status: d.status, refunded_on: d.refunded_on })),
     documents,
     requests,
   };
-  appendAudit(db, { actorId: r.user.id, action: 'MEMBER_EXPORT', entity: 'users', entityId: r.user.id, payload: { bills: payload.bills.length } });
+  appendAudit(db, { actorId: r.user.id, action: 'MEMBER_EXPORT', entity: 'users', entityId: r.user.id, payload: { bills: payload.bills.length, payments: payload.payments.length, openingEvidence: payload.opening_balance_evidence.length } });
   sendDownload(r.res, {
     buffer: Buffer.from(JSON.stringify(payload, null, 2), 'utf8'),
     contentType: 'application/json; charset=utf-8',
