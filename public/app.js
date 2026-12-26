@@ -7,6 +7,8 @@
   const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
   // The same HTTPS URL serves every stakeholder; each person signs in to their own role.
+  // The static sample-data demo is not an installable app and must not register a root service worker.
+  if (!document.querySelector('[data-demo-banner]')) {
   const installButton = document.querySelector('[data-install-app]');
   const shareButton = document.querySelector('[data-share-app]');
   let installPrompt = null;
@@ -52,6 +54,7 @@
         // Installation is an enhancement; ordinary secure sign-in remains available.
       });
     });
+  }
   }
   const setSubmitButtons = (form, disabled) => {
     for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = disabled;
