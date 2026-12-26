@@ -160,7 +160,8 @@ export function trialBalance(db,{fromOn=null,toOn=null}={}) {
   }));
   const totalDebitPaise=safeNumber(totalDebit,'Trial-balance debit total');
   const totalCreditPaise=safeNumber(totalCredit,'Trial-balance credit total');
-  return {rows:resultRows,totalDebitPaise,totalCreditPaise,differencePaise:totalDebitPaise-totalCreditPaise,balanced:totalDebitPaise===totalCreditPaise};
+  const differencePaise=safeNumber(totalDebit-totalCredit,'Trial-balance difference');
+  return {rows:resultRows,totalDebitPaise,totalCreditPaise,differencePaise,balanced:totalDebitPaise===totalCreditPaise};
 }
 
 export { ACCOUNT_TYPES };
