@@ -20,6 +20,18 @@ const TASKS=[
   ['MANAGEMENT_SIGNOFF','Management representation and handover','Record open issues, estimates, contingencies and handover notes.'],
 ];
 const today=()=>new Date().toISOString().slice(0,10);
+
+/** A bank-match close control is not complete until the period is independently reviewed. */
+export function bankMatchingCloseStatus({lineCount,unmatchedCount,periodCount,unreviewedPeriodCount}) {
+  if (![lineCount,unmatchedCount,periodCount,unreviewedPeriodCount].every(Number.isSafeInteger)
+    || [lineCount,unmatchedCount,periodCount,unreviewedPeriodCount].some(value=>value<0)
+    || unmatchedCount>lineCount || unreviewedPeriodCount>periodCount) {
+    throw new TypeError('Invalid bank reconciliation control counts');
+  }
+  if(lineCount===0&&periodCount===0)return 'NOT_STARTED';
+  if(lineCount===0||periodCount===0||unmatchedCount>0||unreviewedPeriodCount>0)return 'EXCEPTION';
+  return 'PASS';
+}
 function periodDates(raw,startMonth){
   const m=/^(\d{4})-(\d{2})$/.exec(String(raw||'').trim());
   if(!m)return null;
@@ -41,6 +53,11 @@ function controls(db,period){
     HAVING b.paid_paise != COALESCE(SUM(a.amount_paise),0)`,period.from_on,period.to_on).length;
   const bankRows=one(db,'SELECT COUNT(*) n FROM bank_statement_lines WHERE transaction_on BETWEEN ? AND ?',period.from_on,period.to_on).n;
   const unmatched=one(db,'SELECT COUNT(*) n FROM bank_statement_lines WHERE match_type IS NULL AND transaction_on BETWEEN ? AND ?',period.from_on,period.to_on).n;
+  const bankPeriods=one(db,`SELECT COUNT(*) period_count,
+    COALESCE(SUM(CASE WHEN reviewed_by IS NULL THEN 1 ELSE 0 END),0) unreviewed_period_count
+    FROM bank_statement_periods WHERE from_on<=? AND to_on>=?`,period.to_on,period.from_on);
+  const bankStatus=bankMatchingCloseStatus({lineCount:bankRows,unmatchedCount:unmatched,
+    periodCount:bankPeriods.period_count,unreviewedPeriodCount:bankPeriods.unreviewed_period_count});
   const voucherCount=one(db,'SELECT COUNT(*) n FROM vouchers WHERE date(created_at) BETWEEN ? AND ?',period.from_on,period.to_on).n;
   const pendingVouchers=one(db,"SELECT COUNT(*) n FROM vouchers WHERE status='PENDING_APPROVAL' AND date(created_at) BETWEEN ? AND ?",period.from_on,period.to_on).n;
   const complianceCount=one(db,'SELECT COUNT(*) n FROM compliance_items WHERE due_on BETWEEN ? AND ?',period.from_on,period.to_on).n;
@@ -53,13 +70,13 @@ function controls(db,period){
     {code:'AUDIT_CHAIN',title:'Audit hash-chain integrity',status:audit.ok?'PASS':'EXCEPTION',count:audit.rows,detail:audit.ok?'Recorded audit chain recomputes successfully.':`Integrity issue at sequence ${audit.brokenAt}: ${audit.reason}`,href:'/admin/audit'},
     {code:'RECEIPT_ALLOCATIONS',title:'Receipt allocation equation',status:receiptDrift?'EXCEPTION':receipts?'PASS':'NOT_STARTED',count:receiptDrift||receipts,detail:`${receipts} cleared receipts; ${receiptDrift} allocation mismatches.`,href:'/admin/finance'},
     {code:'BILL_ALLOCATIONS',title:'Bill allocation equation',status:billDrift?'EXCEPTION':bills?'PASS':'NOT_STARTED',count:billDrift||bills,detail:`${bills} non-void bills; ${billDrift} allocation mismatches.`,href:'/admin/finance'},
-    {code:'BANK_MATCHING',title:'Bank statement matching',status:unmatched?'EXCEPTION':bankRows?'PASS':'NOT_STARTED',count:unmatched||bankRows,detail:`${bankRows} statement lines; ${unmatched} unmatched.`,href:'/admin/bank-reconciliation'},
+    {code:'BANK_MATCHING',title:'Bank statement matching',status:bankStatus,count:unmatched||bankRows||bankPeriods.period_count,detail:`${bankRows} statement lines; ${unmatched} unmatched; ${bankPeriods.period_count} balance periods; ${bankPeriods.unreviewed_period_count} awaiting independent review.`,href:'/admin/bank-reconciliation'},
     {code:'VOUCHER_APPROVALS',title:'Voucher maker-checker queue',status:pendingVouchers?'EXCEPTION':voucherCount?'PASS':'NOT_STARTED',count:pendingVouchers||voucherCount,detail:`${voucherCount} vouchers; ${pendingVouchers} awaiting approval.`,href:'/admin/approvals'},
     {code:'COMPLIANCE_EVIDENCE',title:'Compliance due-date evidence',status:openCompliance?'EXCEPTION':complianceCount?'PASS':'NOT_STARTED',count:openCompliance||complianceCount,detail:`${complianceCount} compliance items due in period; ${openCompliance} still open.`,href:'/admin/compliance'},
     {code:'AUDIT_OBSERVATIONS',title:'Audit observation closure',status:openObservations?'EXCEPTION':observationCount?'PASS':'NOT_STARTED',count:openObservations||observationCount,detail:`${observationCount} observations created in period; ${openObservations} remain open.`,href:'/admin/assurance'},
     {code:'BUDGET_COVERAGE',title:'Expense budget coverage',status:budgetCategories>=activeCategories&&activeCategories>0?'PASS':budgetCategories?'EXCEPTION':'NOT_STARTED',count:budgetCategories,detail:`${budgetCategories} budget categories configured for ${period.financial_year}; ${activeCategories} active categories in master.`,href:'/admin/finance'},
   ];
-  return {controls:result,summary:{receipts,bills,bankRows,unmatched,voucherCount,pendingVouchers,complianceCount,openCompliance,observationCount,openObservations,budgetCategories,activeCategories,auditRows:audit.rows,auditHead:audit.head,auditOk:audit.ok}};
+  return {controls:result,summary:{receipts,bills,bankRows,unmatched,bankPeriodCount:bankPeriods.period_count,unreviewedBankPeriodCount:bankPeriods.unreviewed_period_count,voucherCount,pendingVouchers,complianceCount,openCompliance,observationCount,openObservations,budgetCategories,activeCategories,auditRows:audit.rows,auditHead:audit.head,auditOk:audit.ok}};
 }
 function closePage(r){
   requireUser(r,'admin.view');
