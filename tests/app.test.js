@@ -180,14 +180,18 @@ describe('society app', () => {
     assert.match(worker.text, /startsWith\('\/static\/'\)/);
   });
 
-  test('PWA browser scripts parse and the static demo opts out of app installation', () => {
+  test('PWA browser scripts parse and the static demo has an installable shell', () => {
     assert.doesNotThrow(() => new Script(readFileSync(join(ROOT, 'public', 'app.js'), 'utf8')));
     assert.doesNotThrow(() => new Script(readFileSync(join(ROOT, 'public', 'service-worker.js'), 'utf8')));
     const demoBuilder = readFileSync(join(ROOT, 'scripts', 'build-demo.js'), 'utf8');
     assert.match(demoBuilder, /data-demo-banner/);
-    assert.match(demoBuilder, /data-\(\?:install\|share\)-app/);
+    assert.match(demoBuilder, /manifest\\.webmanifest/);
+    assert.match(demoBuilder, /DEMO_SERVICE_WORKER/);
+    assert.match(demoBuilder, /data-install-app/);
+    assert.match(demoBuilder, /data-share-app/);
+    assert.match(demoBuilder, /start_url: "\\/"/);
     const appScript = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
-    assert.match(appScript, /!document\.querySelector\('\[data-demo-banner\]'\)/);
+    assert.match(appScript, /!document\\.querySelector\\('\\[data-demo-banner\\]'\\)/);
   });
 
   test('an unknown contact gets the same answer and no code', async () => {
