@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "ClearBlock — Society Operations",
+  "short_name": "ClearBlock",
+  "description": "Marathi-first society operations with individual, role-based sign-in.",
+  "start_url": "/login",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "lang": "mr",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/static/clearblock-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
