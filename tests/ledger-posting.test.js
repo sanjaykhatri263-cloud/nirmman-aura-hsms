@@ -153,7 +153,7 @@ test('schema upgrade replaces the vulnerable posted-line update trigger on exist
     BEGIN SELECT RAISE(ABORT,'posted journal lines are immutable'); END;`);
   f.db.exec('PRAGMA user_version = 47');
   migrate(f.db);
-  assert.equal(one(f.db,'PRAGMA user_version').user_version,48);
+  assert.equal(one(f.db,'PRAGMA user_version').user_version,49);
   const draftLine=one(f.db,'SELECT id FROM journal_lines WHERE entry_id=? ORDER BY line_no LIMIT 1',draft.entryId);
   assert.throws(
    ()=>run(f.db,'UPDATE journal_lines SET entry_id=?,line_no=? WHERE id=?',posted.entryId,3,draftLine.id),
