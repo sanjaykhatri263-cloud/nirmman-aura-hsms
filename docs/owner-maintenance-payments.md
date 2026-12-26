@@ -60,3 +60,15 @@ Only a verified server-to-server provider status or signed webhook can confirm s
 ## Approval gates
 
 Before connecting a real gateway: founder approval of provider and fee model; society/committee authorisation and merchant KYC; CA review of receipts, payment date, fees, refunds, chargebacks and accounting treatment; privacy/security review; provider sandbox evidence; restore and reconciliation drill; explicit approval of live credentials and production enablement. No such approval is implied by the synthetic UX request.
+
+## Existing-ledger integration boundary (source audit, 26 Dec 2026)
+
+The current ledger API must not be called when an owner merely starts checkout or returns from a gateway:
+
+- `recordPayment()` in `src/payments.js` inserts a payment with status `CLEARED`, allocates a receipt number immediately, and calls FIFO bill allocation inside its transaction.
+- The `payments` table in `src/db.js` permits only `CLEARED` and `BOUNCED`; it has no pending gateway state, provider order/transaction uniqueness, or webhook event ledger.
+- Therefore a pending intent must remain outside the cleared-payment/receipt/allocation tables. A browser redirect, owner screenshot, client-side success state, or unverified callback must never call `recordPayment()`.
+- A future settlement integration needs a reviewed persistence design that atomically claims a provider event/transaction, verifies the stored intent and owner/flat/bill snapshot, creates exactly one cleared payment and FIFO allocation, and records the reconciliation/audit evidence. Unique constraints and transaction rollback must make retries safe across process restarts, not just within one JavaScript process.
+- Adding these persistence tables/constraints or changing existing payment status semantics requires a separately reviewed schema migration. It is deliberately not included in this provider-neutral slice.
+
+This is a source-code boundary finding, not an approval of the existing accounting policy or a statement that live payment integration is ready.
