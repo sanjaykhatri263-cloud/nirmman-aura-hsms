@@ -789,7 +789,7 @@ function writeSite(ctx, landing) {
   const memberHome = readFileSync(join(OUT, 'member', 'me', 'index.html'), 'utf8');
   const paymentPreview = readFileSync(join(paymentDir, 'index.html'), 'utf8');
   must(memberHome.includes('../pay-maintenance/'), 'The member dashboard does not link to the maintenance payment preview.');
-  must(paymentPreview.includes('Demo only') && paymentPreview.includes('data-demo-payment'), 'The maintenance payment preview is missing its demo-only safety label or interaction.');
+  must(paymentPreview.includes('Sample workspace.') && paymentPreview.includes('data-demo-payment'), 'The maintenance payment preview is missing its sample-workspace safety label or interaction.');
   must(/no money is sent/i.test(paymentPreview) && /no bill is updated/i.test(paymentPreview), 'The maintenance payment preview does not explain that it cannot move money or alter dues.');
   writeFileSync(join(OUT, 'index.html'), landingPage(landing));
   return counts;
