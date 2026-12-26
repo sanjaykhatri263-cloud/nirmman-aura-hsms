@@ -208,3 +208,12 @@ test('reversal rejects invalid calendar dates and inadequate reasons before crea
   assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM journal_entries').n,1);
  }finally{await f.close();}
 });
+
+
+test('SQLite rejects overlapping accounting periods even when bypassing the service layer',async()=>{
+ const f=await fixture();try{
+  assert.throws(()=>run(f.db,`INSERT INTO accounting_periods(period_key,start_on,end_on,created_by,created_at)
+   VALUES('DIRECT_OVERLAP','2026-12-01','2027-04-01',?,'2026-12-25T00:00:00.000Z')`,f.treasurerId),/must not overlap/);
+  assert.equal(one(f.db,"SELECT COUNT(*) AS n FROM accounting_periods WHERE period_key='DIRECT_OVERLAP'").n,0);
+ }finally{await f.close();}
+});
