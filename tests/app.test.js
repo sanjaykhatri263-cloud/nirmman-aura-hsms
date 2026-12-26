@@ -1940,6 +1940,24 @@ describe('society app', () => {
     assert.match(latestDossier.text, /₹20,000\.00/);
     assert.match(latestDossier.text, /₹12,500\.00/);
     assert.doesNotMatch(latestDossier.text, /₹32,500\.00/);
+
+    // A complete, unambiguous snapshot can support a running balance. Deposit liability
+    // remains separate and is never netted against maintenance receivable.
+    for (const [type, amount, evidence] of [
+      ['ADVANCE', 300000, 'FY2026-27 advance schedule'],
+      ['CREDIT', 200000, 'FY2026-27 credit schedule'],
+      ['DEPOSIT_LIABILITY', 1000000, 'FY2026-27 deposit liability schedule'],
+    ]) {
+      run(app.c.db, `INSERT INTO opening_balance_records
+        (flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at)
+        VALUES (?, ?, ?, '2026-12-01', ?, 'Complete synthetic opening category evidence for regression test.','APPROVED',?,?,?,?)`,
+        flatId('A','304'), type, amount, evidence, record.created_by, new Date().toISOString(), final.reviewed_by, new Date().toISOString());
+    }
+    const completeStatement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
+    assert.equal(completeStatement.status, 200);
+    assert.match(completeStatement.text, /Net maintenance position since approved snapshot/);
+    assert.match(completeStatement.text, /Complete opening snapshot/);
+    assert.match(completeStatement.text, /15,000\.00/, 'maintenance opening position is receivable less advance and credit; deposits remain separate');
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
