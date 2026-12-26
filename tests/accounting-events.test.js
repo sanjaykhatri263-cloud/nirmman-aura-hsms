@@ -89,3 +89,21 @@ test('rejects sparse arrays, symbol keys and accessor properties', () => {
   Object.defineProperty(withGetter, 'value', { enumerable: true, get() { return 1; } });
   assert.throws(() => buildAccountingSourceEvent(validEvent({ payload: withGetter })), /accessor properties/);
 });
+
+
+test('rejects payloads that exceed the canonical JSON byte limit',()=>{
+ const large=Array.from({length:30},()=> 'x'.repeat(10000));
+ assert.throws(()=>buildAccountingSourceEvent(validEvent({payload:{large}})),/256 KiB/);
+});
+
+test('rejects hidden, accessor and symbol properties on arrays',()=>{
+ const hidden=[];hidden.push('visible');
+ Object.defineProperty(hidden,'secret',{value:'hidden',enumerable:false});
+ assert.throws(()=>buildAccountingSourceEvent(validEvent({payload:{items:hidden}})),/dense|custom properties/);
+ const symbolArray=['value'];symbolArray[Symbol('hidden')]='x';
+ assert.throws(()=>buildAccountingSourceEvent(validEvent({payload:{items:symbolArray}})),/symbol keys/);
+ const getterArray=[];
+ Object.defineProperty(getterArray,'0',{enumerable:true,get(){throw new Error('must not execute');}});
+ getterArray.length=1;
+ assert.throws(()=>buildAccountingSourceEvent(validEvent({payload:{items:getterArray}})),/accessor or hidden properties/);
+});
