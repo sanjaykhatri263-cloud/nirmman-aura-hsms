@@ -400,7 +400,7 @@ function statementCsv(r) {
     const trace = traceByPayment.get(payment.id);
     rows.push(['PAYMENT',payment.received_on,payment.receipt_no,
       `${payment.purpose} · ${payment.mode}${payment.reference ? ' · reference '+payment.reference : ''}${trace?.allocation_refs ? ' · allocated '+trace.allocation_refs : ''}`,
-      '',(payment.amount_paise/100).toFixed(2),payment.status,trace?.bank_reference || 'Not yet matched']);
+      '',payment.status === 'CLEARED' ? (payment.amount_paise/100).toFixed(2) : '',payment.status,trace?.bank_reference || 'Not yet matched']);
   }
   for (const deposit of st.deposits) {
     rows.push(['DEPOSIT_MEMO',deposit.received_on,depositKindLabel(deposit.kind),
