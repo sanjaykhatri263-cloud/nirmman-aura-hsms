@@ -157,10 +157,12 @@ export async function readDocument({ db, vault, documentId, version }) {
  * @param {number} flatId
  */
 export function documentCompleteness(db, flatId, relation = null, userId = null) {
-  const rows = relation === 'OWNER' || relation === 'CO_OWNER'
-    ? many(db, `SELECT doc_type, status FROM documents WHERE flat_id = ? AND status != 'REJECTED'
-        AND (uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR uploaded_by = ?)`, flatId, userId ?? -1)
-    : many(db, "SELECT doc_type, status FROM documents WHERE flat_id = ? AND uploaded_by = ? AND status != 'REJECTED'", flatId, userId ?? -1);
+  const rows = relation === null && userId === null
+    ? many(db, "SELECT doc_type, status FROM documents WHERE flat_id = ? AND status != 'REJECTED'", flatId)
+    : relation === 'OWNER' || relation === 'CO_OWNER'
+      ? many(db, `SELECT doc_type, status FROM documents WHERE flat_id = ? AND status != 'REJECTED'
+          AND (uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR uploaded_by = ?)`, flatId, userId ?? -1)
+      : many(db, "SELECT doc_type, status FROM documents WHERE flat_id = ? AND uploaded_by = ? AND status != 'REJECTED'", flatId, userId ?? -1);
   const verified = new Set(rows.filter((r) => r.status === 'VERIFIED').map((r) => r.doc_type));
   const uploaded = new Set(rows.map((r) => r.doc_type));
   const percent = Math.round((verified.size / REQUIRED_FLAT_DOCS.length) * 100);
