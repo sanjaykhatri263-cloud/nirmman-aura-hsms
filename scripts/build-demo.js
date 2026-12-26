@@ -37,9 +37,37 @@ const MAX_PAGES = 5000;
 
 const DEMO_JS = `// Demo copy: forms are shown, but nothing is sent or saved.
 document.addEventListener('submit', function (event) {
+  const payment = event.target.closest('[data-demo-payment]');
+  if (payment) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const amount = Number(payment.querySelector('[name="amount"]').value);
+    const balance = Number(payment.dataset.balance);
+    const status = payment.querySelector('[data-demo-payment-status]');
+    if (!Number.isFinite(amount) || amount <= 0 || amount > balance) {
+      status.textContent = 'Enter an amount greater than zero and no more than the outstanding balance.';
+      return;
+    }
+    payment.querySelector('[data-demo-payment-amount]').textContent = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount);
+    status.textContent = 'Pending — this is only a simulation. No money was sent and your balance has not changed.';
+    payment.querySelector('[data-demo-outcomes]').hidden = false;
+    return;
+  }
   event.preventDefault();
   event.stopImmediatePropagation();
   window.alert('Demo: this does not save anything. The copy uses sample data.');
+}, true);
+document.addEventListener('click', function (event) {
+  const outcome = event.target.closest('[data-demo-settle]');
+  if (!outcome) return;
+  const payment = outcome.closest('[data-demo-payment]');
+  const status = payment.querySelector('[data-demo-payment-status]');
+  if (outcome.dataset.demoSettle === 'success') {
+    status.textContent = 'Simulated confirmation — no real payment was made. In a live system, a receipt would appear only after verified provider settlement.';
+  } else {
+    status.textContent = 'Simulated failure — no payment was made. Your outstanding balance remains unchanged.';
+  }
+  payment.querySelector('[data-demo-outcomes]').hidden = true;
 }, true);
 `;
 
@@ -615,6 +643,10 @@ function decoratePage(html, pageDir, session, ctx) {
     `<strong>Sample workspace.</strong> All resident, committee and activity records are synthetic. This read-only preview does not save changes. <a href="${relDir(pageDir, '')}" style="color:#2b2100">Demo home</a></div>`;
   const script = `<script src="${relFile(pageDir, 'static/demo.js')}" defer></script>`;
   let out = rewriteTags(html, pageDir, session, ctx);
+  if (session.name === 'member' && new URL(ctx.origin + ctx.results.get('member /me')?.path).pathname === '/me' && pageDir === 'member/me') {
+    const paymentLink = '<section class="notice" aria-label="Maintenance payment preview"><h2>Pay maintenance</h2><p>Review a sample checkout journey. This public demo never collects money.</p><p><a class="button" href="../pay-maintenance/">Open payment preview</a></p></section>';
+    out = out.replace(/(<h1[^>]*>[\\s\\S]*?<\\/h1>)/i, '$1' + paymentLink);
+  }
   // Receipts print their verification address as text. Link it to the copied check page when there is one.
   const verifyText = new RegExp(escapeRe(ctx.origin) + '(/verify/receipt/[^\\s<"\']+)', 'g');
   out = out.replace(verifyText, (whole, path) => {
@@ -627,6 +659,62 @@ function decoratePage(html, pageDir, session, ctx) {
   out = out.replace(/<title>([\s\S]*?)<\/title>/i, '<title>Demo: $1</title>');
   out = out.replace(/<body(\s[^>]*)?>/i, (tag) => `${tag}\n${banner}`);
   return /<\/body>/i.test(out) ? out.replace(/<\/body>/i, `${script}\n</body>`) : `${out}\n${script}`;
+}
+
+function paymentPreviewPage() {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b1b3a">
+<title>Demo: Pay maintenance · ClearBlock</title>
+<link rel="stylesheet" href="../../static/app.css">
+</head>
+<body>
+<div class="demo-banner" role="note" style="background:#fff4c2;color:#2b2100;border-bottom:1px solid #e5c76b;padding:8px 16px;font:14px/1.4 system-ui,sans-serif"><strong>Sample workspace.</strong> Fabricated records only. No money is collected.</div>
+<main class="narrow">
+<p><a href="../me/">← Back to my account</a></p>
+<h1>Pay maintenance</h1>
+<p class="muted">A preview of the future owner payment journey.</p>
+<section class="grid-cards" aria-label="Sample account balance">
+  <article class="card warn"><span class="card-label">Outstanding balance</span><strong class="card-value">₹8,450.00</strong><small>Sample flat A-304 · as of today</small></article>
+  <article class="card"><span class="card-label">Overdue</span><strong class="card-value">₹2,100.00</strong><small>Included in the outstanding balance</small></article>
+</section>
+<section class="panel">
+  <h2>Review your payment</h2>
+  <p><strong>Flat:</strong> A-304</p>
+  <p><strong>Bill periods:</strong> October, November and December (sample)</p>
+  <p><strong>Outstanding:</strong> ₹8,450.00</p>
+  <form data-demo-payment data-balance="8450">
+    <div class="field">
+      <label for="demo-payment-amount">Amount to pay (INR)</label>
+      <input id="demo-payment-amount" name="amount" type="number" min="0.01" max="8450" step="0.01" value="8450" required>
+      <small class="muted">You may pay the full amount or a smaller amount.</small>
+    </div>
+    <div class="field">
+      <label>Payment methods (preview only)</label>
+      <p class="muted">UPI · Net banking · Card — actual provider options will depend on the society-approved gateway.</p>
+    </div>
+    <p><strong>Amount for review: <span data-demo-payment-amount>₹8,450.00</span></strong></p>
+    <button type="submit">Review payment</button>
+    <p role="status" aria-live="polite" data-demo-payment-status class="notice">No payment has been started.</p>
+    <div data-demo-outcomes hidden>
+      <p>Choose a simulated outcome to explore the status screens:</p>
+      <button type="button" data-demo-settle="success">Simulate provider confirmation</button>
+      <button type="button" class="secondary" data-demo-settle="failure">Simulate failure</button>
+    </div>
+  </form>
+</section>
+<section class="notice">
+  <strong>Important:</strong> This is an interactive prototype only. It does not connect to UPI, a bank, a card network or a payment gateway. No money is sent, no bill is updated and no receipt is created. In the live product, a receipt can be issued only after the server verifies settlement with the payment provider.
+</section>
+</main>
+<script src="../../static/demo.js" defer></script>
+</body>
+</html>
+`;
 }
 
 function landingPage({ office, member, gate, receipt }) {
@@ -680,6 +768,10 @@ function writeSite(ctx, landing) {
   cpSync(join(ROOT, 'public'), join(OUT, 'static'), { recursive: true });
   writeFileSync(join(OUT, 'static', 'demo.js'), DEMO_JS);
   writeFileSync(join(OUT, '.nojekyll'), '');
+
+  const paymentDir = join(OUT, 'member', 'pay-maintenance');
+  mkdirSync(paymentDir, { recursive: true });
+  writeFileSync(join(paymentDir, 'index.html'), paymentPreviewPage());
 
   const sessionByName = new Map(ctx.sessions.map((session) => [session.name, session]));
   const counts = { pages: new Map(), downloads: 0, unavailable: 0 };
