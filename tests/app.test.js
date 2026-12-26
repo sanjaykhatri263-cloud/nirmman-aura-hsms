@@ -1921,7 +1921,9 @@ describe('society app', () => {
     assert.equal(statement.status, 200);
     assert.match(statement.text, /Running maintenance statement/);
     assert.match(statement.text, /Historical receivable/);
-    assert.match(statement.text, /12,500\.00/);
+    assert.match(statement.text, /12,500\.00/, 'the source amount remains visible as historical evidence');
+    assert.match(statement.text, /Maintenance position not calculable/, 'an incomplete opening snapshot must not produce a definitive balance');
+    assert.match(statement.text, /A definitive running balance is withheld/, 'missing opening categories are not assumed to be zero');
     const csv = await chair.get('/admin/member-ledger/flat/' + flatId('A','304') + '/export');
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /text\/csv/);
