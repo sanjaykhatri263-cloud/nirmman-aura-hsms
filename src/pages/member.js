@@ -29,6 +29,7 @@ import {
   REQUEST_KINDS,
   render,
   text,
+  toCsv,
   UserError,
 } from './common.js';
 
@@ -281,6 +282,7 @@ function statementPage(r) {
       <h1>Statement</h1>
       <p class="muted">Flat ${flat.wing}-${flat.number} · as on ${fmtDate(today)} · financial year starts ${fmtDate(financialYearStart(today, rules.fy_start_month))}</p>
       <p class="no-print"><button type="button" class="link" data-print>Print or save as PDF</button></p>
+      <p class="no-print"><a class="button secondary" href="/me/statement.csv">Download statement CSV</a></p>
 
       <section class="grid-cards">
         ${card('Total billed', inr(t.billedPaise))}
@@ -362,6 +364,57 @@ function statementPage(r) {
       )}
     `,
   });
+}
+
+/**
+ * Download the signed-in member's own statement evidence as a spreadsheet-friendly CSV.
+ * Amount columns are informational rows, not a computed running balance: historical opening
+ * evidence, bills, receipts and deposit memo rows must not be silently netted together.
+ */
+function statementCsv(r) {
+  const { db } = r.c;
+  const flat = needFlat(r);
+  const today = istDate();
+  const st = statementFor(db, flat.id, today);
+  const rows = [];
+  const openingRows = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note
+    FROM opening_balance_records WHERE flat_id=? AND status='APPROVED'
+    ORDER BY as_of_date DESC,id DESC`, flat.id);
+  const openingDate = openingRows[0]?.as_of_date ?? null;
+  const openingSnapshot = openingDate ? openingRows.filter(x => x.as_of_date === openingDate) : [];
+  for (const item of openingSnapshot) {
+    rows.push(['HISTORICAL_OPENING_EVIDENCE',item.as_of_date,item.balance_type,
+      item.note || 'Approved historical opening evidence','', '', 'APPROVED',item.evidence_reference]);
+  }
+  for (const bill of st.bills) {
+    rows.push(['BILL',bill.due_on,bill.bill_no,`Maintenance bill · ${bill.period}`,
+      (bill.total_paise/100).toFixed(2),'',bill.status,'']);
+  }
+  const paymentTrace = many(db, `SELECT p.id,
+      COALESCE((SELECT GROUP_CONCAT(b.bill_no || ' (' || printf('%.2f',a.amount_paise/100.0) || ')', '; ')
+        FROM allocations a JOIN bills b ON b.id=a.bill_id WHERE a.payment_id=p.id),'') AS allocation_refs,
+      (SELECT l.reference FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) AS bank_reference
+    FROM payments p WHERE p.flat_id=?`,flat.id);
+  const traceByPayment = new Map(paymentTrace.map(item=>[item.id,item]));
+  for (const payment of st.payments) {
+    const trace = traceByPayment.get(payment.id);
+    rows.push(['PAYMENT',payment.received_on,payment.receipt_no,
+      `${payment.purpose} · ${payment.mode}${payment.reference ? ' · reference '+payment.reference : ''}${trace?.allocation_refs ? ' · allocated '+trace.allocation_refs : ''}`,
+      '',(payment.amount_paise/100).toFixed(2),payment.status,trace?.bank_reference || 'Not yet matched']);
+  }
+  for (const deposit of st.deposits) {
+    rows.push(['DEPOSIT_MEMO',deposit.received_on,depositKindLabel(deposit.kind),
+      `Deposit status: ${depositStatusLabel(deposit.status)}${deposit.refunded_on ? ' · refunded '+deposit.refunded_on : ''}`,
+      '','','', 'Memo only · amount is already represented by its payment receipt']);
+  }
+  const csv = toCsv(
+    ['Record type','Date','Reference','Description','Debit INR','Credit INR','Status','Bank evidence / source'],
+    rows,
+  );
+  appendAudit(db,{actorId:r.user.id,action:'MEMBER_STATEMENT_CSV_EXPORT',entity:'flats',entityId:flat.id,
+    payload:{bills:st.bills.length,payments:st.payments.length,openingEvidence:openingSnapshot.length}});
+  sendDownload(r.res,{buffer:Buffer.from(csv,'utf8'),contentType:'text/csv; charset=utf-8',
+    filename:`statement-${flat.wing}-${flat.number}-${today}.csv`});
 }
 
 function receiptRoute(r) {
@@ -817,6 +870,7 @@ export function memberRoutes(router) {
     .get('/me', dashboard)
     .get('/me/action-center', actionCenter)
     .get('/me/statement', statementPage)
+    .get('/me/statement.csv', statementCsv)
     .get('/me/receipts/:id', receiptRoute)
     .get('/me/documents', documentsPage)
     .post('/me/documents', uploadDocument, { back: '/me/documents' })
