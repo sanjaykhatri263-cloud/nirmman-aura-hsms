@@ -2023,6 +2023,14 @@ describe('society app', () => {
     assert.match(completeStatement.text, /Net maintenance position since approved snapshot/);
     assert.match(completeStatement.text, /Complete opening snapshot/);
     assert.ok(completeStatement.text.includes('16,580.00'), 'the complete maintenance opening position is receivable less advance and credit, plus the post-snapshot bill; deposits remain separate');
+
+    run(app.c.db, `INSERT INTO opening_balance_records
+      (flat_id,balance_type,amount_paise,as_of_date,evidence_reference,note,status,created_by,created_at,reviewed_by,reviewed_at)
+      VALUES (?,'ADVANCE',100000,'2026-12-01','Duplicate advance schedule','Duplicate category makes the snapshot ambiguous.','APPROVED',?,?,?,?)`,
+      flatId('A','304'), record.created_by, new Date().toISOString(), final.reviewed_by, new Date().toISOString());
+    const ambiguousStatement = await chair.get('/admin/member-ledger/flat/' + flatId('A','304'));
+    assert.match(ambiguousStatement.text, /Maintenance position not calculable/);
+    assert.match(ambiguousStatement.text, /Multiple approved opening entries exist for ADVANCE/);
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
