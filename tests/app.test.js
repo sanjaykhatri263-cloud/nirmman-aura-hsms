@@ -1347,6 +1347,18 @@ describe('society app', () => {
     assert.match(memberStatement.text, /BANK-RECON-CREDIT-01/, 'members can trace a cleared receipt to its matched bank statement line');
     assert.ok(memberStatement.text.includes('Towards'), 'the member statement labels the payment allocation column');
     assert.match(memberStatement.text, /Bank evidence/, 'bank traceability is visible in the member payment table');
+
+    const memberCsv = await b101.get('/me/statement.csv');
+    assert.equal(memberCsv.status, 200);
+    assert.match(memberCsv.headers.get('content-type'), /text\\/csv/);
+    const memberCsvText = memberCsv.raw.toString('utf8');
+    assert.match(memberCsvText, /HISTORICAL_OPENING_EVIDENCE|BILL|PAYMENT/);
+    assert.match(memberCsvText, /BANK-RECON-CREDIT-01/, 'CSV carries the matched bank evidence reference');
+    assert.match(memberCsvText, /RCP\\/2026-27\\//, 'CSV carries the member receipt number');
+    const otherFlatCsv = await member.get('/me/statement.csv');
+    assert.equal(otherFlatCsv.status, 200);
+    assert.doesNotMatch(otherFlatCsv.raw.toString('utf8'), /BANK-RECON-CREDIT-01/, 'a different flat cannot see this member payment or bank reference');
+    assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEMBER_STATEMENT_CSV_EXPORT' AND entity_id=?", String(flatId('B','101'))));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
