@@ -217,3 +217,22 @@ test('SQLite rejects overlapping accounting periods even when bypassing the serv
   assert.equal(one(f.db,"SELECT COUNT(*) AS n FROM accounting_periods WHERE period_key='DIRECT_OVERLAP'").n,0);
  }finally{await f.close();}
 });
+
+
+test('SQLite refuses to post a reversal whose lines do not exactly invert the original',async()=>{
+ const f=await fixture();try{
+  const original=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-ORIGINAL-FOR-DIRECT-REVERSAL'),periodId:f.periodId,makerId:f.secretaryId});
+  postJournalDraft(f.db,{entryId:original.entryId,checkerId:f.treasurerId});
+  const journal=one(f.db,'SELECT journal_no FROM journal_entries WHERE id=?',original.entryId);
+  const reversal=run(f.db,`INSERT INTO journal_entries
+   (journal_no,period_id,entry_date,description,source_type,source_ref,reversal_of_id,created_by,created_at)
+   VALUES ('JRN/DIRECT-REVERSAL/1',?,'2026-12-26','Synthetic invalid reversal','JOURNAL_REVERSAL',?,?,?,'2026-12-26T00:00:00.000Z')`,
+   f.periodId,journal.journal_no,original.entryId,f.treasurerId);
+  run(f.db,`INSERT INTO journal_lines(entry_id,line_no,account_code,side,amount_paise,memo)
+   VALUES (?,1,'BANK_MAIN','DEBIT',125050,'Wrong direction')`,reversal.lastId);
+  run(f.db,`INSERT INTO journal_lines(entry_id,line_no,account_code,side,amount_paise,memo)
+   VALUES (?,2,'MEMBER_ADVANCE','CREDIT',125050,'Wrong direction')`,reversal.lastId);
+  assert.throws(()=>run(f.db,`UPDATE journal_entries SET status='POSTED',posted_by=?,posted_at='2026-12-26T00:01:00.000Z' WHERE id=?`,f.secretaryId,reversal.lastId),/exactly invert/);
+  assert.equal(one(f.db,'SELECT status FROM journal_entries WHERE id=?',reversal.lastId).status,'DRAFT');
+ }finally{await f.close();}
+});
