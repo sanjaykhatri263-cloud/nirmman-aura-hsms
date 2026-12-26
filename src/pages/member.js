@@ -387,7 +387,7 @@ function statementCsv(r) {
       item.note || 'Approved historical opening evidence','', '', 'APPROVED',item.evidence_reference]);
   }
   for (const bill of st.bills) {
-    rows.push(['BILL',bill.due_on,bill.bill_no,`Maintenance bill · ${bill.period}`,
+    rows.push(['BILL',bill.due_on,bill.bill_no,`Maintenance bill · ${bill.period} · paid ${(bill.paid_paise/100).toFixed(2)} · outstanding ${(bill.outstanding_paise/100).toFixed(2)}`,
       (bill.total_paise/100).toFixed(2),'',bill.status,'']);
   }
   const paymentTrace = many(db, `SELECT p.id,
@@ -404,7 +404,7 @@ function statementCsv(r) {
   }
   for (const deposit of st.deposits) {
     rows.push(['DEPOSIT_MEMO',deposit.received_on,depositKindLabel(deposit.kind),
-      `Deposit status: ${depositStatusLabel(deposit.status)}${deposit.refunded_on ? ' · refunded '+deposit.refunded_on : ''}`,
+      `Deposit amount ${(deposit.amount_paise/100).toFixed(2)} INR · status: ${depositStatusLabel(deposit.status)}${deposit.refunded_on ? ' · refunded '+deposit.refunded_on : ''}`,
       '','','', 'Memo only · amount is already represented by its payment receipt']);
   }
   const csv = toCsv(
