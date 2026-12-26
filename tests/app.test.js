@@ -1359,6 +1359,18 @@ describe('society app', () => {
     const otherFlatCsv = await member.get('/me/statement.csv');
     assert.equal(otherFlatCsv.status, 200);
     assert.doesNotMatch(otherFlatCsv.raw.toString('utf8'), /BANK-RECON-CREDIT-01/, 'a different flat cannot see this member payment or bank reference');
+
+    const memberJson = await b101.get('/me/export.json');
+    assert.equal(memberJson.status, 200);
+    const memberData = JSON.parse(memberJson.text);
+    const exportedReceipt = memberData.payments.find(p => p.receipt_no === payment.receipt_no);
+    assert.ok(exportedReceipt);
+    assert.equal(exportedReceipt.bank_evidence.reference, 'BANK-RECON-CREDIT-01');
+    assert.match(exportedReceipt.allocations, /BILL\\//);
+    assert.ok(Array.isArray(memberData.opening_balance_evidence));
+    const otherFlatJson = await member.get('/me/export.json');
+    assert.equal(otherFlatJson.status, 200);
+    assert.doesNotMatch(otherFlatJson.text, /BANK-RECON-CREDIT-01/, 'the JSON export is scoped to the signed-in flat too');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEMBER_STATEMENT_CSV_EXPORT' AND entity_id=?", String(flatId('B','101'))));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
