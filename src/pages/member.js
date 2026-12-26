@@ -854,7 +854,7 @@ function exportData(r) {
       (SELECT l.transaction_on FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) AS bank_date
     FROM payments p WHERE p.flat_id=?`,flat.id).map(item=>[item.id,item]));
   const openingBalanceEvidence = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note,status
-    FROM opening_balance_records WHERE flat_id=? ORDER BY as_of_date,id`,flat.id);
+    FROM opening_balance_records WHERE flat_id=? AND status='APPROVED' ORDER BY as_of_date,id`,flat.id);
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
