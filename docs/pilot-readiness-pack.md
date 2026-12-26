@@ -7,8 +7,8 @@
 ## Verified synthetic build evidence
 
 - Branch: `pilot/three-day-bank-to-statement-acceptance`
-- Latest verified commit: `e5b87839dda469c7df9a61cc99d234127f3ed993`
-- Exact-head push CI run: [51808114960](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51808114960) — completed successfully.
+- Latest verified commit: `ca40ecf2f5d7754c0d7985a30d001361522abedf`
+- Exact-head push CI run: [51876756822](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51876756822) — completed successfully.
 - All workflow steps passed: tracked-secrets/data guard, full test suite, public sample-data demo build, generated demo links/assets/safety audit and cleanup.
 - The synthetic acceptance coverage includes bank CSV import and one-to-one receipt/voucher matching, balanced statement-period review by a different Treasurer actor, member-statement bank-reference traceability, and explicit exception treatment for unmatched credits.
 - Bank CSV boundary tests reject malformed post-quote text, invalid UTF-8, files above the 2 MB bank-file limit (HTTP 413), and workbook MIME types disguised as CSV (HTTP 415); rejection cases assert that no import batch is created.
