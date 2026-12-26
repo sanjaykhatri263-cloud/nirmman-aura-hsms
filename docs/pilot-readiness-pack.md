@@ -7,11 +7,16 @@
 ## Verified synthetic build evidence
 
 - Branch: `pilot/three-day-bank-to-statement-acceptance`
-- Latest verified commit: `6c69b36dfde7bdbc03320e88011c594a333a040f`
-- Exact-head CI run: [51794698991](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51794698991) — completed successfully.
-- The test job passed the full test suite (including malformed post-quote and invalid UTF-8 bank CSV rejection), public sample-data demo build, generated demo links/assets audit and safety audit.
-- The tracked-secrets/data guard also passed.
-- These checks use repository test/demo fixtures. They do not validate the live society's records, legal status, accounting policy, deployment configuration or restore process.
+- Latest verified commit: `e5b87839dda469c7df9a61cc99d234127f3ed993`
+- Exact-head push CI run: [51808114960](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/51808114960) — completed successfully.
+- All workflow steps passed: tracked-secrets/data guard, full test suite, public sample-data demo build, generated demo links/assets/safety audit and cleanup.
+- The synthetic acceptance coverage includes bank CSV import and one-to-one receipt/voucher matching, balanced statement-period review by a different Treasurer actor, member-statement bank-reference traceability, and explicit exception treatment for unmatched credits.
+- Bank CSV boundary tests reject malformed post-quote text, invalid UTF-8, files above the 2 MB bank-file limit (HTTP 413), and workbook MIME types disguised as CSV (HTTP 415); rejection cases assert that no import batch is created.
+- Financial-close evidence exports include an immutable JSON snapshot with SHA-256 verification, a printable HTML evidence index with checklist status and application source routes, HTML-escaping regression coverage, and an authenticated route-reachability test for each emitted source route.
+- Member-statement provenance coverage includes opening-balance approval, bill/receipt/allocation references, and bank import/match provenance. These are synthetic tests and do not establish the correctness of any live society record.
+- The operations runbook documents the configured private S3-compatible backup upload and its limits; it explicitly distinguishes metadata verification from remote retrieval and an isolated restore drill.
+- The independent-review brief is refreshed for the current PR #208 corrected head. PR #208 still requires fresh independent review; PR #193 still requires formal independent approval.
+- These checks use repository test/demo fixtures. They do not validate live society records, legal status, accounting policy, production deployment configuration, real remote-backup retrieval or restore, or operational readiness. The 67 live acceptance checks below remain NOT RUN.
 
 ## Data-handling statement for pilot operators
 
