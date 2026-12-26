@@ -34,6 +34,8 @@ A blank or disputed item is a blocker. Do not infer a policy from existing code,
 | AP-13 | Opening trial balance and member/vendor/bank control totals | Signed audited closing statements, bank confirmations, flat-wise ledgers, vendor schedules and evidence references | Live opening balances and go-live |
 | AP-14 | Waivers, write-offs, bounced receipts, disputed invoices, corrections and fraud/error response | Delegation matrix, committee resolutions, audit requirements and documented examples | Exception and reversal workflows |
 | AP-15 | Financial statement formats, schedules, audit trail and export authority | CA-approved reporting templates and auditor requirements | Financial statements and controlled exports |
+| AP-16 | Draft journal disposition, abandonment and reversal reservation: who may cancel a draft, what immutable audit evidence is required, when a reversal reservation is released, and how unresolved drafts affect period close | Committee-approved control procedure, delegated authority, auditor/CA advice and worked synthetic examples | Draft lifecycle, reversal recovery and period close |
+| AP-17 | Ledger authority matrix: who may create accounts/periods/drafts, independently post, lock periods, create reversals and read/export ledgers; authenticated actor derivation and service-level authorization | Founder-approved role/permission matrix, committee delegation, independent security review | Any authenticated ledger route or operational source posting |
 
 ## Source-event mapping sign-off
 
