@@ -616,8 +616,8 @@ function decoratePage(html, pageDir, session, ctx) {
   const script = `<script src="${relFile(pageDir, 'static/demo.js')}" defer></script>`;
   let out = rewriteTags(html, pageDir, session, ctx);
   // A static preview is not a stakeholder app: remove install/share controls and its PWA manifest.
-  out = out.replace(/<link\\b(?=[^>]*\\brel=["']manifest["'])[^>]*>/gi, '');
-  out = out.replace(/<button\\b[^>]*\\bdata-(?:install|share)-app[^>]*>[\\s\\S]*?<\\/button>/gi, '');
+  out = out.replace(/<link\b(?=[^>]*\brel=["']manifest["'])[^>]*>/gi, '');
+  out = out.replace(/<button\b[^>]*\bdata-(?:install|share)-app[^>]*>[\s\S]*?<\/button>/gi, '');
   // Receipts print their verification address as text. Link it to the copied check page when there is one.
   const verifyText = new RegExp(escapeRe(ctx.origin) + '(/verify/receipt/[^\\s<"\']+)', 'g');
   out = out.replace(verifyText, (whole, path) => {
