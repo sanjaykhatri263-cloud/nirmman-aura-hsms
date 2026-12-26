@@ -393,7 +393,7 @@ describe('society app', () => {
     form.append('file', new Blob([makePdf(AGREEMENT_LINES)], { type: 'application/pdf' }), 'tenant-nomination.pdf');
     const upload = await tenant.upload('/me/documents', form);
     assert.equal(upload.status, 303);
-    const tenantDocId = Number(/^\\/me\\/documents\\/(\\d+)\\//.exec(upload.location)[1]);
+    const tenantDocId = Number(/^\/me\/documents\/(\d+)\//.exec(upload.location)[1]);
 
     run(app.c.db, "UPDATE users SET relation='OWNER' WHERE id=?", tenantId);
     const ownerList = await member.get('/me/documents');
