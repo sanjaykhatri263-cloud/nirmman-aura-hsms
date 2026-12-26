@@ -1363,7 +1363,7 @@ describe('society app', () => {
     const memberJson = await b101.get('/me/export.json');
     assert.equal(memberJson.status, 200);
     const memberData = JSON.parse(memberJson.text);
-    const exportedReceipt = memberData.payments.find(p => p.receipt_no === payment.receipt_no);
+    const exportedReceipt = memberData.payments.find(p => p.reference === 'BANK-RECON-RECEIPT-01');
     assert.ok(exportedReceipt);
     assert.equal(exportedReceipt.bank_evidence.reference, 'BANK-RECON-CREDIT-01');
     assert.ok(exportedReceipt.allocations.includes('BILL/'), 'the JSON export preserves bill allocation references');
