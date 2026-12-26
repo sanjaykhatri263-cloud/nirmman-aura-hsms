@@ -96,6 +96,25 @@ test('verified mismatched order, amount, currency and failure cannot settle as s
   assert.equal(failed.intent.status, 'FAILED');
 });
 
+test('expired and failed intents reject late success without changing terminal state', () => {
+  const pending = startPaymentIntent(intent(), now);
+  const expired = expirePaymentIntent(pending, now + 10 * 60 * 1000);
+  assert.throws(() => applyVerifiedProviderEvent(expired, signedEvent()), /only settle a pending/);
+  assert.equal(expired.status, 'EXPIRED');
+
+  const failed = applyVerifiedProviderEvent(pending, signedEvent({ status: 'FAILED' })).intent;
+  assert.throws(() => applyVerifiedProviderEvent(failed, signedEvent()), /only settle a pending/);
+  assert.equal(failed.status, 'FAILED');
+});
+
+test('a verified event for another order cannot be applied to this flat-bound intent', () => {
+  const pending = startPaymentIntent(intent(), now);
+  const event = signedEvent({ orderId: 'another_order_12345' });
+  assert.throws(() => applyVerifiedProviderEvent(pending, event), /order does not match/);
+  assert.equal(pending.status, 'PENDING');
+  assert.equal(pending.flatId, base.flatId);
+});
+
 test('confirmed intent cannot be overwritten by a different transaction', () => {
   const pending = startPaymentIntent(intent(), now);
   const confirmed = applyVerifiedProviderEvent(pending, signedEvent()).intent;
