@@ -128,3 +128,13 @@ Every held event must be visible in the finance command centre with amount, sour
 ## 9. Non-goals
 
 This contract does not approve a chart of accounts, choose cash/accrual basis, determine GST/TDS/interest treatment, seed society accounts, import real opening balances, enable automatic posting, initiate payments, file statutory returns or certify audit compliance.
+
+
+## 8. Review gates before persistent source posting
+
+The initial ledger review identified two controls that must not be silently decided by implementation:
+
+- **Draft disposition and reversal reservation:** a reversal draft currently reserves its original journal through a unique reversal link, while period close refuses to proceed with unresolved drafts. The application needs an approved cancel/abandon/retry policy before changing this lifecycle; no automatic release or deletion is introduced here.
+- **Authenticated actor authority:** the service layer must derive the actor from the authenticated session and enforce the approved create/post/review/close permissions. The role matrix and authority to post or lock are security decisions; do not infer them from a caller-supplied numeric actor ID or broaden officer permissions without founder approval.
+
+Persistent outbox tables, processors and source-event mappings remain deferred until these gates and the independent ledger review findings are reconciled. The policy-neutral envelope validator is not an outbox and cannot post a journal.
