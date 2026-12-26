@@ -4,6 +4,7 @@ const IDENTIFIER = /^[A-Z][A-Z0-9_]{1,39}$/;
 const EVENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,179}$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+const MAX_PAYLOAD_BYTES = 256 * 1024;
 
 /**
  * Validate and freeze a policy-neutral source event.
@@ -49,6 +50,7 @@ export function buildAccountingSourceEvent(input) {
 
   const payload = cloneSafePayload(input.payload);
   const canonicalPayload = canonicalJson(payload);
+  if (Buffer.byteLength(canonicalPayload, 'utf8') > MAX_PAYLOAD_BYTES) throw new TypeError('payload exceeds the 256 KiB canonical JSON limit');
   const payloadHash = createHash('sha256').update(canonicalPayload, 'utf8').digest('hex');
 
   return deepFreeze({
@@ -75,34 +77,52 @@ function requiredString(value, label, maxLength) {
 
 function cloneSafePayload(value) {
   let nodes = 0;
+  let sourceBytes = 0;
+  function consumeBytes(value) {
+    sourceBytes += Buffer.byteLength(value, 'utf8');
+    if (sourceBytes > MAX_PAYLOAD_BYTES) throw new TypeError('payload exceeds the 256 KiB canonical JSON limit');
+  }
   function visit(item, depth) {
     nodes += 1;
     if (nodes > 10000 || depth > 12) throw new TypeError('payload exceeds the supported size or nesting depth');
-    if (item === null || typeof item === 'string' || typeof item === 'boolean') {
-      if (typeof item === 'string' && item.length > 10000) throw new TypeError('payload string is too long');
+    if (item === null || typeof item === 'boolean') return item;
+    if (typeof item === 'string') {
+      if (item.length > 10000) throw new TypeError('payload string is too long');
+      consumeBytes(item);
       return item;
     }
     if (typeof item === 'number') {
       if (!Number.isSafeInteger(item)) throw new TypeError('payload numbers must be safe integers; store money as integer paise');
+      consumeBytes(String(item));
       return item;
     }
     if (Array.isArray(item)) {
-      if (Object.keys(item).length !== item.length) throw new TypeError('payload arrays must be dense and contain no custom properties');
+      if (Object.getPrototypeOf(item) !== Array.prototype) throw new TypeError('payload arrays must use the standard array prototype');
+      const ownKeys = Reflect.ownKeys(item);
+      if (ownKeys.some(key => typeof key === 'symbol')) throw new TypeError('payload arrays must not contain symbol keys');
+      const descriptors = Object.getOwnPropertyDescriptors(item);
+      const indexKeys = ownKeys.filter(key => key !== 'length');
+      if (indexKeys.length !== item.length || item.length > 1000) throw new TypeError('payload arrays must be dense and contain no custom properties');
       return Array.from({ length: item.length }, (_, index) => {
-        if (!Object.hasOwn(item, index)) throw new TypeError('payload arrays must not contain holes');
-        return visit(item[index], depth + 1);
+        const descriptor = descriptors[String(index)];
+        if (!descriptor) throw new TypeError('payload arrays must not contain holes');
+        if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) throw new TypeError('payload arrays must not contain accessor or hidden properties');
+        return visit(descriptor.value, depth + 1);
       });
     }
     if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) {
       throw new TypeError('payload must contain only plain JSON values');
     }
-    if (Object.getOwnPropertySymbols(item).length) throw new TypeError('payload must not contain symbol keys');
+    const ownKeys = Reflect.ownKeys(item);
+    if (ownKeys.some(key => typeof key === 'symbol')) throw new TypeError('payload must not contain symbol keys');
     const output = {};
     const descriptors = Object.getOwnPropertyDescriptors(item);
-    for (const key of Object.keys(item).sort()) {
+    for (const key of ownKeys.sort()) {
       if (FORBIDDEN_KEYS.has(key)) throw new TypeError('payload contains a forbidden object key');
-      if (!Object.hasOwn(descriptors[key], 'value')) throw new TypeError('payload must not contain accessor properties');
-      output[key] = visit(descriptors[key].value, depth + 1);
+      const descriptor = descriptors[key];
+      if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) throw new TypeError('payload must not contain accessor or hidden properties');
+      consumeBytes(key);
+      output[key] = visit(descriptor.value, depth + 1);
     }
     return output;
   }
