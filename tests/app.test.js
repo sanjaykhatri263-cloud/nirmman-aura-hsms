@@ -157,6 +157,28 @@ describe('society app', () => {
     assert.equal(JSON.parse(health.text).ok, true);
   });
 
+  test('the shared stakeholder app link exposes an installable shell without caching private pages', async () => {
+    const login = await anon.get('/login');
+    assert.equal(login.status, 200);
+    assert.match(login.text, /rel="manifest" href="\/manifest\.webmanifest"/);
+    assert.match(login.text, /data-share-app/);
+    assert.match(login.text, /data-install-app/);
+
+    const manifest = await anon.get('/manifest.webmanifest');
+    assert.equal(manifest.status, 200);
+    assert.match(manifest.headers.get('content-type'), /application\/manifest\+json/);
+    const parsed = JSON.parse(manifest.text);
+    assert.equal(parsed.start_url, '/login');
+    assert.equal(parsed.scope, '/');
+    assert.equal(parsed.display, 'standalone');
+
+    const worker = await anon.get('/service-worker.js');
+    assert.equal(worker.status, 200);
+    assert.equal(worker.headers.get('service-worker-allowed'), '/');
+    assert.match(worker.text, /Never cache HTML/);
+    assert.match(worker.text, /startsWith\('\/static\/'\)/);
+  });
+
   test('an unknown contact gets the same answer and no code', async () => {
     const before = codesSent().length;
     const res = await anon.post('/login', { identifier: 'nobody@example.invalid' });
