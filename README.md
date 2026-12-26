@@ -87,6 +87,10 @@ The Gate module provides individual OTP-based guard access, pre-filled visitor/d
 - Keep the data volume on a disk that is backed up off-site, and follow the backup routine below.
 - Full steps are in [docs/operations.md](docs/operations.md). The separate [first-customer deployment runbook](docs/first-customer-deployment.md) describes the proposed Render production service, persistent storage, first-start configuration bootstrap and customer acceptance gates.
 
+## Stakeholder app link
+
+Every stakeholder uses the same approved HTTPS sign-in address and their own one-time-code account. The app can be installed on supported phones as a Progressive Web App; it does not require separate APKs or shared credentials. See [stakeholder app access and installation](docs/stakeholder-app-access.md). The public demo below is sample data only and is not the working stakeholder app.
+
 ## Demo site
 
 GitHub Pages publishes a sample-data copy of the app's screens (`.github/workflows/demo-pages.yml`). `scripts/build-demo.js` seeds a temporary database with made-up people and flats, adds sample activity through the app's own forms, and saves each screen as plain HTML.
