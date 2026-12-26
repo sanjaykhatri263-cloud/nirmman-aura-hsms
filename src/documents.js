@@ -40,11 +40,13 @@ export async function storeNewDocument(args) {
   const vaultName = await writeEncrypted(vault, buffer);
   const now = new Date().toISOString();
   return transaction(db, () => {
+    const uploader = one(db, 'SELECT relation FROM users WHERE id = ?', uploaderId);
+    if (!uploader) throw new Error('Document uploader no longer exists');
     const { lastId: documentId } = run(
       db,
-      `INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, status, current_version, expiry_date, created_at)
-       VALUES (?, ?, ?, ?, ?, 'UPLOADED', 1, ?, ?)`,
-      flat?.id ?? null, scope, docType, title, uploaderId, expiryDate ?? extraction.fields.expiry_date?.value ?? null, now,
+      `INSERT INTO documents (flat_id, scope, doc_type, title, uploaded_by, status, current_version, expiry_date, created_at, uploader_relation_at_upload)
+       VALUES (?, ?, ?, ?, ?, 'UPLOADED', 1, ?, ?, ?)`,
+      flat?.id ?? null, scope, docType, title, uploaderId, expiryDate ?? extraction.fields.expiry_date?.value ?? null, now, uploader.relation ?? null,
     );
     run(
       db,
@@ -154,8 +156,11 @@ export async function readDocument({ db, vault, documentId, version }) {
  * @param {import('node:sqlite').DatabaseSync} db
  * @param {number} flatId
  */
-export function documentCompleteness(db, flatId) {
-  const rows = many(db, "SELECT doc_type, status FROM documents WHERE flat_id = ? AND status != 'REJECTED'", flatId);
+export function documentCompleteness(db, flatId, relation = null, userId = null) {
+  const rows = relation === 'OWNER' || relation === 'CO_OWNER'
+    ? many(db, `SELECT doc_type, status FROM documents WHERE flat_id = ? AND status != 'REJECTED'
+        AND (uploader_relation_at_upload IN ('OWNER','CO_OWNER') OR uploaded_by = ?)`, flatId, userId ?? -1)
+    : many(db, "SELECT doc_type, status FROM documents WHERE flat_id = ? AND uploaded_by = ? AND status != 'REJECTED'", flatId, userId ?? -1);
   const verified = new Set(rows.filter((r) => r.status === 'VERIFIED').map((r) => r.doc_type));
   const uploaded = new Set(rows.map((r) => r.doc_type));
   const percent = Math.round((verified.size / REQUIRED_FLAT_DOCS.length) * 100);
