@@ -64,6 +64,8 @@ document.addEventListener('click', function (event) {
   const status = payment.querySelector('[data-demo-payment-status]');
   if (outcome.dataset.demoSettle === 'success') {
     status.textContent = 'Simulated confirmation — no real payment was made. In a live system, a receipt would appear only after verified provider settlement.';
+  } else if (outcome.dataset.demoSettle === 'expired') {
+    status.textContent = 'Simulated expiry — this payment attempt timed out. No payment was made and your outstanding balance remains unchanged. A live system would allow a fresh attempt.';
   } else {
     status.textContent = 'Simulated failure — no payment was made. Your outstanding balance remains unchanged.';
   }
@@ -704,6 +706,7 @@ function paymentPreviewPage() {
       <p>Choose a simulated outcome to explore the status screens:</p>
       <button type="button" data-demo-settle="success">Simulate provider confirmation</button>
       <button type="button" class="secondary" data-demo-settle="failure">Simulate failure</button>
+      <button type="button" class="secondary" data-demo-settle="expired">Simulate expiry</button>
     </div>
   </form>
 </section>
@@ -790,6 +793,7 @@ function writeSite(ctx, landing) {
   const paymentPreview = readFileSync(join(paymentDir, 'index.html'), 'utf8');
   must(memberHome.includes('../pay-maintenance/'), 'The member dashboard does not link to the maintenance payment preview.');
   must(paymentPreview.includes('Sample workspace.') && paymentPreview.includes('data-demo-payment'), 'The maintenance payment preview is missing its sample-workspace safety label or interaction.');
+  must(paymentPreview.includes('data-demo-settle="expired"') && paymentPreview.includes('data-demo-settle="failure"') && paymentPreview.includes('data-demo-settle="success"'), 'The maintenance payment preview is missing a simulated terminal outcome.');
   must(/no money is sent/i.test(paymentPreview) && /no bill is updated/i.test(paymentPreview), 'The maintenance payment preview does not explain that it cannot move money or alter dues.');
   writeFileSync(join(OUT, 'index.html'), landingPage(landing));
   return counts;
