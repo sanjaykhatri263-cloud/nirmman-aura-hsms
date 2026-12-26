@@ -5,6 +5,54 @@
 (() => {
   'use strict';
   const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
+  // The same HTTPS URL serves every stakeholder; each person signs in to their own role.
+  const installButton = document.querySelector('[data-install-app]');
+  const shareButton = document.querySelector('[data-share-app]');
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    if (installButton) installButton.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    if (installButton) installButton.textContent = 'App installed';
+  });
+  if (installButton) {
+    installButton.addEventListener('click', async () => {
+      if (!installPrompt) {
+        window.alert('To add ClearBlock on iPhone/iPad: open the Share menu in Safari and choose “Add to Home Screen”. On Android, use the browser menu and choose “Install app” or “Add to Home screen”.');
+        return;
+      }
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+    });
+  }
+  if (shareButton) {
+    shareButton.addEventListener('click', async () => {
+      const shareData = { title: 'ClearBlock', text: 'Open ClearBlock — secure society operations for your assigned role.', url: window.location.origin + '/login' };
+      try {
+        if (navigator.share) await navigator.share(shareData);
+        else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(shareData.url);
+          shareButton.textContent = 'Link copied';
+        } else {
+          window.prompt('Copy the ClearBlock sign-in link:', shareData.url);
+        }
+      } catch (error) {
+        if (error?.name !== 'AbortError') window.prompt('Copy the ClearBlock sign-in link:', shareData.url);
+      }
+    });
+  }
+  if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch(() => {
+        // Installation is an enhancement; ordinary secure sign-in remains available.
+      });
+    });
+  }
   const setSubmitButtons = (form, disabled) => {
     for (const button of form.querySelectorAll('button[type="submit"]')) button.disabled = disabled;
   };
