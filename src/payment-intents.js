@@ -31,9 +31,10 @@ export function createPaymentIntentSnapshot(input) {
     id, orderId, idempotencyKey, provider, userId, flatId, billIds,
     amountPaise, currency = 'INR', createdAt, expiresAt,
   } = input ?? {};
-  for (const [value, label] of [[id, 'id'], [orderId, 'orderId'], [idempotencyKey, 'idempotencyKey'], [provider, 'provider']]) {
+  for (const [value, label] of [[id, 'id'], [orderId, 'orderId'], [idempotencyKey, 'idempotencyKey']]) {
     if (typeof value !== 'string' || value.length < 8 || value.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(value)) throw new Error(`${label} is invalid`);
   }
+  if (typeof provider !== 'string' || !/^[A-Za-z0-9_-]{2,32}$/.test(provider)) throw new Error('provider is invalid');
   positiveSafeInteger(userId, 'userId');
   positiveSafeInteger(flatId, 'flatId');
   positiveSafeInteger(amountPaise, 'amountPaise');
