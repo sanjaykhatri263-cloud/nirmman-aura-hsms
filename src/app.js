@@ -197,6 +197,22 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
       const url = new URL(req.url || '/', 'http://localhost');
       pathname = url.pathname;
 
+      if (pathname === '/service-worker.js') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          throw new HttpError(405, 'That action is not allowed on this address.');
+        }
+        await serveStatic(res, config.publicDir, '/static/service-worker.js', { 'Service-Worker-Allowed': '/' });
+        return;
+      }
+
+      if (pathname === '/manifest.webmanifest') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          throw new HttpError(405, 'That action is not allowed on this address.');
+        }
+        await serveStatic(res, config.publicDir, '/static/manifest.webmanifest');
+        return;
+      }
+
       if (pathname.startsWith('/static/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           throw new HttpError(405, 'That action is not allowed on this address.');
