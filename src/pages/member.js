@@ -263,6 +263,13 @@ function statementPage(r) {
   const st = statementFor(db, flat.id, today);
   const t = st.totals;
   const deposits = st.deposits;
+  // Expose the same payment-to-allocation and payment-to-bank evidence used by the office ledger.
+  const paymentTrace = new Map(many(db, `SELECT p.id,
+      COALESCE((SELECT GROUP_CONCAT(b.bill_no || ' (' || printf('%.2f',a.amount_paise/100.0) || ')', '; ')
+        FROM allocations a JOIN bills b ON b.id=a.bill_id WHERE a.payment_id=p.id),'') AS allocation_refs,
+      (SELECT l.reference FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) AS bank_reference,
+      (SELECT l.transaction_on FROM bank_statement_lines l WHERE l.match_type='PAYMENT' AND l.match_id=p.id LIMIT 1) AS bank_date
+    FROM payments p WHERE p.flat_id=?`,flat.id).map(x=>[x.id,x]));
   const openingRows = many(db, `SELECT balance_type,amount_paise,as_of_date,evidence_reference,note
     FROM opening_balance_records WHERE flat_id=? AND status='APPROVED'
     ORDER BY as_of_date DESC,id DESC`, flat.id);
@@ -326,16 +333,24 @@ function statementPage(r) {
 
       <h2>Payments</h2>
       ${table(
-        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Towards' }, { label: 'Status' }],
-        st.payments.map((p) => [
-          html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
-          fmtDate(p.received_on),
-          inr(p.amount_paise),
-          p.mode,
-          p.reference || '—',
-          purposeLabel(p.purpose),
-          badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
-        ]),
+        [{ label: 'Receipt' }, { label: 'Date' }, { label: 'Amount', align: 'right' }, { label: 'Mode' }, { label: 'Reference' }, { label: 'Towards' }, { label: 'Bank evidence' }, { label: 'Status' }],
+        st.payments.map((p) => {
+          const trace=paymentTrace.get(p.id);
+          const allocation=trace?.allocation_refs||'Not allocated to a bill';
+          const towards=p.purpose==='MAINTENANCE'&&p.unallocated_paise>0
+            ? allocation+' · advance '+inr(p.unallocated_paise)
+            : allocation==='Not allocated to a bill'?purposeLabel(p.purpose):allocation;
+          return [
+            html`<a href="/me/receipts/${p.id}">${p.receipt_no}</a>`,
+            fmtDate(p.received_on),
+            inr(p.amount_paise),
+            p.mode,
+            p.reference || '—',
+            towards,
+            trace?.bank_reference ? html`<span>${trace.bank_reference}</span><br><small class="muted">${fmtDate(trace.bank_date)}</small>` : 'Not yet matched',
+            badge(labelOf(PAYMENT_STATUS, p.status), toneFor(p.status === 'CLEARED' ? 'CLEARED' : 'BOUNCED')),
+          ];
+        }),
         { empty: 'No payments recorded yet.' },
       )}
 
