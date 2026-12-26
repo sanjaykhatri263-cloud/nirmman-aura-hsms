@@ -63,7 +63,7 @@ test('invalid signatures, stale timestamps, malformed bodies and short secrets f
   const good = createHmac('sha256', secret).update(String(timestamp)).update('.').update(rawBody).digest('hex');
   assert.throws(() => verifyNormalizedWebhook({ rawBody, signature: '0'.repeat(64), timestamp, secret, now }), /signature verification failed/);
   assert.throws(() => verifyNormalizedWebhook({ rawBody, signature: good, timestamp: timestamp - 600, secret, now }), /replay window/);
-  assert.throws(() => verifyNormalizedWebhook({ rawBody: '{', signature: good, timestamp, secret, now }), /signature verification failed/);
+  assert.throws(() => verifyNormalizedWebhook({ rawBody: '{x', signature: good, timestamp, secret, now }), /signature verification failed/);
   assert.throws(() => verifyNormalizedWebhook({ rawBody, signature: good, timestamp, secret: 'short', now }), /32 bytes/);
 });
 
