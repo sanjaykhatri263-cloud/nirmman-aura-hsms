@@ -87,6 +87,10 @@ The Gate module provides individual OTP-based guard access, pre-filled visitor/d
 - Keep the data volume on a disk that is backed up off-site, and follow the backup routine below.
 - Full steps are in [docs/operations.md](docs/operations.md). The separate [first-customer deployment runbook](docs/first-customer-deployment.md) describes the proposed Render production service, persistent storage, first-start configuration bootstrap and customer acceptance gates.
 
+## Core function delivery
+
+The [core-function delivery roadmap](docs/core-functions-roadmap.md) sequences member self-service, committee operations, finance, procurement/facilities, governance/audit and operational readiness. It distinguishes existing synthetic workflow coverage from the additional live, expert and release acceptance required.
+
 ## Stakeholder app link
 
 Every stakeholder uses the same approved HTTPS sign-in address and their own one-time-code account. The app can be installed on supported phones as a Progressive Web App; it does not require separate APKs or shared credentials. See [stakeholder app access and installation](docs/stakeholder-app-access.md). The public demo below is sample data only and is not the working stakeholder app.
