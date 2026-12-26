@@ -1366,7 +1366,7 @@ describe('society app', () => {
     const exportedReceipt = memberData.payments.find(p => p.receipt_no === payment.receipt_no);
     assert.ok(exportedReceipt);
     assert.equal(exportedReceipt.bank_evidence.reference, 'BANK-RECON-CREDIT-01');
-    assert.match(exportedReceipt.allocations, /BILL\\//);
+    assert.ok(exportedReceipt.allocations.includes('BILL/'), 'the JSON export preserves bill allocation references');
     assert.ok(Array.isArray(memberData.opening_balance_evidence));
     const otherFlatJson = await member.get('/me/export.json');
     assert.equal(otherFlatJson.status, 200);
