@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
  * and free of interleaving. Every multi-row change runs inside transaction().
  */
 
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 47;
 
 /** Transaction nesting depth per open database. */
 const txDepth = new WeakMap();
@@ -1033,6 +1033,11 @@ export function openDatabase(path) {
 export function migrate(db) {
   const previousSchemaVersion = one(db, 'PRAGMA user_version')?.user_version ?? 0;
   db.exec(SCHEMA);
+  // Schema v47: preserve the uploader's relationship at upload time. Legacy rows remain unknown.
+  const documentColumns = db.prepare('PRAGMA table_info(documents)').all().map((column) => column.name);
+  if (!documentColumns.includes('uploader_relation_at_upload')) {
+    db.exec('ALTER TABLE documents ADD COLUMN uploader_relation_at_upload TEXT');
+  }
   // Schema v43: extend existing audit observations without rewriting their original wording.
   const observationColumns = db.prepare('PRAGMA table_info(audit_observations)').all().map((column) => column.name);
   if (!observationColumns.includes('financial_year')) db.exec('ALTER TABLE audit_observations ADD COLUMN financial_year TEXT');
