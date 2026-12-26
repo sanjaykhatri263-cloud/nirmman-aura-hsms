@@ -121,8 +121,8 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
     <span class="brand-copy"><a href="${home}" class="brand-wordmark" data-brand-wave="ClearBlock A-to-Z">ClearBlock <span>A-to-Z</span></a><small>${society.name} · सोसायटी व्यवस्थापन</small><span class="brand-usp" data-en="One society. Every task. One clear evidence trail." data-mr="एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.">एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.</span></span>
   </div>
   <div class="header-tools" aria-label="App access">
-    <button type="button" class="tool-btn" data-share-app>Share app link</button>
-    <button type="button" class="tool-btn" data-install-app>Install app</button>
+    <button type="button" class="tool-btn" data-share-app data-en="Share app link" data-mr="अॅप लिंक शेअर करा">Share app link</button>
+    <button type="button" class="tool-btn" data-install-app data-en="Install app" data-mr="अॅप इन्स्टॉल करा">Install app</button>
   </div>
   ${user ? html`<div class="header-tools" aria-label="Display settings">
     <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>
