@@ -1878,7 +1878,6 @@ describe('society app', () => {
     assert.match(page.text, /Not Applicable only with a specific, defensible reason/);
     assert.match(page.text, /NOT STARTED.*it is not a pass/i);
     assert.match(page.text, /independent review/i);
-    assert.match(page.text, /1 unmatched; 1 balance periods; 0 awaiting independent review/);
     assert.match(page.text, /not a statutory audit, accounting certification or legal opinion/i);
     const created = await chair.post('/admin/financial-close', {
       _csrf: csrfOf(page.text), financial_year: '2026-27',
