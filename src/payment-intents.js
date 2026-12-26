@@ -29,13 +29,14 @@ function positiveSafeInteger(value, label) {
  */
 export function createPaymentIntentSnapshot(input) {
   const {
-    id, orderId, idempotencyKey, provider, userId, flatId, billIds,
+    id, orderId, idempotencyKey, provider, merchantAccountRef, userId, flatId, billIds,
     amountPaise, currency = 'INR', createdAt, expiresAt,
   } = input ?? {};
   for (const [value, label] of [[id, 'id'], [orderId, 'orderId'], [idempotencyKey, 'idempotencyKey']]) {
     if (typeof value !== 'string' || value.length < 8 || value.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(value)) throw new Error(`${label} is invalid`);
   }
   if (typeof provider !== 'string' || !/^[A-Za-z0-9_-]{2,32}$/.test(provider)) throw new Error('provider is invalid');
+  if (typeof merchantAccountRef !== 'string' || merchantAccountRef.length < 8 || merchantAccountRef.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(merchantAccountRef)) throw new Error('merchantAccountRef is invalid');
   positiveSafeInteger(userId, 'userId');
   positiveSafeInteger(flatId, 'flatId');
   positiveSafeInteger(amountPaise, 'amountPaise');
@@ -48,7 +49,7 @@ export function createPaymentIntentSnapshot(input) {
   const expiresMs = isoMillis(expiresAt, 'expiresAt');
   if (expiresMs <= createdMs || expiresMs - createdMs > 60 * 60 * 1000) throw new Error('Payment intent expiry must be within one hour of creation');
   return registerIntent({
-    id, orderId, idempotencyKey, provider, userId, flatId,
+    id, orderId, idempotencyKey, provider, merchantAccountRef, userId, flatId,
     billIds: Object.freeze([...billIds]), amountPaise, currency,
     createdAt, expiresAt, status: 'CREATED', providerTransactionId: null,
   });
@@ -90,6 +91,8 @@ export function verifyNormalizedWebhook({ rawBody, signature, timestamp, secret,
   try { event = JSON.parse(body); } catch { throw new Error('Webhook body is not valid JSON'); }
   if (!event || typeof event !== 'object' || Array.isArray(event)) throw new Error('Webhook event is invalid');
   const normalized = Object.freeze({
+    provider: event.provider,
+    merchantAccountRef: event.merchantAccountRef,
     eventId: event.eventId,
     orderId: event.orderId,
     transactionId: event.transactionId,
@@ -97,6 +100,8 @@ export function verifyNormalizedWebhook({ rawBody, signature, timestamp, secret,
     currency: event.currency,
     status: event.status,
   });
+  if (typeof normalized.provider !== 'string' || !/^[A-Za-z0-9_-]{2,32}$/.test(normalized.provider)) throw new Error('Webhook provider is invalid');
+  if (typeof normalized.merchantAccountRef !== 'string' || normalized.merchantAccountRef.length < 8 || normalized.merchantAccountRef.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(normalized.merchantAccountRef)) throw new Error('Webhook merchant account is invalid');
   if (typeof normalized.eventId !== 'string' || normalized.eventId.length < 8 || normalized.eventId.length > 128) throw new Error('Webhook eventId is invalid');
   if (typeof normalized.orderId !== 'string' || typeof normalized.transactionId !== 'string' || normalized.transactionId.length < 8 || normalized.transactionId.length > 128) throw new Error('Webhook order or transaction reference is invalid');
   if (!Number.isSafeInteger(normalized.amountPaise) || normalized.amountPaise <= 0) throw new Error('Webhook amount is invalid');
@@ -109,6 +114,8 @@ export function verifyNormalizedWebhook({ rawBody, signature, timestamp, secret,
 export function applyVerifiedProviderEvent(intent, event) {
   assertIntent(intent);
   if (!event || !verifiedEvents.has(event)) throw new Error('Provider event has not been cryptographically verified');
+  if (event.provider !== intent.provider) throw new Error('Provider does not match payment intent');
+  if (event.merchantAccountRef !== intent.merchantAccountRef) throw new Error('Merchant account does not match payment intent');
   if (event.orderId !== intent.orderId) throw new Error('Provider order does not match payment intent');
   if (event.amountPaise !== intent.amountPaise || event.currency !== intent.currency) throw new Error('Provider amount or currency does not match payment intent');
   if (intent.status === 'CONFIRMED') {
