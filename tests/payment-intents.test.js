@@ -45,6 +45,20 @@ test('payment intent rejects invalid amounts, currency, ids, duplicate bills and
   ]) assert.throws(() => createPaymentIntentSnapshot({ ...base, ...patch }));
 });
 
+test('frozen caller-created objects cannot impersonate trusted payment intents', () => {
+  const forged = Object.freeze({
+    ...base,
+    billIds: Object.freeze([...base.billIds]),
+    status: 'CREATED',
+    providerTransactionId: null,
+  });
+  assert.throws(() => startPaymentIntent(forged, now), /valid immutable payment intent/);
+  assert.throws(() => applyVerifiedProviderEvent(Object.freeze({
+    ...forged,
+    status: 'PENDING',
+  }), signedEvent()), /valid immutable payment intent/);
+});
+
 test('only a newly created unexpired intent can enter pending', () => {
   assert.equal(startPaymentIntent(intent(), now).status, 'PENDING');
   assert.throws(() => startPaymentIntent(intent(), now + 10 * 60 * 1000), /expired/);
