@@ -8,6 +8,7 @@ import { safeEqual } from './crypto.js';
  */
 
 const verifiedEvents = new WeakSet();
+const validIntents = new WeakSet();
 const CURRENCIES = new Set(['INR']);
 const STATUSES = new Set(['CREATED', 'PENDING', 'CONFIRMED', 'FAILED', 'EXPIRED']);
 
@@ -46,7 +47,7 @@ export function createPaymentIntentSnapshot(input) {
   const createdMs = isoMillis(createdAt, 'createdAt');
   const expiresMs = isoMillis(expiresAt, 'expiresAt');
   if (expiresMs <= createdMs || expiresMs - createdMs > 60 * 60 * 1000) throw new Error('Payment intent expiry must be within one hour of creation');
-  return Object.freeze({
+  return registerIntent({
     id, orderId, idempotencyKey, provider, userId, flatId,
     billIds: Object.freeze([...billIds]), amountPaise, currency,
     createdAt, expiresAt, status: 'CREATED', providerTransactionId: null,
@@ -57,14 +58,14 @@ export function startPaymentIntent(intent, now = Date.now()) {
   assertIntent(intent);
   if (intent.status !== 'CREATED') throw new Error('Only a newly created intent can be started');
   if (now >= isoMillis(intent.expiresAt, 'expiresAt')) throw new Error('Payment intent has expired');
-  return Object.freeze({ ...intent, status: 'PENDING' });
+  return registerIntent({ ...intent, status: 'PENDING' });
 }
 
 export function expirePaymentIntent(intent, now = Date.now()) {
   assertIntent(intent);
   if (!['CREATED', 'PENDING'].includes(intent.status)) return intent;
   if (now < isoMillis(intent.expiresAt, 'expiresAt')) throw new Error('Payment intent has not expired');
-  return Object.freeze({ ...intent, status: 'EXPIRED' });
+  return registerIntent({ ...intent, status: 'EXPIRED' });
 }
 
 /**
@@ -115,16 +116,22 @@ export function applyVerifiedProviderEvent(intent, event) {
     throw new Error('A confirmed payment cannot be changed by another provider event');
   }
   if (intent.status !== 'PENDING') throw new Error('Provider event can only settle a pending payment intent');
-  if (event.status === 'FAILED') return { intent: Object.freeze({ ...intent, status: 'FAILED' }), applied: true, duplicate: false };
+  if (event.status === 'FAILED') return { intent: registerIntent({ ...intent, status: 'FAILED' }), applied: true, duplicate: false };
   return {
-    intent: Object.freeze({ ...intent, status: 'CONFIRMED', providerTransactionId: event.transactionId }),
+    intent: registerIntent({ ...intent, status: 'CONFIRMED', providerTransactionId: event.transactionId }),
     applied: true,
     duplicate: false,
   };
 }
 
+function registerIntent(value) {
+  const intent = Object.freeze(value);
+  validIntents.add(intent);
+  return intent;
+}
+
 function assertIntent(intent) {
-  if (!intent || typeof intent !== 'object' || !STATUSES.has(intent.status) || !Object.isFrozen(intent) || !Object.isFrozen(intent.billIds)) {
+  if (!intent || typeof intent !== 'object' || !validIntents.has(intent) || !STATUSES.has(intent.status) || !Object.isFrozen(intent) || !Object.isFrozen(intent.billIds)) {
     throw new Error('A valid immutable payment intent is required');
   }
 }
