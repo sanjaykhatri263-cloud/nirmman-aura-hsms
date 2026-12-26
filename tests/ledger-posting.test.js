@@ -161,3 +161,50 @@ test('schema v48 replaces the vulnerable posted-line update trigger on existing 
   );
  }finally{await f.close();}
 });
+
+
+test('reversal source identifiers cannot be squatted by ordinary journal drafts',async()=>{
+ const f=await fixture();try{
+  const squat=receiptDraft('SYNTHETIC-UNLINKED-REVERSAL');
+  squat.sourceType='JOURNAL_REVERSAL';
+  assert.throws(()=>createJournalDraft(f.db,{draft:squat,periodId:f.periodId,makerId:f.secretaryId}),/must be created through the reversal workflow/);
+  assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM journal_entries').n,0);
+ }finally{await f.close();}
+});
+
+test('database rejects direct posted inserts and posting against inactive accounts',async()=>{
+ const f=await fixture();try{
+  assert.throws(()=>run(f.db,`INSERT INTO journal_entries
+   (journal_no,period_id,entry_date,description,source_type,source_ref,status,created_by,created_at,posted_by,posted_at)
+   VALUES ('JRN/DIRECT/1',?,'2026-12-25','Direct SQL bypass','SYNTHETIC','DIRECT-POST','POSTED',?,'2026-12-25T00:00:00.000Z',?,'2026-12-25T00:01:00.000Z')`,
+   f.periodId,f.secretaryId,f.treasurerId),/must be created as drafts/);
+  const draft=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-INACTIVE-ACCOUNT'),periodId:f.periodId,makerId:f.secretaryId});
+  run(f.db,`UPDATE ledger_accounts SET active=0 WHERE account_code='BANK_MAIN'`);
+  assert.throws(()=>run(f.db,`UPDATE journal_entries SET status='POSTED',posted_by=?,posted_at='2026-12-25T00:02:00.000Z' WHERE id=?`,f.treasurerId,draft.entryId),/active ledger accounts/);
+  assert.equal(one(f.db,'SELECT status FROM journal_entries WHERE id=?',draft.entryId).status,'DRAFT');
+ }finally{await f.close();}
+});
+
+test('trial balance rejects totals beyond JavaScript safe-integer paise precision',async()=>{
+ const f=await fixture();try{
+  const amount=5_000_000_000_000_000;
+  for(const ref of ['SYNTHETIC-LARGE-1','SYNTHETIC-LARGE-2']){
+   const draft=receiptDraft(ref);
+   draft.lines[0].amountPaise=amount;
+   draft.lines[1].amountPaise=amount;
+   const entry=createJournalDraft(f.db,{draft,periodId:f.periodId,makerId:f.secretaryId});
+   postJournalDraft(f.db,{entryId:entry.entryId,checkerId:f.treasurerId});
+  }
+  assert.throws(()=>trialBalance(f.db),/safe-integer paise range/);
+ }finally{await f.close();}
+});
+
+test('reversal rejects invalid calendar dates and inadequate reasons before creating a draft',async()=>{
+ const f=await fixture();try{
+  const entry=createJournalDraft(f.db,{draft:receiptDraft('SYNTHETIC-REVERSAL-DATE'),periodId:f.periodId,makerId:f.secretaryId});
+  postJournalDraft(f.db,{entryId:entry.entryId,checkerId:f.treasurerId});
+  assert.throws(()=>createReversalDraft(f.db,{entryId:entry.entryId,reversalDate:'2026-02-30',periodId:f.periodId,makerId:f.treasurerId,reason:'Synthetic invalid date'}),/real ISO calendar date/);
+  assert.throws(()=>createReversalDraft(f.db,{entryId:entry.entryId,reversalDate:'2026-12-26',periodId:f.periodId,makerId:f.treasurerId,reason:'short'}),/at least 10 characters/);
+  assert.equal(one(f.db,'SELECT COUNT(*) AS n FROM journal_entries').n,1);
+ }finally{await f.close();}
+});
