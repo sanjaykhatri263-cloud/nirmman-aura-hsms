@@ -1347,6 +1347,7 @@ describe('society app', () => {
     assert.match(memberStatement.text, /BANK-RECON-CREDIT-01/, 'members can trace a cleared receipt to its matched bank statement line');
     assert.ok(memberStatement.text.includes('Towards'), 'the member statement labels the payment allocation column');
     assert.match(memberStatement.text, /Bank evidence/, 'bank traceability is visible in the member payment table');
+    assert.match(memberStatement.text, /Download statement CSV/, 'the member can export the same traceable statement');
 
     const memberCsv = await b101.get('/me/statement.csv');
     assert.equal(memberCsv.status, 200);
