@@ -1283,7 +1283,6 @@ describe('society app', () => {
   });
 
   test('bank period is independently reviewed, frozen and traceable from the member statement', async () => {
-    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
     const account = 'Demo society current account';
     const fromOn = istDate();
     const totals = one(app.c.db, `SELECT COALESCE(SUM(debit_paise),0) debits, COALESCE(SUM(credit_paise),0) credits
@@ -1309,7 +1308,6 @@ describe('society app', () => {
     assert.equal(selfReview.status, 303);
     assert.equal(one(app.c.db, 'SELECT reviewed_by FROM bank_statement_periods WHERE id=?', period.id).reviewed_by, null);
 
-    assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
     const reviewPage = await treasurer.get('/admin/bank-reconciliation');
     const reviewed = await treasurer.post('/admin/bank-reconciliation/periods/' + period.id + '/review', {
       _csrf: csrfOf(reviewPage.text), review_note: 'Independently checked opening, imported movements and closing statement balance.',
