@@ -15,6 +15,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve, sep } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.js';
 import { appendAudit } from '../src/audit.js';
@@ -645,7 +646,7 @@ function landingPage({ office, member, gate, receipt }) {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ClearBlock Demo">
 <link rel="icon" href="/static/clearblock-mark.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/static/clearblock-mark.svg">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>ClearBlock A-to-Z · Installable Society Operations Demo</title>
 <link rel="stylesheet" href="static/app.css">
@@ -704,17 +705,83 @@ const DEMO_PWA_JS = `(() => {
 `;
 
 const DEMO_SERVICE_WORKER = `const CACHE_NAME = "clearblock-demo-shell-v1";
-const SHELL = ["/", "/manifest.webmanifest", "/static/app.css", "/static/app.js", "/static/clearblock-mark.svg"];
+const SHELL = ["/", "/manifest.webmanifest", "/demo-pwa.js", "/icon-192.png", "/icon-512.png", "/static/app.css", "/static/app.js", "/static/clearblock-mark.svg"];
 self.addEventListener("install", (event) => { event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("clearblock-demo-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (event) => {
   const request = event.request, url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  const allowed = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/manifest.webmanifest" || url.pathname.startsWith("/static/");
+  const allowed = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/manifest.webmanifest" || url.pathname === "/demo-pwa.js" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname.startsWith("/static/");
   if (!allowed) return;
   event.respondWith(fetch(request).then((response) => { if (response.ok && response.type === "basic") caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone())); return response; }).catch(async () => (await caches.match(request)) || Response.error()));
 });
 `;
+
+const PNG_CRC_TABLE = Uint32Array.from({ length: 256 }, (_, value) => {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit += 1) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1);
+  return crc >>> 0;
+});
+
+function pngCrc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) crc = PNG_CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBytes = Buffer.from(type);
+  const body = Buffer.concat([typeBytes, data]);
+  const length = Buffer.alloc(4);
+  const checksum = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  checksum.writeUInt32BE(pngCrc32(body));
+  return Buffer.concat([length, body, checksum]);
+}
+
+function createDemoIcon(size) {
+  const pixels = Buffer.alloc((size * 4 + 1) * size);
+  const shield = [[.5,.07],[.88,.23],[.88,.56],[.80,.76],[.5,.93],[.20,.76],[.12,.56],[.12,.23]];
+  const inside = (x, y, polygon) => {
+    let hit = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
+      if (((yi > y) !== (yj > y)) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  const segmentDistance = (x, y, ax, ay, bx, by) => {
+    const dx = bx - ax, dy = by - ay;
+    const length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length)) : 0;
+    return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+  };
+  const background = [11, 27, 58, 255], white = [255, 255, 255, 255];
+  const blue = [23, 105, 232, 255], green = [25, 185, 138, 255];
+  const check = [[.32,.63,.46,.77],[.46,.77,.77,.43]];
+  for (let y = 0; y < size; y += 1) {
+    const row = y * (size * 4 + 1);
+    pixels[row] = 0;
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x + .5) / size, ny = (y + .5) / size;
+      let color = background;
+      if (inside(nx, ny, shield)) color = white;
+      if (nx > .31 && nx < .69 && ny > .29 && ny < .71) color = blue;
+      if (((nx > .36 && nx < .42) || (nx > .49 && nx < .55)) && ((ny > .36 && ny < .43) || (ny > .48 && ny < .55))) color = white;
+      if (((nx > .58 && nx < .64) || (nx > .48 && nx < .54)) && ((ny > .37 && ny < .44) || (ny > .50 && ny < .57))) color = green;
+      if (check.some(([ax, ay, bx, by]) => segmentDistance(nx, ny, ax, ay, bx, by) < .025)) color = green;
+      const offset = row + 1 + x * 4;
+      pixels[offset] = color[0]; pixels[offset + 1] = color[1]; pixels[offset + 2] = color[2]; pixels[offset + 3] = color[3];
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4);
+  header[8] = 8; header[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", header), pngChunk("IDAT", deflateSync(pixels)), pngChunk("IEND", Buffer.alloc(0))
+  ]);
+}
 
 function writeDemoPwaFiles() {
   const manifest = {
@@ -723,11 +790,13 @@ function writeDemoPwaFiles() {
     start_url: "/", scope: "/", display: "standalone", background_color: "#0b1b3a",
     theme_color: "#0b1b3a", lang: "mr", categories: ["business", "productivity"],
     prefer_related_applications: false,
-    icons: [{ src: "/static/clearblock-mark.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }]
+    icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }]
   };
   writeFileSync(join(OUT, "manifest.webmanifest"), JSON.stringify(manifest, null, 2) + "\n");
   writeFileSync(join(OUT, "service-worker.js"), DEMO_SERVICE_WORKER);
   writeFileSync(join(OUT, "demo-pwa.js"), DEMO_PWA_JS);
+  writeFileSync(join(OUT, "icon-192.png"), createDemoIcon(192));
+  writeFileSync(join(OUT, "icon-512.png"), createDemoIcon(512));
 }
 
 /** Saves the copy: static files, one folder per page, and a landing page. Returns counts for the log. */
