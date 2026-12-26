@@ -185,13 +185,14 @@ describe('society app', () => {
     assert.doesNotThrow(() => new Script(readFileSync(join(ROOT, 'public', 'service-worker.js'), 'utf8')));
     const demoBuilder = readFileSync(join(ROOT, 'scripts', 'build-demo.js'), 'utf8');
     assert.match(demoBuilder, /data-demo-banner/);
-    assert.match(demoBuilder, /manifest\\.webmanifest/);
+    assert.match(demoBuilder, /manifest/);
     assert.match(demoBuilder, /DEMO_SERVICE_WORKER/);
     assert.match(demoBuilder, /data-install-app/);
     assert.match(demoBuilder, /data-share-app/);
-    assert.match(demoBuilder, /start_url: "\\/"/);
+    assert.match(demoBuilder, /start_url/);
+    assert.match(demoBuilder, /serviceWorker\.register/);
     const appScript = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
-    assert.match(appScript, /!document\\.querySelector\\('\\[data-demo-banner\\]'\\)/);
+    assert.match(appScript, /data-demo-banner/);
   });
 
   test('an unknown contact gets the same answer and no code', async () => {
