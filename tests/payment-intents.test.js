@@ -13,13 +13,14 @@ const now = Date.parse('2026-12-26T12:00:00.000Z');
 const secret = 'test-only-secret-material-at-least-32-bytes';
 const base = {
   id: 'intent_12345678', orderId: 'order_12345678', idempotencyKey: 'idem_12345678',
-  provider: 'SANDBOX', userId: 12, flatId: 304, billIds: [10, 11],
+  provider: 'SANDBOX', merchantAccountRef: 'merchant_sandbox_01', userId: 12, flatId: 304, billIds: [10, 11],
   amountPaise: 845000, currency: 'INR',
   createdAt: '2026-12-26T11:59:00.000Z', expiresAt: '2026-12-26T12:09:00.000Z',
 };
 function intent() { return createPaymentIntentSnapshot(base); }
 function signedEvent(overrides = {}, timestamp = Math.floor(now / 1000)) {
   const rawBody = JSON.stringify({
+    provider: base.provider, merchantAccountRef: base.merchantAccountRef,
     eventId: 'event_12345678', orderId: base.orderId, transactionId: 'txn_12345678',
     amountPaise: base.amountPaise, currency: 'INR', status: 'SUCCESS', ...overrides,
   });
@@ -101,9 +102,10 @@ test('verified matching success confirms once; duplicate event is idempotent', (
   assert.equal(duplicate.duplicate, true);
 });
 
-test('verified mismatched order, amount, currency and failure cannot settle as success', () => {
+test('verified mismatched provider, merchant, order, amount, currency and failure cannot settle as success', () => {
   const pending = startPaymentIntent(intent(), now);
   for (const patch of [
+    { provider: 'OTHER' }, { merchantAccountRef: 'merchant_other_01' },
     { orderId: 'other_order_1234' }, { amountPaise: 845001 }, { currency: 'USD' },
   ]) assert.throws(() => applyVerifiedProviderEvent(pending, signedEvent(patch)));
   const failed = applyVerifiedProviderEvent(pending, signedEvent({ status: 'FAILED' }));
