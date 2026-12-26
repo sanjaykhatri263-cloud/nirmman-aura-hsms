@@ -2022,7 +2022,7 @@ describe('society app', () => {
     assert.equal(completeStatement.status, 200);
     assert.match(completeStatement.text, /Net maintenance position since approved snapshot/);
     assert.match(completeStatement.text, /Complete opening snapshot/);
-    assert.match(completeStatement.text, /16,580\\.00/, 'the complete maintenance opening position is receivable less advance and credit, plus the post-snapshot bill; deposits remain separate');
+    assert.ok(completeStatement.text.includes('16,580.00'), 'the complete maintenance opening position is receivable less advance and credit, plus the post-snapshot bill; deposits remain separate');
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
