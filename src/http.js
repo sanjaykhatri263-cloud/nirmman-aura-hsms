@@ -16,6 +16,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -250,7 +251,7 @@ export function redirect(res, location) {
  * Serves files from the public folder only. Path traversal and symlink tricks are refused by
  * resolving the path first and checking it stays inside the folder.
  */
-export async function serveStatic(res, publicDir, urlPath) {
+export async function serveStatic(res, publicDir, urlPath, extraHeaders = {}) {
   const rel = urlPath.replace(/^\/static\//, '');
   const safe = normalize(rel);
   if (!safe || isAbsolute(safe) || safe === '..' || safe.startsWith(`..${sep}`)) throw new HttpError(404, 'Not found');
@@ -263,6 +264,7 @@ export async function serveStatic(res, publicDir, urlPath) {
     'Content-Length': info.size,
     'Cache-Control': 'public, max-age=300',
     'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
   });
   createReadStream(file).pipe(res);
 }
