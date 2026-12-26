@@ -14,9 +14,7 @@ const MAX_PAYLOAD_BYTES = 256 * 1024;
  * source workflow transition before an outbox processor can consume it.
  */
 export function buildAccountingSourceEvent(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    throw new TypeError('Source event must be an object');
-  }
+  input = normalizeEnvelope(input);
 
   const eventKey = requiredString(input.eventKey, 'eventKey', 180);
   if (!EVENT_KEY.test(eventKey)) throw new TypeError('eventKey contains unsupported characters');
@@ -39,11 +37,7 @@ export function buildAccountingSourceEvent(input) {
   if (!Array.isArray(input.evidenceRefs) || input.evidenceRefs.length < 1 || input.evidenceRefs.length > 50) {
     throw new TypeError('evidenceRefs must contain between 1 and 50 references');
   }
-  const evidenceRefs = input.evidenceRefs.map((value, index) => {
-    const ref = requiredString(value, 'evidenceRefs[' + index + ']', 300);
-    if (ref.length < 3) throw new TypeError('evidence reference is too short');
-    return ref;
-  });
+  const evidenceRefs = cloneEvidenceRefs(input.evidenceRefs);
   if (new Set(evidenceRefs).size !== evidenceRefs.length) {
     throw new TypeError('evidenceRefs must not contain duplicates');
   }
@@ -64,6 +58,45 @@ export function buildAccountingSourceEvent(input) {
     payload,
     payloadHash,
   });
+}
+
+const ENVELOPE_FIELDS = new Set(['eventKey','sourceType','eventType','eventVersion','effectiveDate','actorId','evidenceRefs','payload']);
+
+function normalizeEnvelope(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.getPrototypeOf(input) !== Object.prototype) {
+    throw new TypeError('Source event must be a plain object');
+  }
+  const keys = Reflect.ownKeys(input);
+  if (keys.some(key => typeof key === 'symbol')) throw new TypeError('Source event must not contain symbol keys');
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const output = {};
+  for (const key of keys) {
+    if (!ENVELOPE_FIELDS.has(key)) throw new TypeError('Source event contains an unsupported field: ' + key);
+    const descriptor = descriptors[key];
+    if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) throw new TypeError('Source event must not contain accessor or hidden properties');
+    output[key] = descriptor.value;
+  }
+  return output;
+}
+
+function cloneEvidenceRefs(value) {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length < 1 || value.length > 50) {
+    throw new TypeError('evidenceRefs must contain between 1 and 50 references');
+  }
+  const keys = Reflect.ownKeys(value);
+  if (keys.some(key => typeof key === 'symbol')) throw new TypeError('evidenceRefs must not contain symbol keys');
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  if (keys.length !== value.length + 1 || !keys.includes('length')) throw new TypeError('evidenceRefs must be dense and contain no custom properties');
+  const refs = Array.from({ length: value.length }, (_, index) => {
+    const descriptor = descriptors[String(index)];
+    if (!descriptor) throw new TypeError('evidenceRefs must not contain holes');
+    if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) throw new TypeError('evidenceRefs must not contain accessor or hidden properties');
+    const ref = requiredString(descriptor.value, 'evidenceRefs[' + index + ']', 300);
+    if (ref.length < 3) throw new TypeError('evidence reference is too short');
+    return ref;
+  });
+  if (new Set(refs).size !== refs.length) throw new TypeError('evidenceRefs must not contain duplicates');
+  return refs;
 }
 
 function requiredString(value, label, maxLength) {
