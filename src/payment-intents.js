@@ -12,7 +12,7 @@ const CURRENCIES = new Set(['INR']);
 const STATUSES = new Set(['CREATED', 'PENDING', 'CONFIRMED', 'FAILED', 'EXPIRED']);
 
 function isoMillis(value, label) {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T/.test(value)) throw new Error(`${label} must be an ISO timestamp`);
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value)) throw new Error(`${label} must be an ISO timestamp`);
   const ms = Date.parse(value);
   if (!Number.isFinite(ms) || new Date(ms).toISOString() !== value) throw new Error(`${label} must be a valid canonical ISO timestamp`);
   return ms;
