@@ -107,6 +107,8 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#07111f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/clearblock-mark.svg" type="image/svg+xml">
 <title>${title} · ${society.name}</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
@@ -117,6 +119,10 @@ export function layout({ title, society, user, csrf, path, flash, body }) {
   <div class="brand">
     <a class="brand-logo-link" href="${home}" aria-label="ClearBlock A-to-Z home"><img class="brand-mark" src="/static/clearblock-mark.svg" alt=""></a>
     <span class="brand-copy"><a href="${home}" class="brand-wordmark" data-brand-wave="ClearBlock A-to-Z">ClearBlock <span>A-to-Z</span></a><small>${society.name} · सोसायटी व्यवस्थापन</small><span class="brand-usp" data-en="One society. Every task. One clear evidence trail." data-mr="एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.">एक सोसायटी. प्रत्येक काम. पुराव्याची स्पष्ट साखळी.</span></span>
+  </div>
+  <div class="header-tools" aria-label="App access">
+    <button type="button" class="tool-btn" data-share-app>Share app link</button>
+    <button type="button" class="tool-btn" data-install-app>Install app</button>
   </div>
   ${user ? html`<div class="header-tools" aria-label="Display settings">
     <button type="button" class="tool-btn" data-language-toggle aria-label="भाषा बदला">English</button>
