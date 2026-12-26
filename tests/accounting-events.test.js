@@ -107,3 +107,18 @@ test('rejects hidden, accessor and symbol properties on arrays',()=>{
  getterArray.length=1;
  assert.throws(()=>buildAccountingSourceEvent(validEvent({payload:{items:getterArray}})),/accessor or hidden properties/);
 });
+
+
+test('rejects accessor, hidden, symbol and unknown source-event envelope fields without executing getters',()=>{
+ const withGetter={...validEvent()};
+ Object.defineProperty(withGetter,'eventKey',{enumerable:true,get(){throw new Error('must not execute');}});
+ assert.throws(()=>buildAccountingSourceEvent(withGetter),/accessor or hidden properties/);
+ const withSymbol=validEvent();
+ withSymbol[Symbol('hidden')]='x';
+ assert.throws(()=>buildAccountingSourceEvent(withSymbol),/symbol keys/);
+ assert.throws(()=>buildAccountingSourceEvent({...validEvent(),unexpected:'value'}),/unsupported field/);
+ const evidence=[];
+ Object.defineProperty(evidence,'0',{enumerable:true,get(){throw new Error('must not execute');}});
+ evidence.length=1;
+ assert.throws(()=>buildAccountingSourceEvent(validEvent({evidenceRefs:evidence})),/accessor or hidden properties/);
+});
