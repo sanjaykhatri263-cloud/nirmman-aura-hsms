@@ -191,6 +191,9 @@ describe('society app', () => {
     assert.match(demoBuilder, /data-share-app/);
     assert.match(demoBuilder, /start_url/);
     assert.match(demoBuilder, /serviceWorker\.register/);
+    assert.match(demoBuilder, /createDemoIcon/);
+    assert.match(demoBuilder, /icon-192\.png/);
+    assert.match(demoBuilder, /icon-512\.png/);
     const appScript = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
     assert.match(appScript, /data-demo-banner/);
   });
