@@ -1350,11 +1350,11 @@ describe('society app', () => {
 
     const memberCsv = await b101.get('/me/statement.csv');
     assert.equal(memberCsv.status, 200);
-    assert.match(memberCsv.headers.get('content-type'), /text\\/csv/);
+    assert.ok(memberCsv.headers.get('content-type').includes('text/csv'));
     const memberCsvText = memberCsv.raw.toString('utf8');
     assert.match(memberCsvText, /HISTORICAL_OPENING_EVIDENCE|BILL|PAYMENT/);
     assert.match(memberCsvText, /BANK-RECON-CREDIT-01/, 'CSV carries the matched bank evidence reference');
-    assert.match(memberCsvText, /RCP\\/2026-27\\//, 'CSV carries the member receipt number');
+    assert.ok(memberCsvText.includes('RCP/2026-27/'), 'CSV carries the member receipt number');
     const otherFlatCsv = await member.get('/me/statement.csv');
     assert.equal(otherFlatCsv.status, 200);
     assert.doesNotMatch(otherFlatCsv.raw.toString('utf8'), /BANK-RECON-CREDIT-01/, 'a different flat cannot see this member payment or bank reference');
