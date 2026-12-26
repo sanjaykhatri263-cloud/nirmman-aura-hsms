@@ -695,7 +695,7 @@ const DEMO_PWA_JS = `(() => {
     if (!installPrompt) { window.alert("Android: open the browser menu and choose Install app or Add to Home screen. iPhone/iPad: open this page in Safari, tap Share, then Add to Home Screen."); return; }
     installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null;
   });
-  share?.addEventListener("click", async () => {
+  if ("serviceWorker" in navigator && location.protocol === "https:") {\n    window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => {}));\n  }\n  share?.addEventListener("click", async () => {
     const data = { title: "ClearBlock Demo", text: "Try the installable ClearBlock society operations demo.", url: location.origin + "/" };
     try { if (navigator.share) await navigator.share(data); else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(data.url); share.textContent = "Link copied"; } else window.prompt("Copy this demo link", data.url); }
     catch (error) { if (error?.name !== "AbortError") window.prompt("Copy this demo link", data.url); }
