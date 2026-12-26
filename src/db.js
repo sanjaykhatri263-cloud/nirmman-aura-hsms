@@ -442,6 +442,20 @@ END;
 CREATE TRIGGER IF NOT EXISTS journal_post_balance_guard BEFORE UPDATE OF status ON journal_entries WHEN OLD.status='DRAFT' AND NEW.status='POSTED' BEGIN
   SELECT CASE WHEN (SELECT COUNT(*) FROM journal_lines WHERE entry_id=OLD.id)<2 THEN RAISE(ABORT,'posted journal requires at least two lines') END;
   SELECT CASE WHEN (SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='DEBIT')<>(SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='CREDIT') THEN RAISE(ABORT,'journal debits and credits must balance') END;
+  SELECT CASE WHEN OLD.reversal_of_id IS NOT NULL AND (
+    EXISTS (SELECT 1 FROM journal_lines original
+      WHERE original.entry_id=OLD.reversal_of_id
+        AND NOT EXISTS (SELECT 1 FROM journal_lines reversal WHERE reversal.entry_id=OLD.id
+          AND reversal.account_code=original.account_code
+          AND reversal.side<>original.side
+          AND reversal.amount_paise=original.amount_paise))
+    OR EXISTS (SELECT 1 FROM journal_lines reversal
+      WHERE reversal.entry_id=OLD.id
+        AND NOT EXISTS (SELECT 1 FROM journal_lines original WHERE original.entry_id=OLD.reversal_of_id
+          AND original.account_code=reversal.account_code
+          AND original.side<>reversal.side
+          AND original.amount_paise=reversal.amount_paise))
+  ) THEN RAISE(ABORT,'reversal journal must exactly invert the original') END;
   SELECT CASE WHEN NEW.posted_by=OLD.created_by THEN RAISE(ABORT,'journal maker cannot post own entry') END;
   SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.account_code=l.account_code WHERE l.entry_id=OLD.id AND a.active<>1) THEN RAISE(ABORT,'posted journal requires active ledger accounts') END;
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=OLD.period_id AND p.status='OPEN' AND OLD.entry_date BETWEEN p.start_on AND p.end_on) THEN RAISE(ABORT,'accounting period is locked') END;
@@ -1166,6 +1180,20 @@ export function migrate(db) {
         CREATE TRIGGER journal_post_balance_guard BEFORE UPDATE OF status ON journal_entries WHEN OLD.status='DRAFT' AND NEW.status='POSTED' BEGIN
           SELECT CASE WHEN (SELECT COUNT(*) FROM journal_lines WHERE entry_id=OLD.id)<2 THEN RAISE(ABORT,'posted journal requires at least two lines') END;
           SELECT CASE WHEN (SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='DEBIT')<>(SELECT COALESCE(SUM(amount_paise),0) FROM journal_lines WHERE entry_id=OLD.id AND side='CREDIT') THEN RAISE(ABORT,'journal debits and credits must balance') END;
+  SELECT CASE WHEN OLD.reversal_of_id IS NOT NULL AND (
+    EXISTS (SELECT 1 FROM journal_lines original
+      WHERE original.entry_id=OLD.reversal_of_id
+        AND NOT EXISTS (SELECT 1 FROM journal_lines reversal WHERE reversal.entry_id=OLD.id
+          AND reversal.account_code=original.account_code
+          AND reversal.side<>original.side
+          AND reversal.amount_paise=original.amount_paise))
+    OR EXISTS (SELECT 1 FROM journal_lines reversal
+      WHERE reversal.entry_id=OLD.id
+        AND NOT EXISTS (SELECT 1 FROM journal_lines original WHERE original.entry_id=OLD.reversal_of_id
+          AND original.account_code=reversal.account_code
+          AND original.side<>reversal.side
+          AND original.amount_paise=reversal.amount_paise))
+  ) THEN RAISE(ABORT,'reversal journal must exactly invert the original') END;
           SELECT CASE WHEN NEW.posted_by=OLD.created_by THEN RAISE(ABORT,'journal maker cannot post own entry') END;
           SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.account_code=l.account_code WHERE l.entry_id=OLD.id AND a.active<>1) THEN RAISE(ABORT,'posted journal requires active ledger accounts') END;
           SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id=OLD.period_id AND p.status='OPEN' AND OLD.entry_date BETWEEN p.start_on AND p.end_on) THEN RAISE(ABORT,'accounting period is locked') END;
