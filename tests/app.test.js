@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 import { createApp } from '../src/app.js';
 import { buildEvidenceIndex } from '../src/financial-close.js';
 import { verifyAuditChain } from '../src/audit.js';
@@ -177,6 +178,16 @@ describe('society app', () => {
     assert.equal(worker.headers.get('service-worker-allowed'), '/');
     assert.match(worker.text, /Never cache HTML/);
     assert.match(worker.text, /startsWith\('\/static\/'\)/);
+  });
+
+  test('PWA browser scripts parse and the static demo opts out of app installation', () => {
+    assert.doesNotThrow(() => new Script(readFileSync(join(ROOT, 'public', 'app.js'), 'utf8')));
+    assert.doesNotThrow(() => new Script(readFileSync(join(ROOT, 'public', 'service-worker.js'), 'utf8')));
+    const demoBuilder = readFileSync(join(ROOT, 'scripts', 'build-demo.js'), 'utf8');
+    assert.match(demoBuilder, /data-demo-banner/);
+    assert.match(demoBuilder, /data-\(\?:install\|share\)-app/);
+    const appScript = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
+    assert.match(appScript, /!document\.querySelector\('\[data-demo-banner\]'\)/);
   });
 
   test('an unknown contact gets the same answer and no code', async () => {
