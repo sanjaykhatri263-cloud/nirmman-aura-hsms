@@ -5,6 +5,9 @@
 **Purpose:** Convert the global benchmark into a truthful, evidence-linked product backlog.  
 **Important:** This is a source inspection, not a live deployment review, independent security audit, usability study or completed test run.
 
+
+**Accounting source-event specification:** [Accounting Source-to-Journal Specification](clearblock-accounting-source-event-mapping.md) maps existing source records to candidate journal event families and lists the CA/society decisions and approval gates still required. It is a design document, not an approved posting policy.
+
 ## 1. Executive finding
 
 ClearBlock has meaningful working society-management foundations: resident self-service, member statements and receipts, service requests, gate approvals, work orders, vendor/procurement workflows, governance records, audit history, backup controls and bank-statement matching.
