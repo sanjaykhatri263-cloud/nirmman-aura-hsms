@@ -76,6 +76,24 @@ A component can be accepted only when:
 
 Measure verified integrated user journeys, contract coverage, integration lead time/rework, regressions and exact-head assurance—not generated lines of code or agent count.
 
+### Mandatory code decomposition and stitch plan
+
+The Systems Architect and Integration Lead must produce and maintain a **code-level implementation and integration plan at the same time as the functionality/architecture map**. A feature list or conceptual diagram alone is not an implementation plan.
+
+Before feature-scale code generation is assigned, the plan must show:
+- existing source modules, route handlers, database tables/migrations, page components, tests and runtime composition points that own or participate in each capability;
+- the exact new/changed code units expected (services, commands, queries, validators, repositories, migrations, UI components, jobs and adapters), with a clear authoritative owner;
+- versioned producer/consumer contracts, input/output/error shapes, stable IDs, transaction boundaries, event envelope, idempotency, retry, concurrency and partial-failure behaviour;
+- a dependency graph and build sequence that shows which components can be built independently and which must be integrated serially;
+- permitted file lists and shared-file collision ownership, especially schema/migrations, auth policy, route composition, canonical contracts and shared UI helpers;
+- the stitch sequence: persistence/repository → owning-domain commands → cross-domain contract → permission-filtered read model → UI → contract/E2E tests → integration/release evidence;
+- consumer/provider compatibility, migration/rollback, observability, audit, security, privacy, accessibility and operational acceptance for each vertical slice;
+- explicit code packages for parallel agents, each with owner, branch/workspace boundary, dependencies, acceptance criteria and exact integration destination.
+
+Every coding package must link both the functionality-map capability and its implementation-plan section. Generated code must not invent module boundaries or call another domain's tables directly. If source inspection changes the design, update the contract and dependency graph before further fan-out.
+
+The integration plan is a living executable work map. Update it as code lands: exact branch/PR/SHA, changed files, tests, contract compatibility, unresolved gaps and release state. Never label a planned interface as implemented merely because its diagram or task package exists.
+
 ### Required architecture pack
 
 The authoritative working pack is:
