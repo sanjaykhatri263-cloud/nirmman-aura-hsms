@@ -1813,6 +1813,11 @@ describe('society app', () => {
     const linkedAction = one(app.c.db, 'SELECT * FROM committee_actions WHERE resolution_id=?', record.id);
     assert.ok(linkedAction);
     assert.equal(linkedAction.assignee_user_id, actionOwnerId);
+    const governanceRegister = await chair.get('/admin/governance');
+    assert.equal(governanceRegister.status, 200);
+    assert.match(governanceRegister.text, /Recorded decision/);
+    assert.match(governanceRegister.text, new RegExp(record.resolution_no.replaceAll('/', '\\/')));
+    assert.match(governanceRegister.text, /Lift AMC approval/);
     const actionRegister = await chair.get('/admin/actions');
     assert.match(actionRegister.text, new RegExp(record.resolution_no.replaceAll('/', '\\/')));
     assert.match(actionRegister.text, /Lift AMC approval/);
