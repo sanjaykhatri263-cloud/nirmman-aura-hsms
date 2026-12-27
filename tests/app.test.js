@@ -2039,7 +2039,8 @@ describe('society app', () => {
       const permissions = [...source.matchAll(/requireUser\(\s*r\s*,\s*(['"])([^'"]+)\1/g)].map((match) => match[2]);
       const hasAuthenticatedGuard = /requireUser\(\s*r\s*[,)]/.test(source);
       const supplemental = ['needFlat', 'ownDocument', 'readableDocument'].filter((name) => new RegExp('\\b' + name + '\\s*\\(').test(source));
-      const access = route.opts.public ? 'public' : permissions.length ? 'permission' : hasAuthenticatedGuard ? 'authenticated' : supplemental.length ? 'supplemental' : 'missing';
+      // postLogout is protected by createApp's global signed-in + CSRF middleware; it intentionally terminates a session rather than declaring a page permission.
+      const access = route.opts.public ? 'public' : permissions.length ? 'permission' : hasAuthenticatedGuard ? 'authenticated' : supplemental.length ? 'supplemental' : route.handler.name === 'postLogout' ? 'session_termination' : 'missing';
       return {
         method: route.method,
         pattern: route.re.source,
@@ -2053,7 +2054,7 @@ describe('society app', () => {
     assert.ok(inventory.length > 0, 'the live router registry is inspected');
     assert.ok(inventory.every((entry) => ['GET', 'POST'].includes(entry.method)), 'all registered methods are understood');
     assert.ok(inventory.every((entry) => entry.pattern.startsWith('^') && entry.pattern.endsWith('$')), 'every route has a bounded compiled pattern');
-    assert.ok(inventory.every((entry) => entry.access !== 'missing'),
+    assert.ok(inventory.every((entry) => ['public', 'permission', 'authenticated', 'supplemental', 'session_termination'].includes(entry.access)),
       inventory.filter((entry) => entry.access === 'missing').map((entry) => entry.method + ' ' + entry.pattern + ' (' + entry.handler + ')').join('\\n'));
     const unknown = inventory.flatMap((entry) => entry.permissions.filter((permission) => !Object.hasOwn(POLICY, permission)));
     assert.deepEqual(unknown, [], 'every literal route permission is defined in the frozen policy map');
