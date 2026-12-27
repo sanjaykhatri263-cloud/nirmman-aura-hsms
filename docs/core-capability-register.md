@@ -9,6 +9,14 @@
 - **BLOCKED:** work requires a founder, committee, professional, provider or security decision.
 - **VERIFIED:** all capability acceptance criteria pass on an exact integrated commit and the release state is explicit.
 
+## Architecture baseline
+
+- Mandatory architecture-first policy: [Multi-AI Engineering Operating Model](MULTI-AI-ENGINEERING-OPERATING-MODEL.md#2a-mandatory-architecture-first-and-integration-led-product-policy).
+- Target product/domain/contract design: [Central Architecture & Integration Blueprint](central-architecture-and-integration-blueprint.md).
+- Actual current implementation inventory and proposed in-process contracts: [Current-State Module & Integration Map](central-architecture-current-state-map.md).
+- The application is presently a modular monolith with a central `src/app.js` composition root, shared SQLite database and route modules. The first integration priority is explicit in-process contracts and tests, not a premature microservice rewrite.
+- Main source inspected for the baseline reports schema version 46. PR #219's proposed schema v47 is a separate draft branch and must not be described as main functionality.
+
 ## Initial register
 
 | Domain | Capability / user journey | Baseline status | Next integration proof |
