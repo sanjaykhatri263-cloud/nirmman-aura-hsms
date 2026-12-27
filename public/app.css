@@ -1955,3 +1955,26 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 @media (prefers-reduced-motion: reduce) {
   .gate-pulse .card, .gate-quick-panel { scroll-behavior: auto; }
 }
+
+
+/* Clickable role-specific KPI tiles: preserve card semantics while making drill-down obvious. */
+.stakeholder-kpis { align-items: stretch; }
+.dashboard-kpi-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+.dashboard-kpi-link .card { height: 100%; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.dashboard-kpi-link:hover .card {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  box-shadow: 0 10px 24px rgb(13 35 65 / 9%);
+}
+.dashboard-kpi-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.dashboard-kpi-link:focus-visible .card { border-color: var(--focus); }
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-kpi-link .card { transition: none; }
+  .dashboard-kpi-link:hover .card { transform: none; }
+}
