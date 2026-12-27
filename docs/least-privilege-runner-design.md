@@ -1,7 +1,9 @@
 # Least-Privilege Engineering Runner — Design and Threat Model
 
 **Status:** Design only; not activated  
-**Baseline:** `main` at `960733502bcb792a8e70bb7719ba025689430543`  
+**Original design baseline:** `960733502bcb792a8e70bb7719ba025689430543`  
+**Independent review baseline:** `f4ec399e893f67ba9369c3d4bfbae33ceb0892b9`  
+**Latest repository HEAD reconciled:** `4f198b8c9ebf325296e7cbe90ec46f5d8709a310` (27 Dec 2026)  
 **Scope:** First autonomous engineering orchestration slice (CB-005)
 
 ## 1. Decision
@@ -28,19 +30,24 @@ Do not activate any stage that expands permissions, introduces secrets, connects
 Trigger: manual `workflow_dispatch` only.
 
 Allowed behaviour:
-- Check out the requested default-branch revision.
-- Validate required queue sections, unique task IDs, known status vocabulary, exact SHA formatting where a SHA is recorded, and presence of explicit founder-gate language for gated work.
-- Produce a Markdown run summary containing the checked-out SHA, validation result, task counts by status, and any validation errors.
+- Run only when the dispatch ref is exactly `refs/heads/main` and the repository default branch is `main`.
+- Check out the exact triggering SHA (`github.sha`), never a user-supplied ref or branch input.
+- Validate a strict machine-readable JSON ledger: schema, unique task IDs, closed status vocabulary, exact 40-character SHA formatting, required founder-gate fields, and cross-field consistency. Do not treat regex matches in free-form Markdown as authoritative.
+- Produce a Markdown run summary containing the checked-out SHA, validation result and structured counts/IDs/SHAs. Sanitize dynamic content; do not copy raw queue prose or untrusted Markdown/HTML into the summary.
 - Retain the normal GitHub Actions run log and job summary as the evidence record.
 
 Required constraints:
-- Explicit workflow/job `permissions: contents: read` only.
+- Workflow-level `permissions: {}`; the single reporting job receives `contents: read` only.
+- `workflow_dispatch` has no free-text inputs. Gate the job with `github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main'`.
+- Checkout uses `ref: ${{ github.sha }}` and `persist-credentials: false`.
+- Pin every action used by Stage A to a reviewed full 40-character commit SHA.
+- Set `timeout-minutes: 5` and a single concurrency group with `cancel-in-progress: false`.
 - No repository, environment, organization, or provider secrets.
 - No model API calls, network fetches beyond normal source checkout, external notifications, PR comments, issue edits, branch writes, deployments, or artifact publishing in the first slice.
 - No schedule or push trigger; manual dispatch only.
 - No user-supplied arbitrary shell commands, branch names, URLs, or task instructions interpolated into shell.
 - No write token or PAT. Do not use `pull_request_target`.
-- Use a minimal Node script with built-in modules; no new runtime dependency.
+- Use a minimal Node script with built-in modules; no new runtime dependency. Invoke it directly with `node scripts/validate-queue.js`, not through npm lifecycle scripts. No child processes, eval/new Function, dynamic imports, shell interpolation or network calls.
 - Pin third-party Actions to reviewed full commit SHAs before activation, or document why a first-party action cannot be pinned. Do not assume a mutable major-version tag is immutable.
 
 Acceptance:
@@ -91,16 +98,22 @@ Merging, deployment, production configuration, real-data intake, payments, and e
 - No changes to branch protection, repository settings, Actions settings, secrets, environments, billing, or collaborators.
 - No access to society/member/bank/document data.
 
-## 6. Approval and activation gates
+## 6. Independent review disposition and activation gates
+
+The independent security review dated 27 December 2026 returned **APPROVE WITH CONDITIONS**. Its complete findings are recorded in `docs/stage-a-independent-security-review-2026-12-27.md`. This is a written technical assessment, not a formal GitHub APPROVE and not founder authorization.
 
 Before Stage A workflow code is committed or enabled:
 1. Independently review the proposed workflow, action pin SHAs, parser and test fixtures.
-2. Confirm the effective repository Actions token defaults and branch rules using an authorised GitHub settings view; current connector access did not establish these facts.
+2. Confirm current effective repository Actions token defaults, branch rules/rulesets, collaborator/reviewer availability, Actions policy and Pages source using an authorized GitHub settings view. The reviewer observed no protection/rulesets and one collaborator at the reviewed baseline; current administration state remains unverified by this connection.
 3. Obtain explicit founder approval for introducing the workflow and its explicit token-permission declaration, because this is an automation/security-permission change.
 4. Confirm no new credentials, paid services, provider access, or recurring schedules are introduced.
 
 Before any later stage, create a separate decision record and threat model for its exact permissions, data flows, cost and rollback.
 
-## 7. Current outcome
+## 7. Separate existing-workflow hygiene findings
 
-This document records a design and threat model only. No workflow, script, secret, permission, repository setting, branch rule, provider connection, background runner, or deployment was changed or activated.
+The independent review identified follow-up items outside Stage A: explicit least-privilege permissions and checkout credential handling in `.github/workflows/ci.yml`; moving Pages write permissions to the deploy job in `.github/workflows/demo-pages.yml`; running the public-output audit before Pages artifact upload; pinning existing Actions; broadening tracked secret/data file checks; and resolving the Pages API legacy-source ambiguity. These must be separate, narrowly scoped changes with their own review and approval. They are not bundled into Stage A.
+
+## 8. Current outcome
+
+This document records a design, threat model and conditional independent review only. No workflow, script, secret, permission, repository setting, branch rule, collaborator, provider connection, background runner, schedule or deployment was changed or activated.
