@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 27 December 2026  
+**Last reconciled:** 27 December 2026 (runner design milestone)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -9,8 +9,9 @@
 
 ## Current baseline
 
-- Main before this ledger update: `a85bbf8e9c9b546dddfeabce8b326cc6458877c2`.
+- Current main at runner-design update: `a7ae1ae5faeebe7940f585e12481ae1853e8137a`.
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
+- Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
 - Demo Render service previously reported live at commit `f4b743347a7f7d6f50f44a4974d1f4004975378f`; it has not been redeployed for the later documentation-only commits.
 - No production deployment or real-society data use is authorised.
@@ -23,7 +24,7 @@
 | CB-002 | P0 | PR #219 financial pilot remediation | Draft; independent review REQUEST CHANGES; six findings recorded | Split into narrow slices; founder decisions required for policy-dependent behaviour |
 | CB-003 | P0 | PR #208 seed roster privacy replacement | Parked/closed unmerged; reviewed head `b80a586fd048d4997d6c17cec68175ff795f4e3a` | Wait for PR slot; clean branch from current main; fresh scan/CI/review |
 | CB-004 | P1 | Establish autonomous engineering control tower and persistent ledger | Controller spec committed; queue now created | Continue operationalising protocol; no background runner claimed |
-| CB-005 | P1 | Implement first least-privilege agent/CI orchestration slice | Not started | Design and threat-model first; credentials, external model access and paid usage require explicit approval |
+| CB-005 | P1 | Implement first least-privilege agent/CI orchestration slice | Design/threat model committed; Stage A not implemented or activated | `docs/least-privilege-runner-design.md`; confirm effective Actions token defaults and branch rules; independent review + explicit founder approval before adding workflow permissions |
 | CB-006 | P1 | Complete pilot acceptance checklist (67 checks) | Not run | Version checklist; synthetic environment; do not mark unrun checks passed |
 | CB-007 | P1 | Backup/restore and operational assurance | Not verified for current pilot candidate | Isolated backup retrieval/restore, atomicity and recovery tests |
 | CB-008 | P2 | Browser/mobile/accessibility and end-to-end role journeys | Partially documented; current candidate not fully verified | Exact-head browser checks and accessibility evidence |
@@ -71,3 +72,4 @@
 ## Change log
 
 - 2026-12-27: Added the autonomous engineering controller and persistent queue. This is documentation and process setup only; it does not activate a background agent or modify application behaviour.
+- 2026-12-27: Added `docs/least-privilege-runner-design.md` after inspecting the current workflows, package scripts and repository tree. Read-only design only; no workflow, script, permission, secret, setting, provider, schedule or deployment was changed. GitHub branch-protection read returned 403, so protection state remains unknown.
