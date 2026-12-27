@@ -520,6 +520,7 @@ describe('society app', () => {
   });
 
   test('the committee service desk lists a member request and closes it with an audit entry', async () => {
+    await signIn(chair, 'chair@example.invalid');
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
     assert.equal(request.status, 'OPEN');
