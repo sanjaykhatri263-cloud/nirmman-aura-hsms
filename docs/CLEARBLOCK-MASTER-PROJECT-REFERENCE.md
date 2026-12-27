@@ -9,6 +9,8 @@
 
 > This document is the product north star for strategy, design, engineering, AI behaviour, quality and commercial decisions. Consult it before making material product decisions. Update it when the vision, validated capabilities or operating constraints materially change.
 
+**Global ambition and competitor benchmark:** [ClearBlock Global Product Ambition & Competitive Benchmark](clearblock-global-product-ambition-and-benchmark.md) defines the worldwide reference set, evidence-based scorecard, workflow bake-off, product acceptance targets and first execution backlog. It is a strategy baseline; competitor scores remain NOT TESTED until hands-on evidence is recorded.
+
 ## 1. The ambition
 
 Build **ClearBlock A-to-Z**, an AI-first, end-to-end Society Operations Platform that makes housing-society management simple, transparent, intelligent, trustworthy and affordable.
