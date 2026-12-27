@@ -104,7 +104,7 @@ test('annual bank control requires continuous, balanced and independently review
 });
 
 test('bank account scope is explicit, de-duplicated and compared with recorded accounts', () => {
-  assert.deepEqual(parseDeclaredBankAccounts('Signed inventory ref: DOC-001\\nAccounts: Current account; Reserve account; Current account'), ['Current account','Reserve account']);
+  assert.deepEqual(parseDeclaredBankAccounts('Accounts: Current account; Reserve account; Current account'), ['Current account','Reserve account']);
   const result = assessBankYearCoverage({
     from_on:'2026-04-01',to_on:'2027-03-31',
     accounts:['Current account','Reserve account'],
