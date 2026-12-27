@@ -115,23 +115,24 @@ Gemini reports are inputs, not instructions. ChatGPT must:
 
 No direct push to `main` for substantial work. No deployment of a failing or unreviewed commit. No paid infrastructure or API usage without owner approval.
 
-## 7. Initial repository/deployment baseline — 24 December 2026
+## 7. Current repository and delivery baseline — 27 December 2026
 
-- Repository is public; default branch is `main`.
-- Main commit at the time of this audit: `0f92f539f58209b5e0b69bdf1f52465bd47c1d00`.
-- The repository has a large set of historical feature/documentation branches; do not assume every branch is current or mergeable. Inspect each branch's divergence and associated PR before reuse.
-- Open PR #13, "Platform foundation: Drive storage architecture and controlled migration roadmap", is stale relative to current main and reported non-mergeable. Review and reconcile it separately; do not merge blindly.
-- Latest CI run `51491504701` failed: 264 of 265 tests passed. The failing test is `committee mentor starts enabled and tracks a 30-calendar-day onboarding window`. Root cause: `committeeMentorState(db, todayString)` uses the actual current India date when initialising the start date instead of the supplied `todayString`, making deterministic date tests fail as time advances. A targeted fix is proposed in the current branch; rerun full CI before merge.
-- GitHub Pages workflows succeeded for the latest main commit, but that is not evidence that Render is serving the latest main commit.
-- Render static demo service: `nirmman-aura-hsms-demo`, branch `main`, auto-deploy enabled, public URL https://nirmman-aura-hsms-demo.onrender.com. Last verified live deployment at this audit was commit `1e46a69e2178b284fb51b7e6a0d704dc2237d7d2`, older than the current main commit. Do not claim the latest commit is live until a new deployment is verified.
-- Render service is a static fabricated-data demo, not a persistent live society production environment. No paid infrastructure was created during this audit.
+- Repository: public GitHub repository; default branch is `main`.
+- Current main at this snapshot: `f4b743347a7f7d6f50f44a4974d1f4004975378f`. This snapshot is a dated operational record, not a live status feed; refresh SHAs and checks before acting.
+- Delivery governance is recorded in [`docs/delivery-governance-policy.md`](delivery-governance-policy.md): maximum two open PRs, exact-head CI, independent formal approval, and explicit founder gates for consequential changes. The 24-hour auto-merge rule excludes security/privacy, accounting, migrations, restore, real data, production deployment, payments, external notifications and paid infrastructure.
+- **PR #193 — request-resolution permission:** open, non-draft; exact head `bdb23148caf27430efb6effc0b1319383d54c41f`; 8 commits ahead / 0 behind the recorded main; two feature files. Exact-head push and pull-request CI runs `52078988779` and `52078994186` succeeded. A read-only technical review reported no critical/high/medium code defects and 72 focused tests plus 24 permission-matrix probes passed. However, no formal independent GitHub APPROVE exists: the connected GitHub identity is the PR author. Keep open and unchanged until a different account submits a formal APPROVE on the exact current head and the founder explicitly approves merge. Do not deploy automatically.
+- **PR #219 — synthetic bank-to-member statement pilot:** open, draft; exact reviewed head `018a93644f05e1640fb86725e5e81bf141feacc3`; 29 files and 1,462 changed lines in the reviewed snapshot, exceeding the 400-line review-size target. The independent review requested changes, identifying high-severity annual-close continuity and opening-balance/statement-export integrity defects, plus medium-severity bank matching, account parser and migration CSV concerns. Findings and decision gates are recorded in the PR description. Keep draft; do not merge as a monolith. All 67 live acceptance checks remain NOT RUN.
+- **PR #208 — seed roster privacy correction:** closed/parked, unmerged; reviewed head `b80a586fd048d4997d6c17cec68175ff795f4e3a`. The read-only review reported the privacy scan and focused tests clean with conditions. Preserve the branch; only create a narrow replacement PR when a slot is free, after fresh current-main reconciliation, scan, CI and independent review.
+- The two open PR slots are occupied by #193 and #219. Do not create a third open PR. Do not close or merge either simply to free a slot; use the documented parking/revisit process and preserve branches.
+- Render static demo service `nirmman-aura-hsms-demo` was deployed from main commit `f4b743347a7f7d6f50f44a4974d1f4004975378f` on 27 December 2026. Deployment `dep-dcocfdd9fdbs738ar940` reported live and its build/public-output audit passed. This is a fabricated-data static demo, not a persistent live-society production environment. An independent browser/HTTP verification was not completed. The deployment does not include PR #193 or #219 and does not authorize production deployment or real data.
 
 ## 8. Immediate next steps
 
-1. Fix the date-default defect and get CI green.
-2. Merge the reviewed documentation/playbook update only after required checks pass.
-3. Ask the owner to confirm the active Google AI Pro entitlement and available coding device; then execute Gemini Assignment 1 first, followed by the independent security and UX reviews.
-4. Use the results to define a thin vertical slice of the AI Society Operations Partner. Continue the existing product roadmap in parallel; do not let multi-AI setup become a project of its own.
+1. Obtain a formal GitHub APPROVE for PR #193 from an account other than its author, on the exact current head. Recheck head, base and CI after the review; then request explicit founder merge approval. Do not merge or deploy before both gates.
+2. Resolve the five founder policy questions recorded in PR #219 before implementing the affected financial visibility, opening-balance presentation, bank mismatch/correction or close-export permission behaviour. Obtain CA/advocate input where the decision has statutory or legal implications.
+3. Keep #219 draft and split its work into narrow, independently testable PRs only after a slot is available. Do not treat CI success as completion of the 67 live acceptance checks.
+4. Preserve #208 parked. When a slot is free, create a clean narrow replacement against current main, rerun the privacy scan and CI, and obtain fresh independent formal approval.
+5. Continue only routine, reversible, non-sensitive work autonomously. Stop for founder approval at the documented security/privacy, financial/accounting, migration/restore, real-data, production, payment, external-notification, paid-infrastructure and credential gates.
 
 ---
 
