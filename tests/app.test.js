@@ -2051,8 +2051,8 @@ describe('society app', () => {
     invalidForm.append('_csrf', csrfOf(page.text));
     invalidForm.append('entity', 'ASSETS');
     invalidForm.append('csv', new Blob([
-      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\\r\\n' +
-      'Impossible Date Pump,Fire safety,Basement,2026-02-31,,12,,Synthetic validation test\\r\\n'
+      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\r\n' +
+      'Impossible Date Pump,Fire safety,Basement,2026-02-31,,12,,Synthetic validation test\r\n'
     ], { type: 'text/csv' }), 'invalid-asset-date.csv');
     const invalid = await chair.upload('/admin/migration/stage', invalidForm);
     assert.equal(invalid.status, 200);
@@ -2063,8 +2063,8 @@ describe('society app', () => {
     validForm.append('_csrf', csrfOf(page.text));
     validForm.append('entity', 'ASSETS');
     validForm.append('csv', new Blob([
-      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\\r\\n' +
-      'Leap Day Pump,Fire safety,Basement,2024-02-29,,12,,Synthetic validation test\\r\\n'
+      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\r\n' +
+      'Leap Day Pump,Fire safety,Basement,2024-02-29,,12,,Synthetic validation test\r\n'
     ], { type: 'text/csv' }), 'valid-leap-day-asset.csv');
     const valid = await chair.upload('/admin/migration/stage', validForm);
     assert.equal(valid.status, 303);
