@@ -5,6 +5,43 @@ import { html, table, card, badge, inr } from './html.js';
 import { HttpError, sendDownload } from './http.js';
 import { flashRedirect, render, requireUser, text, UserError, parseCount, parseRupees, validDate } from './pages/common.js';
 
+/** Read-only comparison of adjacent, exactly contiguous statement periods per account.
+ * Gaps are disclosed rather than bridged; no continuity claim is made across missing dates.
+ */
+export function bankPeriodContinuitySnapshot(db) {
+  const periods = many(db, 'SELECT * FROM bank_statement_periods ORDER BY account_label COLLATE NOCASE, from_on, to_on, id');
+  const byAccount = new Map();
+  for (const period of periods) {
+    if (!byAccount.has(period.account_label)) byAccount.set(period.account_label, []);
+    byAccount.get(period.account_label).push(period);
+  }
+  const comparisons = [];
+  for (const [accountLabel, rows] of byAccount) {
+    for (let index = 1; index < rows.length; index += 1) {
+      const previous = rows[index - 1], current = rows[index];
+      const expectedStart = new Date(Date.parse(previous.to_on + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+      const contiguous = current.from_on === expectedStart;
+      comparisons.push({
+        accountLabel,
+        previousPeriodId: previous.id,
+        currentPeriodId: current.id,
+        previousTo: previous.to_on,
+        currentFrom: current.from_on,
+        previousClosingPaise: previous.closing_paise,
+        currentOpeningPaise: current.opening_paise,
+        differencePaise: current.opening_paise - previous.closing_paise,
+        status: !contiguous ? 'GAP' : current.opening_paise === previous.closing_paise ? 'CONTIGUOUS_MATCH' : 'CONTIGUOUS_DIFFERENCE',
+      });
+    }
+  }
+  return {
+    comparisons,
+    gaps: comparisons.filter((x) => x.status === 'GAP').length,
+    differences: comparisons.filter((x) => x.status === 'CONTIGUOUS_DIFFERENCE').length,
+    matches: comparisons.filter((x) => x.status === 'CONTIGUOUS_MATCH').length,
+  };
+}
+
 const MAX_BYTES = 2 * 1024 * 1024;
 const HEADERS = ['date', 'description', 'reference', 'debit', 'credit'];
 
