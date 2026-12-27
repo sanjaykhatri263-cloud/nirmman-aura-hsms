@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at acceptance coverage map update: `5d1d86cbbf539ab450a95d3d4149ec82cd30f755` (exact-head CI run `52094637132` completed SUCCESS; tests, sample-data demo build and public-output audit all passed).
+- Current main at AI Companion implementation inventory update: `a7f241aee82a9fd48a9a9c5bd89bf65b5846543d` (the preceding queue reconciliation commit `e633e76210e0f18273ae5dbb6bdfa8d3f463f1a5` passed exact-head CI and Pages workflows).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -28,7 +28,7 @@
 | CB-006 | P1 | Complete pilot acceptance checklist (67 checks) | v1.0 checklist and static test/evidence map committed; all 67 checks remain NOT RUN; mapped candidate tests and explicit gaps in `docs/pilot-acceptance-coverage-map-v1.md` | Recheck exact main; run full suite in controlled environment; convert high-risk gaps to tests; synthetic-only execution; no live-data authorization implied |
 | CB-007 | P1 | Backup/restore and operational assurance | Not verified for current pilot candidate | Isolated backup retrieval/restore, atomicity and recovery tests |
 | CB-008 | P2 | Browser/mobile/accessibility and end-to-end role journeys | Partially documented; current candidate not fully verified | Exact-head browser checks and accessibility evidence |
-| CB-009 | P2 | AI Society Companion first safe vertical slice | Architecture documented; implementation inventory required | Read-only, permission-filtered evidence retrieval; deterministic typed tools; AI-off fallback |
+| CB-009 | P2 | AI Society Companion first safe vertical slice | Trust architecture and static implementation inventory committed; no generative AI runtime/provider/tool executor/evaluation harness established | Deterministic migration/pilot foundations first; define typed read-only query catalogue, server-derived context/policy gateway and synthetic evaluation before provider integration; explicit provider/data/cost approval required |
 | CB-010 | P2 | Multi-society SaaS/commercialisation readiness | Roadmap exists; production capability not established | Tenant isolation, deployment model, onboarding, support and commercial validation |
 | CB-011 | P2 | Product vision and pilot progress baseline | Recalculation required | Feature-level weighted inventory and versioned acceptance denominator |
 
@@ -76,3 +76,5 @@
 - 2026-12-27: Added `docs/pilot-acceptance-checklist-v1.md`, defining 67 atomic checks across governance, identity/privacy, resident/helpdesk/Gate, finance, migration/documents, security/recovery/operations, usability/accessibility and AI trust. All checks are explicitly NOT RUN; this is a checklist baseline, not pilot acceptance or go-live approval.
 - 2026-12-27: Added `docs/pilot-acceptance-coverage-map-v1.md` after inspecting existing test files and test titles. This is a static candidate-coverage map only; it does not claim tests were run or acceptance checks passed. Financial continuity, bank matching, exports, real restore, browser/UAT, professional review and AI evaluation remain explicit evidence gaps.
 - 2026-12-27: Rechecked exact-head CI for `5d1d86cbbf539ab450a95d3d4149ec82cd30f755`; run `52094637132` completed SUCCESS. The `test` job passed all steps, including `npm test`, sample-data demo build and public-output audit. This does not change the 67 acceptance checks from NOT RUN; automated CI is not equivalent to pilot acceptance.
+- 2026-12-27: Reconciled queue on commit `e633e76210e0f18273ae5dbb6bdfa8d3f463f1a5`; its exact-head CI run `52094797630` and Pages workflow `52094797554` both completed SUCCESS.
+- 2026-12-27: Added `docs/ai-companion-implementation-inventory-v1.md` after inspecting the repository tree, application wiring, package scripts, deterministic intelligence modules and committee guidance. Existing Society Brain/intelligence features are rule-based; committee companion/mentor are human/static workflows. A generative AI runtime, provider gateway, tool executor and AI evaluation harness are not established by the inspected implementation. No provider, secret, permission, deployment or app behaviour was changed.
