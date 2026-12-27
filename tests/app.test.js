@@ -297,6 +297,11 @@ describe('society app', () => {
     assert.match(review.text, /Auditor · Independent review/);
     assert.match(review.text, /Audit trail integrity/);
     assert.doesNotMatch(review.text, /Expense vouchers/);
+    const monthlyMis = await auditor.get('/admin/monthly-mis');
+    assert.equal(monthlyMis.status, 200);
+    assert.match(monthlyMis.text, /Monthly MIS/);
+    assert.match(monthlyMis.text, /bills are not collections|bills raised are not collections/i);
+    assert.equal((await member.get('/admin/monthly-mis')).status, 303);
     assert.equal((await auditor.post('/admin/vouchers', { description: 'Not allowed', amount: '100', _csrf: csrfOf(review.text) })).status, 403);
   });
 
