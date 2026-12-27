@@ -1807,6 +1807,10 @@ describe('society app', () => {
     const linkedAction = one(app.c.db, 'SELECT * FROM committee_actions WHERE resolution_id=?', record.id);
     assert.ok(linkedAction);
     assert.equal(linkedAction.assignee_user_id, actionOwnerId);
+    const actionRegister = await chair.get('/admin/actions');
+    assert.match(actionRegister.text, new RegExp(record.resolution_no.replaceAll('/', '\\/')));
+    assert.match(actionRegister.text, /Lift AMC approval/);
+    assert.match(actionRegister.text, /Decision evidence: DOC-DEMO-AGM-MINUTES-01/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEETING_RESOLUTION_RECORDED' AND entity_id=?", String(record.id)));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
     assert.equal((await member.get('/admin/governance')).status, 403);
