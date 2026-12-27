@@ -1,6 +1,6 @@
 # ClearBlock Multi-AI Engineering Operating Model
 
-**Status:** Working collaboration playbook  
+**Status:** Mandatory engineering policy and collaboration playbook  
 **Date:** 24 December 2026  
 **Applies to:** `sanjaykhatri263-cloud/nirmman-aura-hsms`  
 **North star:** ClearBlock A-to-Z — Your AI Society Operations Partner
