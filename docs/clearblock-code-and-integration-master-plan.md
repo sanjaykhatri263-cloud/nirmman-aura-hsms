@@ -370,3 +370,25 @@ This section records a source-backed finding discovered while revalidating the c
 - Resolve #219's bank-close gate and independent review before selecting a migration successor or starting another shared `src/db.js` migration.
 - Keep shared schema, `src/app.js`, `src/auth.js` and `tests/app.test.js` single-owner/serial.
 - Antigravity has been assigned a read-only review of #219 followed by #193, and a separate challenge of this implementation plan. Assignment is not evidence of execution; record reviewer identity, exact SHA and findings only when an actual review response is received.
+
+## 27 Dec 2026 — source-verified financial-close blocker (PR #219)
+
+Read-only inspection of the exact PR #219 head `6ef4901ab8ae9a9553c59a0bf036452aeee1ef0d` confirms a specific control mismatch:
+
+- In `src/financial-close.js` (blob `dc4b00e048e4a15fb99c8f3a96d03ee2cfedda61`), `controls(db, period)` counts all `bank_statement_lines` whose `transaction_on` falls within the financial-year dates, and counts unmatched rows over the same date range.
+- The `BANK_MATCHING` checklist status is currently derived as `unmatched ? 'EXCEPTION' : bankRows ? 'PASS' : 'NOT_STARTED'`.
+- This query does not join or otherwise prove that every in-period row belongs to a recorded `bank_statement_periods` record, that every required account has continuous coverage, or that each relevant period has a distinct independent reviewer and a verified closing-balance match.
+- `src/bank-reconciliation.js` (blob `f73ad3e81ce8145c14c9e38b2a7fdd8748f807ba`) exposes `bankPeriodSnapshot(db, periodId)`, which calculates an individual period's closing balance and `balanced` flag. That function alone does not establish complete financial-year coverage.
+
+**Consequence:** a financial-year checklist can report `BANK_MATCHING = PASS` from the absence of unmatched rows even where the records do not demonstrate complete statement-period coverage and independently reviewed period closes. This is a false-positive close-gate risk. The current source evidence supports keeping PR #219 draft and blocking any claim that its financial-year bank control is complete.
+
+### Required correction and regression sequence
+
+1. Define the expected account set and the period-coverage rule for the selected financial year. Do not infer missing accounts or periods from transaction rows.
+2. For each expected account, prove that statement periods cover the required financial-year interval without gaps or overlaps; define how opening/closing boundary dates are represented.
+3. Require each period to have at least one statement line where appropriate, a balanced calculated-vs-recorded closing balance, and an independent reviewer distinct from the maker. Explicitly handle zero-activity periods with source evidence rather than treating them as missing or silently passing.
+4. Aggregate period results into the financial-year checklist. Missing coverage, unbalanced period, missing reviewer, maker=self-review, overlapping periods, duplicate periods, and unexplained account gaps must be EXCEPTION or NOT_STARTED—not PASS.
+5. Add tests for: no period records but no unmatched lines; a single partial period; a date gap; overlapping periods; two expected accounts with one omitted; balanced but unreviewed period; maker attempts self-review; zero-activity documented period; and fully covered independently reviewed periods.
+6. Re-run the full suite and sample-data demo build on the exact revised PR head. Record the exact SHA and Actions run. Then obtain independent review of the changed source and tests.
+
+**Boundaries:** no accounting-policy or statutory interpretation is implied by this technical control. Do not change account scope, reporting period, opening balances, rates, fund treatment, permissions, or real records without the relevant explicit approval. Do not merge or deploy on the basis of this plan.
