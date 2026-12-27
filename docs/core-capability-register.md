@@ -11,6 +11,8 @@
 
 ## Architecture baseline
 
+- Mandatory code decomposition, implementation packages and stitching sequence: [ClearBlock Code Decomposition & Integration Master Plan](clearblock-code-and-integration-master-plan.md).
+
 - Complete user-facing functionality and module interaction diagrams: [ClearBlock Complete Functionality & Interaction Map](clearblock-complete-functionality-map.md).
 
 - Mandatory architecture-first policy: [Multi-AI Engineering Operating Model](MULTI-AI-ENGINEERING-OPERATING-MODEL.md#2a-mandatory-architecture-first-and-integration-led-product-policy).
