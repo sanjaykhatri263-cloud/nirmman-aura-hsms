@@ -155,3 +155,31 @@ test('annual bank control rejects observed activity outside the declared account
   assert.equal(result.status,'EXCEPTION');
   assert.match(result.issues.join(' '),/not included in the declared account inventory/);
 });
+
+
+test('annual bank control rejects a next-period opening that differs from prior closing', () => {
+  const common = {account_label:'Current account',debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,reviewed_by:2,created_by:1};
+  const result = assessBankYearCoverage({
+    from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
+    periods:[
+      {...common,from_on:'2026-04-01',to_on:'2026-09-30',opening_paise:100,closing_paise:150},
+      {...common,from_on:'2026-10-01',to_on:'2027-03-31',opening_paise:250,closing_paise:250}
+    ],
+    scopeEvidenceRecorded:true
+  });
+  assert.equal(result.status,'EXCEPTION');
+  assert.match(result.issues.join(' '),/opening balance.*previous period closing/i);
+});
+
+test('annual bank control accepts adjacent periods when next opening equals prior closing', () => {
+  const common = {account_label:'Current account',debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,reviewed_by:2,created_by:1};
+  const result = assessBankYearCoverage({
+    from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
+    periods:[
+      {...common,from_on:'2026-04-01',to_on:'2026-09-30',opening_paise:100,closing_paise:150},
+      {...common,from_on:'2026-10-01',to_on:'2027-03-31',opening_paise:150,closing_paise:150}
+    ],
+    scopeEvidenceRecorded:true
+  });
+  assert.equal(result.status,'PASS');
+});
