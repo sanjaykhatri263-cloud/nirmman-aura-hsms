@@ -31,9 +31,9 @@ function periodDates(raw,startMonth){
   return {from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)};
 }
 export function parseDeclaredBankAccounts(note) {
-  const match = /^Accounts:[ \\t]*(.+)$/im.exec(String(note || ''));
+  const match = /^Accounts:[ \t]*(.+)$/im.exec(String(note || ''));
   if (!match) return [];
-  return [...new Set(match[1].split(';').map(value => value.trim().replace(/\\s+/g, ' ')).filter(Boolean))];
+  return [...new Set(match[1].split(';').map(value => value.trim().replace(/\s+/g, ' ')).filter(Boolean))];
 }
 
 function nextIsoDate(value) {
@@ -56,18 +56,25 @@ export function assessBankYearCoverage({ from_on, to_on, accounts, observedAccou
     if (!accounts.includes(observed)) issues.push(observed + ': recorded bank activity is not included in the declared account inventory.');
   }
   for (const account of accounts) {
-    const rows = periods.filter(item => item.account_label === account).sort((a,b) => a.from_on.localeCompare(b.from_on));
+    const rows = periods.filter(item => item.account_label === account && item.to_on >= from_on && item.from_on <= to_on)
+      .sort((a,b) => a.from_on.localeCompare(b.from_on));
     if (!rows.length) { issues.push(account + ': no statement periods recorded.'); continue; }
+    for (let index = 1; index < rows.length; index += 1) {
+      if (rows[index].from_on <= rows[index - 1].to_on) {
+        issues.push(account + ': overlapping statement periods.');
+        break;
+      }
+    }
     let cursor = from_on, covered = false;
     for (const row of rows) {
-      if (row.to_on < from_on || row.from_on > to_on) continue;
       if (row.from_on > cursor) { issues.push(account + ': statement coverage gap ' + cursor + ' to ' + row.from_on + '.'); break; }
-      if (row.from_on < cursor && cursor !== from_on) { issues.push(account + ': overlapping statement periods.'); break; }
       const balanced = row.line_count === 0
         ? row.opening_paise === row.closing_paise
         : row.opening_paise + row.credits_paise - row.debits_paise === row.closing_paise;
       if (!balanced) issues.push(account + ' ' + row.from_on + ' to ' + row.to_on + ': opening, transactions and closing balance do not agree.');
-      if (!row.reviewed_by) issues.push(account + ' ' + row.from_on + ' to ' + row.to_on + ': independent review is pending.');
+      if (!row.reviewed_by || row.reviewed_by === row.created_by) {
+        issues.push(account + ' ' + row.from_on + ' to ' + row.to_on + ': independent review is pending or was performed by the period maker.');
+      }
       if ((row.unmatched_count || 0) > 0) issues.push(account + ' ' + row.from_on + ' to ' + row.to_on + ': unmatched bank lines remain.');
       cursor = nextIsoDate(row.to_on);
       if (row.to_on >= to_on) { covered = true; break; }
@@ -97,7 +104,7 @@ function controls(db,period){
   const bankAccounts=many(db, `SELECT account_label FROM bank_statement_periods WHERE from_on <= ? AND to_on >= ?
     UNION SELECT account_label FROM bank_statement_lines WHERE transaction_on BETWEEN ? AND ? ORDER BY account_label`,
     period.to_on,period.from_on,period.from_on,period.to_on).map(row=>row.account_label);
-  const bankPeriods=many(db, `SELECT p.account_label,p.from_on,p.to_on,p.opening_paise,p.closing_paise,p.reviewed_by,
+  const bankPeriods=many(db, `SELECT p.account_label,p.from_on,p.to_on,p.opening_paise,p.closing_paise,p.created_by,p.reviewed_by,
     COUNT(l.id) line_count,COALESCE(SUM(l.debit_paise),0) debits_paise,COALESCE(SUM(l.credit_paise),0) credits_paise,
     COALESCE(SUM(CASE WHEN l.match_type IS NULL THEN 1 ELSE 0 END),0) unmatched_count
     FROM bank_statement_periods p LEFT JOIN bank_statement_lines l
