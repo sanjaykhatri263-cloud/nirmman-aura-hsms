@@ -28,6 +28,14 @@ The authoritative detailed plan is [Central Architecture & Integration Blueprint
 
 Modules communicate through explicit owning-context APIs/commands, versioned domain events, retryable jobs, read projections and provider adapters. No module writes another context's authoritative records directly. Events are idempotent and correlated; projections are not sources of truth. The blueprint includes target domain boundaries, canonical identifiers, resident/service, billing-to-accounting, procurement and document-access flows, contract standards, staged build sequence and verification criteria.
 
+## 1B. Mandatory code decomposition and stitching plan
+
+The complete implementation-level build map is maintained in [ClearBlock Code Decomposition & Integration Master Plan](clearblock-code-and-integration-master-plan.md), alongside the [Complete Functionality & Interaction Map](clearblock-complete-functionality-map.md). Both are mandatory planning artefacts, not optional documentation.
+
+Before feature-scale code generation, the Systems Architect and Integration Lead must identify existing source owners, exact routes/tables/migrations/tests, required new code units, versioned interfaces, transaction/idempotency/failure rules, dependency graph, permitted file ownership, parallel-safe work packages and the exact stitching sequence. Build and integrate as vertical slices: owning persistence and commands first, then consumer contracts, permission-filtered projections, UI, contract/E2E tests and exact-head assurance. Shared schemas, auth policy, route composition, canonical contracts and common UI helpers are serialised under one named owner.
+
+Every generated task links the capability map and code/integration plan. Every integration updates the plan with actual files, branch/PR/SHA, test and review evidence, remaining work and release state. A diagram or code-generation result is never proof of integration. The two-open-PR cap and all founder approval gates remain unchanged.
+
 ## 2. Core capability map
 
 The Product Manager maintains a capability register with: capability, current evidence, status (EXISTS / INCOMPLETE / MISSING / BLOCKED / VERIFIED), owner role, dependencies, risk class, acceptance criteria, tests, PR/branch, exact CI head and release state.
