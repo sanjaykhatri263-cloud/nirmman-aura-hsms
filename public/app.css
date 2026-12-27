@@ -1894,3 +1894,18 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
   .executive-overview .cb-chart-heading { flex-wrap: wrap; }
   .executive-overview .cb-chart-heading a { white-space: normal; }
 }
+
+
+/* Executive action queue: clear priority, readable detail and touch-sized actions. */
+.executive-overview .checklist .action-card { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:14px; padding:14px 16px; border:1px solid var(--line); border-left:3px solid var(--warn); border-radius:12px; background:var(--surface); }
+.executive-overview .checklist .action-card > div { min-width:0; }
+.executive-overview .checklist .action-card > div > strong { font-size:.98rem; }
+.executive-overview .checklist .action-card > div > p { margin:5px 0 0; line-height:1.45; }
+.executive-overview .checklist .action-card > p { margin:0; }
+.executive-overview .checklist .action-card .button { display:inline-flex; min-height:42px; align-items:center; justify-content:center; white-space:nowrap; }
+.executive-overview .checklist .action-card .badge { margin-left:6px; font-variant-numeric:tabular-nums; }
+@media(max-width:620px) {
+ .executive-overview .checklist .action-card { grid-template-columns:minmax(0,1fr); gap:9px; }
+ .executive-overview .checklist .action-card > p { display:flex; justify-content:flex-start; }
+ .executive-overview .checklist .action-card .button { width:100%; }
+}
