@@ -14,6 +14,11 @@
 
 **Accounting source-event specification:** [Accounting Source-to-Journal Specification](clearblock-accounting-source-event-mapping.md) maps billing, receipts, deposits, vouchers, tax, bank and opening-balance source events, while keeping CA/society policy decisions and production posting gated.
 
+
+**Payment-to-bank acceptance pack:** [Synthetic Payment-to-Bank Lifecycle Acceptance Pack](clearblock-payment-to-bank-synthetic-acceptance-pack.md) defines 30 synthetic scenarios from payment intent through verified event, receipt, settlement, bank match, refunds and exceptions. No live gateway is authorised.
+
+**Dashboard, MIS and reporting benchmark:** [World-Class Dashboard, MIS and Reporting Benchmark](clearblock-dashboard-mis-reporting-benchmark.md) defines role dashboards, a reporting catalogue, metric lineage, safe report-builder requirements and acceptance tests. Dashboard/MIS is now a separately weighted 12% global benchmark category.
+
 ## 1. The ambition
 
 Build **ClearBlock A-to-Z**, an AI-first, end-to-end Society Operations Platform that makes housing-society management simple, transparent, intelligent, trustworthy and affordable.
