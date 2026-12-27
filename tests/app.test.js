@@ -178,6 +178,8 @@ describe('society app', () => {
     const admin = await chair.get('/admin');
     assert.equal(admin.status, 200);
     assert.match(admin.text, /Overview/);
+    assert.match(admin.text, /Chairman dashboard/);
+    assert.match(admin.text, /Committee actions overdue/);
     assert.match(admin.text, /href="\/admin\/my-work"[^>]*data-nav-tier="essential"|href="\/admin\/my-work"/,
       'officers should find their personal work inbox without searching advanced tools');
     assert.match(admin.text, /YOUR WORKSPACE/);
@@ -285,6 +287,9 @@ describe('society app', () => {
     assert.equal(await signIn(treasurer, 'treasurer@example.invalid'), '/admin');
     const finance = await treasurer.get('/admin');
     assert.equal(finance.status, 200);
+    assert.match(finance.text, /Treasurer dashboard/);
+    assert.match(finance.text, /Billed this year/);
+    assert.match(finance.text, /Unmatched bank lines/);
     assert.match(finance.text, /Treasurer · Finance &amp; controls|Treasurer · Finance/);
     assert.match(finance.text, /Expense vouchers/);
     assert.match(finance.text, /More tools for your role/);
@@ -294,6 +299,10 @@ describe('society app', () => {
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
     const review = await auditor.get('/admin');
     assert.equal(review.status, 200);
+    assert.match(review.text, /Auditor dashboard/);
+    assert.match(review.text, /Documents awaiting check/);
+    assert.ok(review.text.includes('href="/admin/assurance"'));
+    assert.ok(!review.text.includes('href="/admin/approvals"'));
     assert.match(review.text, /Auditor · Independent review/);
     assert.match(review.text, /Audit trail integrity/);
     assert.doesNotMatch(review.text, /Expense vouchers/);
@@ -477,7 +486,11 @@ describe('society app', () => {
     );
 
     assert.equal(await signIn(gate, 'gate.operator@example.invalid'), '/gate');
-    assert.equal((await gate.get('/gate')).status, 200);
+    const gateHome = await gate.get('/gate');
+    assert.equal(gateHome.status, 200);
+    assert.match(gateHome.text, /Gate desk/);
+    assert.match(gateHome.text, /Currently inside/);
+    assert.doesNotMatch(gateHome.text, /Billed this year|Member ledger|Deposits held/);
     for (const path of ['/admin', '/admin/payments', '/admin/backup', '/admin/gate', '/admin/users', '/admin/bank-reconciliation']) {
       assert.equal((await gate.get(path)).status, 403, `Gate operator must not access ${path}`);
     }
@@ -842,6 +855,10 @@ describe('society app', () => {
 
     const secretaryId = run(app.c.db, "INSERT INTO users(name,email,role,active,created_at) VALUES('Test Secretary','secretary@example.invalid','SECRETARY',1,?)", new Date().toISOString()).lastId;
     assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
+    const secretaryHome = await secretary.get('/admin');
+    assert.match(secretaryHome.text, /Secretary dashboard/);
+    assert.match(secretaryHome.text, /Documents to review/);
+    assert.doesNotMatch(secretaryHome.text, /Assessment &amp; collection trend/);
     const secretaryPage = await secretary.get('/admin/actions');
     assert.match(secretaryPage.text, /Record independent review/);
     const returned = await secretary.post(`/admin/actions/${action.id}/review`, {
