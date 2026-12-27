@@ -31,7 +31,7 @@ function periodDates(raw,startMonth){
   return {from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)};
 }
 export function parseDeclaredBankAccounts(note) {
-  const match = /^Accounts:\\s*(.+)$/im.exec(String(note || ''));
+  const match = /^Accounts:[ \\t]*(.+)$/im.exec(String(note || ''));
   if (!match) return [];
   return [...new Set(match[1].split(';').map(value => value.trim().replace(/\\s+/g, ' ')).filter(Boolean))];
 }
