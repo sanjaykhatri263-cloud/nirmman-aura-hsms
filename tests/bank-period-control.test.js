@@ -121,6 +121,13 @@ test('account inventory parsing normalizes tabs and repeated whitespace', () => 
   assert.deepEqual(parseDeclaredBankAccounts('Accounts:\tCurrent   account; Reserve account'), ['Current account', 'Reserve account']);
 });
 
+test('account inventory parsing accepts indented and repeated declarations case-insensitively', () => {
+  assert.deepEqual(
+    parseDeclaredBankAccounts('  accounts: Current account; Reserve account\\n\\tACCOUNTS: Reserve account; Deposit account'),
+    ['Current account', 'Reserve account', 'Deposit account']
+  );
+});
+
 test('annual bank control rejects overlapping statement periods even when one spans the full year', () => {
   const common = {account_label:'Current account',opening_paise:100,closing_paise:100,debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,reviewed_by:2,created_by:1};
   const result = assessBankYearCoverage({
