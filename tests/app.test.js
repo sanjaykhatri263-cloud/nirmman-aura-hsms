@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.js';
+import { POLICY } from '../src/auth.js';
 import { verifyAuditChain } from '../src/audit.js';
 import { loadConfig } from '../src/config.js';
 import { generateMasterKey } from '../src/crypto.js';
@@ -2030,6 +2031,34 @@ describe('society app', () => {
     const after = await chair.get('/admin');
     assert.equal(after.status, 303);
     assert.equal(after.location, '/login');
+  });
+
+  test('route registry produces a complete authorization inventory with valid policy references', () => {
+    const inventory = app.router.routes.map((route) => {
+      const source = route.handler.toString();
+      const permissions = [...source.matchAll(/requireUser\\(\\s*r\\s*,\\s*(['"])([^'"]+)\\1/g)].map((match) => match[2]);
+      const hasAuthenticatedGuard = /requireUser\\(\\s*r\\s*[,)]/.test(source);
+      const supplemental = ['needFlat', 'ownDocument', 'readableDocument'].filter((name) => new RegExp('\\\\b' + name + '\\\\s*\\\\(').test(source));
+      const access = route.opts.public ? 'public' : permissions.length ? 'permission' : hasAuthenticatedGuard ? 'authenticated' : supplemental.length ? 'supplemental' : 'missing';
+      return {
+        method: route.method,
+        pattern: route.re.source,
+        handler: route.handler.name || 'anonymous',
+        access,
+        permissions: [...new Set(permissions)].sort(),
+        supplemental,
+      };
+    });
+
+    assert.ok(inventory.length > 0, 'the live router registry is inspected');
+    assert.ok(inventory.every((entry) => ['GET', 'POST'].includes(entry.method)), 'all registered methods are understood');
+    assert.ok(inventory.every((entry) => entry.pattern.startsWith('^') && entry.pattern.endsWith('$')), 'every route has a bounded compiled pattern');
+    assert.ok(inventory.every((entry) => entry.access !== 'missing'),
+      inventory.filter((entry) => entry.access === 'missing').map((entry) => entry.method + ' ' + entry.pattern + ' (' + entry.handler + ')').join('\\n'));
+    const unknown = inventory.flatMap((entry) => entry.permissions.filter((permission) => !Object.hasOwn(POLICY, permission)));
+    assert.deepEqual(unknown, [], 'every literal route permission is defined in the frozen policy map');
+    const keys = inventory.map((entry) => entry.method + ' ' + entry.pattern);
+    assert.equal(new Set(keys).size, keys.length, 'method and compiled route pattern pairs are unique');
   });
 
   test('every signed-in route checks who may use it', () => {
