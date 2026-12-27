@@ -302,7 +302,7 @@ describe('society app', () => {
     assert.match(review.text, /Auditor dashboard/);
     assert.match(review.text, /Documents awaiting check/);
     assert.ok(review.text.includes('href="/admin/assurance"'));
-    assert.ok(!review.text.includes('href="/admin/approvals"'));
+    assert.doesNotMatch(review.text, /Review approvals/);
     assert.match(review.text, /Auditor · Independent review/);
     assert.match(review.text, /Audit trail integrity/);
     assert.doesNotMatch(review.text, /Expense vouchers/);
