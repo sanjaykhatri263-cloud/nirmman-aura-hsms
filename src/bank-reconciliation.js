@@ -194,6 +194,7 @@ function reconciliationPage(r) {
   const batches = many(db, `SELECT b.*, u.name AS imported_name FROM bank_statement_batches b
     JOIN users u ON u.id = b.imported_by ORDER BY b.id DESC LIMIT 20`);
   const periods = many(db, 'SELECT p.*, creator.name AS creator_name, reviewer.name AS reviewer_name FROM bank_statement_periods p JOIN users creator ON creator.id=p.created_by LEFT JOIN users reviewer ON reviewer.id=p.reviewed_by ORDER BY p.from_on DESC,p.id DESC LIMIT 30');
+  const continuity = bankPeriodContinuitySnapshot(db);
   const lines = many(db, `SELECT l.*, b.filename, u.name AS matcher_name FROM bank_statement_lines l
     JOIN bank_statement_batches b ON b.id = l.batch_id
     LEFT JOIN users u ON u.id = l.matched_by
@@ -245,6 +246,18 @@ function reconciliationPage(r) {
             <label>Note</label><input name="note" maxlength="500" required placeholder="Statement source and context">
             <button type="submit">Record balance control</button>
           </form>` : ''}
+        <h3>Adjacent-period continuity</h3>
+        <p class="muted">For each account, the next period's opening balance is compared with the immediately preceding period's closing balance only when dates are consecutive. Gaps are shown separately; no balance is inferred across missing dates.</p>
+        ${table(
+          [{label:'Account'},{label:'Previous period ends'},{label:'Next period starts'},{label:'Previous close',align:'right'},{label:'Next opening',align:'right'},{label:'Difference',align:'right'},{label:'Continuity'}],
+          continuity.comparisons.map((item) => [
+            item.accountLabel, item.previousTo, item.currentFrom,
+            inr(item.previousClosingPaise), inr(item.currentOpeningPaise),
+            item.status === 'GAP' ? 'Not assessed' : inr(Math.abs(item.differencePaise)),
+            item.status === 'CONTIGUOUS_MATCH' ? badge('Match','good') : item.status === 'GAP' ? badge('Date gap','warn') : badge('Difference','bad'),
+          ]),
+          {empty:'No adjacent statement periods to compare.'},
+        )}
         ${table(
           [{label:'Account / period'},{label:'Opening'},{label:'Credits'},{label:'Debits'},{label:'Calculated close'},{label:'Bank close'},{label:'Difference'},{label:'Lines'},{label:'Independent review'}],
           periods.map((p) => {
