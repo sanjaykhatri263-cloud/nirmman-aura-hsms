@@ -7,6 +7,17 @@
 
 This playbook activates the owner's ChatGPT + Gemini + GitHub + CI + Render operating model. It accelerates the existing roadmap; it does not replace the product plan or the 20-iteration quality programme.
 
+## Mandatory product interface contracts: stakeholder outputs and imports
+
+Before feature-scale implementation of any domain that creates reports, exports, uploads or migration paths, the task must reference `docs/clearblock-stakeholder-output-and-import-standard.md` and specify:
+- Which stakeholder receives each output, its report code, format (PDF/XLSX/CSV/dashboard), permission boundary, approval/signature state and source-of-truth data.
+- Which import template/version is accepted, required columns/IDs, validation, staging/preview, duplicate/idempotency, approval, reconciliation and error handling.
+- For bank imports, whether the path is bank-native CSV mapping, canonical CSV, PDF/OCR or API; never claim unsupported formats. Statement ingestion must remain distinct from receipt/voucher/journal posting.
+- Which statutory form/version and legal applicability is being targeted, with current CA/legal validation evidence before any output is labelled filing-ready.
+- Exact tests for privacy filtering, output integrity, import errors, duplicates, partial failures, reconciliation and audit trail.
+
+No agent may invent an export layout, migration schema or import-to-ledger side effect independently of these standards. Proposed deviations must be recorded in the implementation plan and approved before code generation. This standard does not authorise live data migration, financial policy changes, statutory certification or production filing.
+
 ## 1. Roles and authority
 
 | Participant | Responsibility | Boundary |
