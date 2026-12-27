@@ -75,7 +75,13 @@ export function complianceAlerts(db, today, windowDays = 30) {
   const horizon = addDays(today, windowDays);
   return many(db, "SELECT * FROM compliance_items WHERE status = 'OPEN' AND due_on <= ? ORDER BY due_on", horizon).map((row) => {
     const days = daysBetween(today, row.due_on);
-    return { ...row, daysLeft: days, severity: days < 0 ? 'CRITICAL' : days <= 7 ? 'WARNING' : 'INFO' };
+    const verificationRequired = /VERIFY|UNVERIFIED|PARTLY/i.test(row.source ?? '');
+    return {
+      ...row,
+      daysLeft: verificationRequired ? null : days,
+      verificationRequired,
+      severity: verificationRequired ? 'VERIFY' : days < 0 ? 'CRITICAL' : days <= 7 ? 'WARNING' : 'INFO',
+    };
   });
 }
 
