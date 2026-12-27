@@ -1874,3 +1874,84 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 .cb-utility-month span {font-weight:750;color:var(--ink,#0b1b3a);}
 .cb-utility-month small {color:var(--muted,#52627a);}
 @media(max-width:620px){.cb-utility-chart{gap:8px;}.cb-utility-month strong{font-size:.76rem;}.cb-utility-bar-wrap{height:90px;}}
+
+
+/* Stakeholder cockpit foundation — security/gate gets a first-class, shift-ready surface.
+   Visual-only enhancement: existing server permissions and workflow states remain authoritative. */
+.gate-heading {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 92% 8%, color-mix(in srgb, #35c6b0 22%, transparent), transparent 42%),
+    linear-gradient(128deg, #102344, #173c67 68%, #155b78);
+  color: #f5f9ff;
+  box-shadow: 0 18px 42px rgb(12 35 68 / 16%);
+}
+.gate-heading .eyebrow { color: #9ed9e8; }
+.gate-heading h1 { color: #fff; letter-spacing: -.035em; font-size: clamp(1.65rem, 4vw, 2.35rem); }
+.gate-heading .muted { color: #d4e4f5; max-width: 48rem; }
+.gate-pulse {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 22px;
+}
+.gate-pulse .card {
+  position: relative;
+  min-height: 112px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  border-top: 3px solid var(--accent);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(13 35 65 / 6%);
+}
+.gate-pulse .card:nth-child(2) { border-top-color: var(--info); }
+.gate-pulse .card:nth-child(3) { border-top-color: var(--good); }
+.gate-pulse .card-value { font-size: clamp(1.55rem, 3vw, 2.1rem); font-weight: 850; letter-spacing: -.045em; }
+.gate-quick-panel {
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  border-top: 4px solid var(--accent);
+  border-radius: 20px;
+  box-shadow: 0 12px 32px rgb(13 35 65 / 7%);
+}
+.gate-quick-panel h2 { margin-top: .25rem; }
+.gate-quick-panel form { gap: 15px; }
+.gate-quick-panel .field { min-width: 0; }
+.gate-quick-panel label { font-size: .92rem; }
+.gate-quick-panel select, .gate-quick-panel input {
+  border-radius: 12px;
+  border-color: var(--line);
+  background: var(--surface-raised);
+}
+.gate-quick-panel button[type="submit"] {
+  border-radius: 14px;
+  box-shadow: 0 8px 20px rgb(23 105 232 / 18%);
+}
+.gate-heading + .gate-pulse + .gate-quick-panel { margin-top: 10px; }
+.gate-help { border-style: dashed; }
+.gate-help h2 { margin-top: .25rem; }
+@media (min-width: 760px) {
+  .gate-quick-panel form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .gate-quick-panel form > button,
+  .gate-quick-panel form > .button,
+  .gate-quick-panel form > [type="submit"] { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .gate-heading { border-radius: 17px; padding: 18px; }
+  .gate-pulse { gap: 7px; }
+  .gate-pulse .card { min-height: 96px; padding: 10px 9px; border-radius: 13px; }
+  .gate-pulse .card-label { font-size: .72rem; line-height: 1.25; }
+  .gate-pulse .card-value { font-size: 1.45rem; }
+  .gate-pulse .card small { font-size: .68rem; line-height: 1.25; }
+}
+@media (max-width: 350px) {
+  .gate-pulse { grid-template-columns: 1fr; }
+  .gate-pulse .card { min-height: 78px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gate-pulse .card, .gate-quick-panel { scroll-behavior: auto; }
+}
