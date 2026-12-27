@@ -1811,6 +1811,13 @@ describe('society app', () => {
     assert.match(actionRegister.text, new RegExp(record.resolution_no.replaceAll('/', '\\/')));
     assert.match(actionRegister.text, /Lift AMC approval/);
     assert.match(actionRegister.text, /Decision evidence: DOC-DEMO-AGM-MINUTES-01/);
+    const briefingPack = await chair.get('/admin/committee-briefing');
+    assert.equal(briefingPack.status, 200);
+    assert.match(briefingPack.text, /Decision-to-action follow-up/);
+    assert.match(briefingPack.text, new RegExp(record.resolution_no.replaceAll('/', '\\/')));
+    assert.match(briefingPack.text, /Issue signed lift AMC/);
+    assert.match(briefingPack.text, /DOC-DEMO-AGM-MINUTES-01/);
+    assert.match(briefingPack.text, /15 Jan 2027|Jan 15, 2027|15\/01\/2027/);
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action='MEETING_RESOLUTION_RECORDED' AND entity_id=?", String(record.id)));
     assert.equal(verifyAuditChain(app.c.db).ok, true);
     assert.equal((await member.get('/admin/governance')).status, 403);
