@@ -4,6 +4,8 @@ import { complianceAlerts, expiryRadar } from '../compliance.js';
 import { addDays, fyOf, istDate } from '../dates.js';
 import { many, one, run, transaction } from '../db.js';
 import { documentCompleteness } from '../documents.js';
+import { openingBalanceControlSnapshot } from '../opening-balance-control.js';
+import { bankPeriodSnapshot } from '../bank-reconciliation.js';
 import { badge, card, field, fmtDate, fmtDateTime, fmtPeriod, form, html, inr, table, toneFor } from '../html.js';
 import { HttpError } from '../http.js';
 import { maskRecipient } from '../notify.js';
@@ -143,6 +145,14 @@ function overview(r) {
   const closePulse = one(db, `SELECT p.financial_year, p.status,
       (SELECT COUNT(*) FROM financial_close_tasks t WHERE t.period_id=p.id AND t.status NOT IN ('COMPLETED','NOT_APPLICABLE')) AS open_tasks
     FROM financial_close_periods p ORDER BY p.financial_year DESC, p.id DESC LIMIT 1`);
+  // Read-only evidence-confidence signals; opening categories and bank periods stay separate.
+  const latestOpeningDate = one(db, "SELECT MAX(as_of_date) AS as_of_date FROM opening_balance_records WHERE status='APPROVED'").as_of_date;
+  const openingPulse = latestOpeningDate ? openingBalanceControlSnapshot(db, latestOpeningDate) : null;
+  const bankPeriods = many(db, "SELECT * FROM bank_statement_periods ORDER BY to_on DESC, id DESC");
+  const bankPeriodChecks = bankPeriods.map((period) => bankPeriodSnapshot(db, period.id));
+  const bankPeriodUnreviewed = bankPeriods.filter((period) => !period.reviewed_by).length;
+  const bankPeriodExceptions = bankPeriodChecks.filter((snapshot) => !snapshot?.balanced).length;
+  const unmatchedBankLines = one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n;
 
   // Three closed/open monthly periods are shown from the same live bill and receipt tables.
   const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
@@ -257,6 +267,41 @@ function overview(r) {
         ? html`<section class="notice" aria-label="Problems to fix"><h2>Fix these first</h2>
             <ul class="checklist">${problems.map(([tone, msg]) => html`<li>${badge(tone === 'bad' ? 'Action' : 'Check', tone)} ${msg}</li>`)}</ul></section>`
         : ''}
+
+      <section class="executive-confidence" aria-labelledby="financial-confidence-title">
+        <div class="executive-confidence-heading">
+          <div><p class="eyebrow">FINANCIAL EVIDENCE · DATA QUALITY</p>
+            <h2 id="financial-confidence-title">Can we rely on the records entered so far?</h2>
+            <p class="muted">Coverage and reconciliation signals are shown separately. Missing evidence is never treated as a zero balance or a successful check.</p></div>
+          <a href="/admin/finance-assurance">Open financial control cockpit ↗</a>
+        </div>
+        <div class="executive-confidence-grid">
+          <article class="executive-confidence-card">
+            <span class="executive-health-label">OPENING BALANCES</span>
+            <h3>${openingPulse ? fmtDate(latestOpeningDate) : 'No approved snapshot'}</h3>
+            <ul>
+              <li><strong>${openingPulse ? openingPulse.flatsWithSnapshot+' / '+openingPulse.activeFlatCount : '—'}</strong><span>flats with an approved snapshot</span></li>
+              <li><strong>${openingPulse ? openingPulse.flatsWithoutSnapshot : '—'}</strong><span>flats without a snapshot</span></li>
+              <li><strong>${openingPulse ? openingPulse.incompleteFlats : '—'}</strong><span>flats with missing categories</span></li>
+              <li><strong>${openingPulse ? openingPulse.duplicateFlats : '—'}</strong><span>flats with duplicate categories</span></li>
+              <li><strong>${openingPulse ? openingPulse.pendingCount : '—'}</strong><span>pending entries excluded from approved totals</span></li>
+            </ul>
+            <a href="/admin/member-ledger/opening-control">Inspect flat-wise opening evidence ↗</a>
+          </article>
+          <article class="executive-confidence-card">
+            <span class="executive-health-label">BANK STATEMENT PERIODS</span>
+            <h3>${bankPeriods.length} recorded period(s)</h3>
+            <ul>
+              <li><strong>${bankPeriodUnreviewed}</strong><span>periods not independently reviewed</span></li>
+              <li><strong>${bankPeriodExceptions}</strong><span>periods with arithmetic difference or no lines</span></li>
+              <li><strong>${unmatchedBankLines}</strong><span>unmatched statement lines across imported records</span></li>
+              <li><strong>${bankPeriods.length-bankPeriodUnreviewed}</strong><span>periods marked independently reviewed</span></li>
+            </ul>
+            <a href="/admin/bank-reconciliation">Inspect statement periods and lines ↗</a>
+          </article>
+        </div>
+        <p class="executive-health-footnote">A period arithmetic match does not prove statement completeness or continuity between periods. Independent review is a recorded workflow step, not a bank confirmation. Opening-balance category coverage is not a certified balance sheet. Deposit liabilities remain a separate category.</p>
+      </section>
 
       <section class="grid-cards" aria-label="Key figures">
         ${card('Billed this year', inr(billed))}
