@@ -10,6 +10,7 @@
 > This document is the product north star for strategy, design, engineering, AI behaviour, quality and commercial decisions. Consult it before making material product decisions. Update it when the vision, validated capabilities or operating constraints materially change.
 
 **Global ambition and competitor benchmark:** [ClearBlock Global Product Ambition & Competitive Benchmark](clearblock-global-product-ambition-and-benchmark.md) defines the worldwide reference set, evidence-based scorecard, workflow bake-off, product acceptance targets and first execution backlog. It is a strategy baseline; competitor scores remain NOT TESTED until hands-on evidence is recorded.
+**Current capability assessment:** [ClearBlock Current Capability Assessment](clearblock-current-capability-assessment.md) records source-inspected capabilities, known limitations and the three highest-priority gaps: complete accounting, payment-to-bank lifecycle and role-based usability.
 
 ## 1. The ambition
 
