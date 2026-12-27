@@ -705,7 +705,7 @@ const DEMO_PWA_JS = `(() => {
 })();
 `;
 
-const DEMO_SERVICE_WORKER = `const CACHE_NAME = "clearblock-demo-shell-v1";
+const DEMO_SERVICE_WORKER = `const CACHE_NAME = "clearblock-demo-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/demo-pwa.js", "/icon-192.png", "/icon-512.png", "/static/app.css", "/static/app.js", "/static/clearblock-mark.svg", "/sandbox/", "/sandbox/index.html", "/sandbox/sandbox.css", "/sandbox/app.js"];
 self.addEventListener("install", (event) => { event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("clearblock-demo-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim())); });
