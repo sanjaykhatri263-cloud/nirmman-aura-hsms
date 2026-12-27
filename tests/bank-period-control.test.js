@@ -88,8 +88,10 @@ test('statement period date gaps are disclosed without asserting continuity', ()
 
 test('statement period continuity is evaluated separately for each account', () => {
   const { actor } = setup();
-  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society deposit account', '2027-01-01', '2027-01-31', 90000, 95000, 'DOC-DEP-JAN-2027', 'Deposit account period control evidence.', actor, '2027-02-01T00:00:00.000Z');
+  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society current account', '2027-01-01', '2027-01-31', 125000, 150000, 'DOC-BANK-JAN-2027', 'January current account period control evidence.', actor, '2027-02-01T00:00:00.000Z');
+  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society deposit account', '2027-01-01', '2027-01-31', 90000, 95000, 'DOC-DEP-JAN-2027', 'January deposit account period control evidence.', actor, '2027-02-01T00:00:00.000Z');
   const snapshot = bankPeriodContinuitySnapshot(db);
-  assert.equal(snapshot.comparisons.length, 0);
-  assert.equal(snapshot.matches, 0);
+  assert.equal(snapshot.comparisons.length, 1);
+  assert.equal(snapshot.matches, 1);
+  assert.equal(snapshot.comparisons[0].accountLabel, 'Society current account');
 });
