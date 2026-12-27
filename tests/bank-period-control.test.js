@@ -163,7 +163,7 @@ test('annual bank control rejects a next-period opening that differs from prior 
     from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
     periods:[
       {...common,from_on:'2026-04-01',to_on:'2026-09-30',opening_paise:100,closing_paise:150},
-      {...common,from_on:'2026-10-01',to_on:'2027-03-31',opening_paise:250,closing_paise:250}
+      {...common,line_count:0,credits_paise:0,from_on:'2026-10-01',to_on:'2027-03-31',opening_paise:250,closing_paise:250}
     ],
     scopeEvidenceRecorded:true
   });
@@ -177,7 +177,7 @@ test('annual bank control accepts adjacent periods when next opening equals prio
     from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
     periods:[
       {...common,from_on:'2026-04-01',to_on:'2026-09-30',opening_paise:100,closing_paise:150},
-      {...common,from_on:'2026-10-01',to_on:'2027-03-31',opening_paise:150,closing_paise:150}
+      {...common,line_count:0,credits_paise:0,from_on:'2026-10-01',to_on:'2027-03-31',opening_paise:150,closing_paise:150}
     ],
     scopeEvidenceRecorded:true
   });
