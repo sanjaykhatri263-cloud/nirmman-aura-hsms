@@ -2,6 +2,16 @@
 
 Copy this template into an issue or implementation brief. A task is ready for coding only when the required fields are specific enough to test.
 
+## Architecture and integration contract
+- **Product architecture / ADR reference:**
+- **Bounded context and authoritative data owner:**
+- **API / event contract IDs and versions:**
+- **Canonical entities and identifiers used:**
+- **Upstream dependencies / downstream consumers:**
+- **Interaction type:** command/API / domain event / async job / read projection / external adapter
+- **Integration sequence and parallel-safe boundary:**
+- **Contract tests / consumer-provider compatibility:**
+
 ## Outcome
 - **Capability-map domain:**
 - **User / operator outcome:**
