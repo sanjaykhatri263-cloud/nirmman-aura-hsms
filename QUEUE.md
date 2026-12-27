@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at Stage A review reconciliation: `b2fbbafacdf1fd646c6da5b886d56d3c837d856c` (docs-only review record, design correction and queue reconciliation; exact-head CI/Pages verification pending).
+- Current main before this queue refresh: `59e29cf1a155dcb2ace569e6418ce1436b32babc` (Stage A review reconciliation and exact-baseline correction; CI run `52095139753` SUCCESS).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -72,10 +72,11 @@
 ## Change log
 
 - 2026-12-27: Added the autonomous engineering controller and persistent queue. This is documentation and process setup only; it does not activate a background agent or modify application behaviour.
-- 2026-12-27: Added `docs/least-privilege-runner-design.md` after inspecting the current workflows, package scripts and repository tree. Read-only design only; no workflow, script, permission, secret, setting, provider, schedule or deployment was changed. GitHub branch-protection read returned 403, so protection state remains unknown.
+- 2026-12-27: Added `docs/least-privilege-runner-design.md` after inspecting the current workflows, package scripts and repository tree. Read-only design only; no workflow, script, permission, secret, setting, provider, schedule or deployment was changed. The initial ChatGPT GitHub branch-protection read returned 403, so state was unknown to that connection at the time. The subsequent independent read-only review of baseline `f4ec399e893f67ba9369c3d4bfbae33ceb0892b9` reported HTTP 404 for classic branch protection, no rulesets and one collaborator (owner only); these are baseline observations and must be reverified in an authorized admin session before changes.
 - 2026-12-27: Added `docs/pilot-acceptance-checklist-v1.md`, defining 67 atomic checks across governance, identity/privacy, resident/helpdesk/Gate, finance, migration/documents, security/recovery/operations, usability/accessibility and AI trust. All checks are explicitly NOT RUN; this is a checklist baseline, not pilot acceptance or go-live approval.
 - 2026-12-27: Added `docs/pilot-acceptance-coverage-map-v1.md` after inspecting existing test files and test titles. This is a static candidate-coverage map only; it does not claim tests were run or acceptance checks passed. Financial continuity, bank matching, exports, real restore, browser/UAT, professional review and AI evaluation remain explicit evidence gaps.
 - 2026-12-27: Rechecked exact-head CI for `5d1d86cbbf539ab450a95d3d4149ec82cd30f755`; run `52094637132` completed SUCCESS. The `test` job passed all steps, including `npm test`, sample-data demo build and public-output audit. This does not change the 67 acceptance checks from NOT RUN; automated CI is not equivalent to pilot acceptance.
 - 2026-12-27: Reconciled queue on commit `e633e76210e0f18273ae5dbb6bdfa8d3f463f1a5`; its exact-head CI run `52094797630` and Pages workflow `52094797554` both completed SUCCESS.
 - 2026-12-27: Added `docs/ai-companion-implementation-inventory-v1.md` after inspecting the repository tree, application wiring, package scripts, deterministic intelligence modules and committee guidance. Existing Society Brain/intelligence features are rule-based; committee companion/mentor are human/static workflows. A generative AI runtime, provider gateway, tool executor and AI evaluation harness are not established by the inspected implementation. No provider, secret, permission, deployment or app behaviour was changed.
 - 2026-12-27: Recorded the independent Stage A security review as APPROVE WITH CONDITIONS in `docs/stage-a-independent-security-review-2026-12-27.md` and reconciled the runner design. The review's repository settings observations apply to baseline `f4ec399e893f67ba9369c3d4bfbae33ceb0892b9`; current administration settings remain unverified by this connection. No workflows, settings, permissions, collaborators, secrets or deployments were changed.
+- 2026-12-27: Verified exact-main CI for `59e29cf1a155dcb2ace569e6418ce1436b32babc`; run `52095139753` completed SUCCESS. The run covered the documentation-only queue baseline correction. This does not constitute Stage A activation or pilot acceptance.\n
