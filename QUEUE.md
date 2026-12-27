@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 27 December 2026 (acceptance coverage mapping milestone)  
+**Last reconciled:** 27 December 2026 (Stage A independent security review milestone)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at AI Companion implementation inventory update: `a7f241aee82a9fd48a9a9c5bd89bf65b5846543d` (the preceding queue reconciliation commit `e633e76210e0f18273ae5dbb6bdfa8d3f463f1a5` passed exact-head CI and Pages workflows).
+- Current main at Stage A review reconciliation: `45ea9e032fb98c6f855a43f97c17421ebb2f3592` (docs-only review record and runner design correction; exact-head CI/Pages verification pending).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -24,7 +24,7 @@
 | CB-002 | P0 | PR #219 financial pilot remediation | Draft; independent review REQUEST CHANGES; six findings recorded | Split into narrow slices; founder decisions required for policy-dependent behaviour |
 | CB-003 | P0 | PR #208 seed roster privacy replacement | Parked/closed unmerged; reviewed head `b80a586fd048d4997d6c17cec68175ff795f4e3a` | Wait for PR slot; clean branch from current main; fresh scan/CI/review |
 | CB-004 | P1 | Establish autonomous engineering control tower and persistent ledger | Controller spec committed; queue now created | Continue operationalising protocol; no background runner claimed |
-| CB-005 | P1 | Implement first least-privilege agent/CI orchestration slice | Design/threat model committed; Stage A not implemented or activated | `docs/least-privilege-runner-design.md`; confirm effective Actions token defaults and branch rules; independent review + explicit founder approval before adding workflow permissions |
+| CB-005 | P1 | Implement first least-privilege agent/CI orchestration slice | Independent security review: APPROVE WITH CONDITIONS; Stage A remains unimplemented and inactive | Review: `docs/stage-a-independent-security-review-2026-12-27.md`; resolve dispatch/ref, checkout credential, SHA pinning, strict JSON ledger and summary sanitization requirements; current admin settings must be reverified; explicit founder approval before workflow permissions or activation |
 | CB-006 | P1 | Complete pilot acceptance checklist (67 checks) | v1.0 checklist and static test/evidence map committed; all 67 checks remain NOT RUN; mapped candidate tests and explicit gaps in `docs/pilot-acceptance-coverage-map-v1.md` | Recheck exact main; run full suite in controlled environment; convert high-risk gaps to tests; synthetic-only execution; no live-data authorization implied |
 | CB-007 | P1 | Backup/restore and operational assurance | Not verified for current pilot candidate | Isolated backup retrieval/restore, atomicity and recovery tests |
 | CB-008 | P2 | Browser/mobile/accessibility and end-to-end role journeys | Partially documented; current candidate not fully verified | Exact-head browser checks and accessibility evidence |
@@ -78,3 +78,4 @@
 - 2026-12-27: Rechecked exact-head CI for `5d1d86cbbf539ab450a95d3d4149ec82cd30f755`; run `52094637132` completed SUCCESS. The `test` job passed all steps, including `npm test`, sample-data demo build and public-output audit. This does not change the 67 acceptance checks from NOT RUN; automated CI is not equivalent to pilot acceptance.
 - 2026-12-27: Reconciled queue on commit `e633e76210e0f18273ae5dbb6bdfa8d3f463f1a5`; its exact-head CI run `52094797630` and Pages workflow `52094797554` both completed SUCCESS.
 - 2026-12-27: Added `docs/ai-companion-implementation-inventory-v1.md` after inspecting the repository tree, application wiring, package scripts, deterministic intelligence modules and committee guidance. Existing Society Brain/intelligence features are rule-based; committee companion/mentor are human/static workflows. A generative AI runtime, provider gateway, tool executor and AI evaluation harness are not established by the inspected implementation. No provider, secret, permission, deployment or app behaviour was changed.
+- 2026-12-27: Recorded the independent Stage A security review as APPROVE WITH CONDITIONS in `docs/stage-a-independent-security-review-2026-12-27.md` and reconciled the runner design. The review's repository settings observations apply to baseline `f4ec399e893f67ba9369c3d4bfbae33ceb0892b9`; current administration settings remain unverified by this connection. No workflows, settings, permissions, collaborators, secrets or deployments were changed.
