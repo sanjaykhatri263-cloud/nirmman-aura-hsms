@@ -276,3 +276,8 @@ Measure:
 - escaped defects and recovery performance.
 
 Do not measure success by lines of code, agent count or number of branches. The target is one coherent ClearBlock product whose modules exchange information through explicit, tested and governed contracts.
+
+
+## 11. Complete functionality visualisation
+
+The complete capability catalogue, maturity labels, user-journey maps, shared-service contracts and cross-module interaction diagrams are maintained in the [ClearBlock Complete Functionality & Interaction Map](clearblock-complete-functionality-map.md). This is the companion functional view to this architecture blueprint; keep both aligned as contracts and source capabilities evolve.
