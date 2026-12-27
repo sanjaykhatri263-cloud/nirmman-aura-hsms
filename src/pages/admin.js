@@ -186,10 +186,9 @@ function overview(r) {
   render(r, {
     title: 'Overview',
     body: html`
+      <div class="executive-overview">
       <h1>Overview</h1>
       <p class="muted">${society.name} · financial year ${fy} · as on ${fmtDate(today)}</p>
-
-      ${workspacePanel(r.user)}
 
       <section class="notice" aria-labelledby="next-actions-title">
         <p class="eyebrow" data-en="YOUR NEXT BEST ACTIONS" data-mr="तुमची पुढील महत्त्वाची कामे">YOUR NEXT BEST ACTIONS</p>
@@ -218,6 +217,8 @@ function overview(r) {
         ${card('Documents to check', String(docsWaiting), 'Uploaded by members or the office', docsWaiting > 0 ? 'warn' : '')}
         ${card('Flats and members', `${flats} · ${members}`, 'Active flats · active member logins')}
       </section>
+
+      ${workspacePanel(r.user)}
 
       <section class="cb-analytics" aria-label="Society performance charts">
         <article class="panel cb-chart-panel">
@@ -269,6 +270,7 @@ function overview(r) {
       <p>Audit log: ${status.chain.ok ? badge(`Intact · ${status.chain.rows} entries`, 'good') : badge('Broken', 'bad')}
         · Last backup: ${status.backupLast ? `${status.backupLast.name} (${fmtDateTime(status.backupLast.at)})` : 'none yet'}
         · <a href="/admin/backup">Backups</a></p>
+      </div>
     `,
   });
 }
