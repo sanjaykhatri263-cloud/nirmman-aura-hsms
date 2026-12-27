@@ -1931,3 +1931,20 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 @media(max-width:1100px) { .executive-health-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:620px) { .executive-health-grid { grid-template-columns:1fr; } }
 @media(max-width:620px) { .executive-health-heading { display:block; } .executive-health-asof { display:inline-block; margin-top:10px; } .executive-health-card { padding:14px; } }
+
+
+/* Financial evidence confidence: keep coverage and statement controls visibly separate. */
+.executive-overview .executive-confidence { margin:24px 0; padding:clamp(16px,2.5vw,24px); border:1px solid var(--line); border-radius:18px; background:var(--surface); }
+.executive-confidence-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.executive-confidence-heading h2 { margin:3px 0 6px; font-size:clamp(1.2rem,2vw,1.5rem); }
+.executive-confidence-heading p { max-width:780px; margin:0; }
+.executive-confidence-heading > a { flex:0 0 auto; font-size:.86rem; font-weight:750; }
+.executive-confidence-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.executive-confidence-card { min-width:0; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--bg); }
+.executive-confidence-card h3 { margin:5px 0 12px; font-size:1rem; }
+.executive-confidence-card ul { display:grid; gap:9px; margin:0 0 14px; padding:0; list-style:none; }
+.executive-confidence-card li { display:grid; grid-template-columns:minmax(64px,auto) minmax(0,1fr); align-items:baseline; gap:10px; padding-bottom:7px; border-bottom:1px solid var(--line); }
+.executive-confidence-card li strong { font-size:1.05rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.executive-confidence-card li span { color:var(--muted); font-size:.82rem; line-height:1.35; }
+.executive-confidence-card > a { font-size:.86rem; font-weight:750; }
+@media(max-width:760px) { .executive-confidence-grid { grid-template-columns:1fr; } .executive-confidence-heading { display:block; } .executive-confidence-heading > a { display:inline-block; margin-top:10px; } }
