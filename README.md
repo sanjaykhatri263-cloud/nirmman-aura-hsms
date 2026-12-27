@@ -89,6 +89,10 @@ The Gate module provides individual OTP-based guard access, pre-filled visitor/d
 
 ## Demo site
 
+**Canonical public demo:** [ClearBlock sample-data demo on GitHub Pages](https://sanjaykhatri263-cloud.github.io/nirmman-aura-hsms/). This is the only public demo endpoint intended for the current development phase.
+
+Three duplicate Render static-demo services (`clearblock-interactive-sandbox`, `clearblock-stakeholder-demo` and `nirmman-aura-hsms-demo`) were suspended on 27 December 2026 and retained, not deleted. They are not active product environments. The separate `nirmman-aura-hsms-live` paid web service described in `render.yaml` is a proposed production configuration only; it has not been created or deployed. Do not activate it without explicit approval for paid infrastructure, secrets, persistent storage and production deployment.
+
 GitHub Pages publishes a sample-data copy of the app's screens (`.github/workflows/demo-pages.yml`). `scripts/build-demo.js` seeds a temporary database with made-up people and flats, adds sample activity through the app's own forms, and saves each screen as plain HTML.
 
 - The copy has no server. Its forms are shown but do nothing, and nothing is saved.
