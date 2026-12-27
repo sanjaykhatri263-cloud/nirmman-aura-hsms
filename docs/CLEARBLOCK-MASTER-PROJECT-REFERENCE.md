@@ -12,6 +12,8 @@
 **Global ambition and competitor benchmark:** [ClearBlock Global Product Ambition & Competitive Benchmark](clearblock-global-product-ambition-and-benchmark.md) defines the worldwide reference set, evidence-based scorecard, workflow bake-off, product acceptance targets and first execution backlog. It is a strategy baseline; competitor scores remain NOT TESTED until hands-on evidence is recorded.
 **Current capability assessment:** [ClearBlock Current Capability Assessment](clearblock-current-capability-assessment.md) records source-inspected capabilities, known limitations and the three highest-priority gaps: complete accounting, payment-to-bank lifecycle and role-based usability.
 
+**Accounting source-event specification:** [Accounting Source-to-Journal Specification](clearblock-accounting-source-event-mapping.md) maps billing, receipts, deposits, vouchers, tax, bank and opening-balance source events, while keeping CA/society policy decisions and production posting gated.
+
 ## 1. The ambition
 
 Build **ClearBlock A-to-Z**, an AI-first, end-to-end Society Operations Platform that makes housing-society management simple, transparent, intelligent, trustworthy and affordable.
