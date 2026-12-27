@@ -1917,7 +1917,7 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 .executive-health-heading h2 { margin:3px 0 6px; font-size:clamp(1.2rem,2vw,1.55rem); }
 .executive-health-heading p { max-width:760px; margin:0; }
 .executive-health-asof { flex:0 0 auto; padding:5px 9px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:.76rem; font-weight:700; }
-.executive-health-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.executive-health-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
 .executive-health-card { display:flex; flex-direction:column; min-width:0; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
 .executive-health-label { color:var(--accent); font-size:.68rem; font-weight:850; letter-spacing:.12em; }
 .executive-health-card h3 { margin:5px 0 12px; font-size:1rem; }
@@ -1928,5 +1928,6 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 .executive-health-card > a { margin-top:auto; font-size:.86rem; font-weight:750; text-decoration:none; }
 .executive-health-card > a:hover { text-decoration:underline; }
 .executive-health-footnote { margin:14px 0 0; color:var(--muted); font-size:.76rem; line-height:1.45; }
-@media(max-width:900px) { .executive-health-grid { grid-template-columns:1fr; } }
+@media(max-width:1100px) { .executive-health-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:620px) { .executive-health-grid { grid-template-columns:1fr; } }
 @media(max-width:620px) { .executive-health-heading { display:block; } .executive-health-asof { display:inline-block; margin-top:10px; } .executive-health-card { padding:14px; } }
