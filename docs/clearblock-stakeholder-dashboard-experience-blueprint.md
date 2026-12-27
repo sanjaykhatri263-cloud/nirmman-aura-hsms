@@ -216,6 +216,8 @@ A dashboard must distinguish:
 
 The repository currently has four administrative roles (`CHAIRMAN`, `SECRETARY`, `TREASURER`, `AUDITOR`), a flat-linked `MEMBER` role and a derived `GATE` role for assigned security operators. The administrative overview already queries bill, receipt, outstanding, overdue, deposit, approval, document, request, work-order, committee-action, asset-service, ownership and bank-statement signals. It renders a shared KPI set and role-specific launchpad links. The Gate desk is a separate route and already has its own operational workflow. This means the next implementation must evolve these existing entry points rather than invent a new permission system.
 
+**Implementation increment on this strategy branch (not yet merged to `main`):** the administrative overview now selects distinct KPI cards and drill-down destinations for Chairperson, Secretary, Treasurer and Auditor, while preserving existing server-side route permissions. The dashboard heading is role-labelled. The Gate desk received a visual hierarchy refinement for its security-first arrival workflow. These changes are a first slice, not the finished premium dashboard suite; they have passed JavaScript syntax checks only, with automated tests and browser/device visual review still outstanding.
+
 Facility, housekeeping, vendor and portfolio personas are roadmap requirements, not existing login roles. Do not expose their dashboards by adding a role label alone; each requires a reviewed identity, scope and permission design.
 
 **Scope of this document:** product UX and engineering contract only. It does not claim the dashboard redesign, all role dashboards, report studio or portfolio features are implemented or independently tested.
