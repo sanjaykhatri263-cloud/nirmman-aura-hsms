@@ -202,6 +202,45 @@ function overview(r) {
         <p class="muted" data-en="These are workflow signals, not findings of wrongdoing or proof of legal or accounting compliance." data-mr="हे कामकाजासाठीचे संकेत आहेत; गैरव्यवहाराचा निष्कर्ष किंवा कायदेशीर/लेखांकन अनुपालनाचा पुरावा नाहीत.">These are workflow signals, not findings of wrongdoing or proof of legal or accounting compliance.</p>
       </section>
 
+      <section class="executive-health" aria-labelledby="society-health-title">
+        <div class="executive-health-heading">
+          <div><p class="eyebrow" data-en="SOCIETY HEALTH · LIVE REGISTERS" data-mr="सोसायटीची स्थिती · अद्ययावत नोंदवही">SOCIETY HEALTH · LIVE REGISTERS</p>
+            <h2 id="society-health-title" data-en="Where leadership attention is needed" data-mr="नेतृत्वाचे लक्ष कुठे आवश्यक आहे">Where leadership attention is needed</h2>
+            <p class="muted">Separate operational signals for governance, finance and member service. Counts remain distinct; they are not combined into an invented health score.</p></div>
+          <span class="executive-health-asof">As of ${fmtDate(today)}</span>
+        </div>
+        <div class="executive-health-grid">
+          <article class="executive-health-card">
+            <span class="executive-health-label">GOVERNANCE</span><h3>Chairman · oversight</h3>
+            <ul>
+              <li><strong>${overdueActions}</strong><span>overdue committee actions</span></li>
+              <li><strong>${alerts.length}</strong><span>compliance items due / overdue in 30 days</span></li>
+              <li><strong>${status.chain.ok ? 'Intact' : 'Check'}</strong><span>audit trail integrity</span></li>
+            </ul>
+            <a href="/admin/actions">Review governance actions ↗</a>
+          </article>
+          <article class="executive-health-card">
+            <span class="executive-health-label">FINANCE</span><h3>Treasurer · controls</h3>
+            <ul>
+              <li><strong>${pendingApprovals}</strong><span>approvals awaiting review</span></li>
+              <li><strong>${one(db, "SELECT COUNT(*) n FROM bank_statement_lines WHERE match_type IS NULL").n}</strong><span>unmatched bank statement lines</span></li>
+              <li><strong>${inr(overdue)}</strong><span>overdue bill balance</span></li>
+            </ul>
+            <a href="/admin/bank-reconciliation">Review bank reconciliation ↗</a>
+          </article>
+          <article class="executive-health-card">
+            <span class="executive-health-label">MEMBER SERVICE</span><h3>Secretary · responsiveness</h3>
+            <ul>
+              <li><strong>${openRequests}</strong><span>open member requests</span></li>
+              <li><strong>${docsWaiting}</strong><span>documents awaiting review</span></li>
+              <li><strong>${one(db, "SELECT COUNT(*) n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n}</strong><span>ownership records unverified</span></li>
+            </ul>
+            <a href="/admin/requests">Open member service desk ↗</a>
+          </article>
+        </div>
+        <p class="executive-health-footnote">These are operational counts from current registers, not service-level ratings, statutory compliance certification or an accounting assurance opinion. Open each register to inspect source records.</p>
+      </section>
+
       ${problems.length
         ? html`<section class="notice" aria-label="Problems to fix"><h2>Fix these first</h2>
             <ul class="checklist">${problems.map(([tone, msg]) => html`<li>${badge(tone === 'bad' ? 'Action' : 'Check', tone)} ${msg}</li>`)}</ul></section>`
