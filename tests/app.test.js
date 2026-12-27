@@ -2074,6 +2074,35 @@ describe('society app', () => {
     assert.equal(JSON.parse(batch.payload_json)[0].installed_on, '2024-02-29');
   });
 
+  test('asset migration rejects zero service intervals and accepts one month', async () => {
+    const page = await chair.get('/admin/migration');
+    const invalidForm = new FormData();
+    invalidForm.append('_csrf', csrfOf(page.text));
+    invalidForm.append('entity', 'ASSETS');
+    invalidForm.append('csv', new Blob([
+      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\r\n' +
+      'Zero Interval Pump,Fire safety,Basement,,,0,,Synthetic validation test\r\n'
+    ], { type: 'text/csv' }), 'zero-service-interval.csv');
+    const invalid = await chair.upload('/admin/migration/stage', invalidForm);
+    assert.equal(invalid.status, 200);
+    assert.match(invalid.text, /service interval must be 1–120 months/);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) n FROM migration_batches WHERE filename='zero-service-interval.csv'").n, 0);
+
+    const validForm = new FormData();
+    validForm.append('_csrf', csrfOf(page.text));
+    validForm.append('entity', 'ASSETS');
+    validForm.append('csv', new Blob([
+      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\r\n' +
+      'One Month Pump,Fire safety,Basement,,,1,,Synthetic validation test\r\n'
+    ], { type: 'text/csv' }), 'one-month-service-interval.csv');
+    const valid = await chair.upload('/admin/migration/stage', validForm);
+    assert.equal(valid.status, 303);
+    const batch = one(app.c.db, "SELECT * FROM migration_batches WHERE filename='one-month-service-interval.csv'");
+    assert.ok(batch);
+    assert.equal(JSON.parse(batch.preview_json).newRows, 1);
+    assert.equal(JSON.parse(batch.payload_json)[0].service_interval_months, '1');
+  });
+
   test('opening balances are evidence-only and require independent review', async () => {
     assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
     const page = await chair.get('/admin/member-ledger');
