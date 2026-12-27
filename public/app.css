@@ -1909,3 +1909,24 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
  .executive-overview .checklist .action-card > p { display:flex; justify-content:flex-start; }
  .executive-overview .checklist .action-card .button { width:100%; }
 }
+
+
+/* Executive Society Health: three independent leadership lenses, no synthetic score. */
+.executive-overview .executive-health { margin:24px 0; padding:clamp(16px,2.5vw,24px); border:1px solid var(--line); border-radius:18px; background:linear-gradient(145deg,var(--surface),var(--bg)); box-shadow:0 10px 28px rgb(11 27 58 / 5%); }
+.executive-health-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:16px; }
+.executive-health-heading h2 { margin:3px 0 6px; font-size:clamp(1.2rem,2vw,1.55rem); }
+.executive-health-heading p { max-width:760px; margin:0; }
+.executive-health-asof { flex:0 0 auto; padding:5px 9px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:.76rem; font-weight:700; }
+.executive-health-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.executive-health-card { display:flex; flex-direction:column; min-width:0; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.executive-health-label { color:var(--accent); font-size:.68rem; font-weight:850; letter-spacing:.12em; }
+.executive-health-card h3 { margin:5px 0 12px; font-size:1rem; }
+.executive-health-card ul { display:grid; gap:10px; margin:0 0 14px; padding:0; list-style:none; }
+.executive-health-card li { display:grid; grid-template-columns:minmax(60px,auto) minmax(0,1fr); align-items:baseline; gap:10px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+.executive-health-card li strong { font-size:1.1rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.executive-health-card li span { color:var(--muted); font-size:.82rem; line-height:1.35; }
+.executive-health-card > a { margin-top:auto; font-size:.86rem; font-weight:750; text-decoration:none; }
+.executive-health-card > a:hover { text-decoration:underline; }
+.executive-health-footnote { margin:14px 0 0; color:var(--muted); font-size:.76rem; line-height:1.45; }
+@media(max-width:900px) { .executive-health-grid { grid-template-columns:1fr; } }
+@media(max-width:620px) { .executive-health-heading { display:block; } .executive-health-asof { display:inline-block; margin-top:10px; } .executive-health-card { padding:14px; } }
