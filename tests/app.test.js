@@ -2045,6 +2045,35 @@ describe('society app', () => {
     assert.equal(verifyAuditChain(app.c.db).ok, true);
   });
 
+  test('asset migration rejects impossible calendar dates but accepts valid leap days', async () => {
+    const page = await chair.get('/admin/migration');
+    const invalidForm = new FormData();
+    invalidForm.append('_csrf', csrfOf(page.text));
+    invalidForm.append('entity', 'ASSETS');
+    invalidForm.append('csv', new Blob([
+      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\\r\\n' +
+      'Impossible Date Pump,Fire safety,Basement,2026-02-31,,12,,Synthetic validation test\\r\\n'
+    ], { type: 'text/csv' }), 'invalid-asset-date.csv');
+    const invalid = await chair.upload('/admin/migration/stage', invalidForm);
+    assert.equal(invalid.status, 200);
+    assert.match(invalid.text, /installed_on must be YYYY-MM-DD/);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) n FROM migration_batches WHERE filename='invalid-asset-date.csv'").n, 0);
+
+    const validForm = new FormData();
+    validForm.append('_csrf', csrfOf(page.text));
+    validForm.append('entity', 'ASSETS');
+    validForm.append('csv', new Blob([
+      'name,category,location,installed_on,warranty_until,service_interval_months,vendor_name,notes\\r\\n' +
+      'Leap Day Pump,Fire safety,Basement,2024-02-29,,12,,Synthetic validation test\\r\\n'
+    ], { type: 'text/csv' }), 'valid-leap-day-asset.csv');
+    const valid = await chair.upload('/admin/migration/stage', validForm);
+    assert.equal(valid.status, 303);
+    const batch = one(app.c.db, "SELECT * FROM migration_batches WHERE filename='valid-leap-day-asset.csv'");
+    assert.ok(batch);
+    assert.equal(JSON.parse(batch.preview_json).newRows, 1);
+    assert.equal(JSON.parse(batch.payload_json)[0].installed_on, '2024-02-29');
+  });
+
   test('opening balances are evidence-only and require independent review', async () => {
     assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
     const page = await chair.get('/admin/member-ledger');
