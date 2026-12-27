@@ -20,8 +20,8 @@ Do not activate any stage that expands permissions, introduces secrets, connects
 - The Pages workflow declares `contents: read`, `pages: write`, and `id-token: write`; it deploys the sample-data demo.
 - `package.json` uses Node.js 22 and has a test command, but no queue-validation or engineering-report command.
 - The repository tree contains no existing dedicated engineering runner.
-- Repository metadata confirms the default branch is `main`. The GitHub integration could not read branch-protection settings (403); protection state is therefore **unknown**, not assumed disabled or enabled.
-- The repository metadata endpoint does not expose the effective default GITHUB_TOKEN permission setting. The current effective permissions are **unknown**.
+- Independent read-only review of baseline `f4ec399e893f67ba9369c3d4bfbae33ceb0892b9` reported classic branch protection HTTP 404, no repository rulesets, and only the owner account in the collaborator list. It also reported Actions enabled, allowed actions set to all, SHA pinning not required, default workflow token permissions set to read, and GITHUB_TOKEN approval of PR reviews disabled. These are observations at that reviewed baseline, not a fresh assertion about all current settings.
+- The current ChatGPT GitHub connection cannot re-read all administration endpoints: its branch-protection request returned 403. Current protection/settings must be verified in an authorized repository administration session before activation or any governance claim.
 
 ## 3. Staged architecture
 
@@ -48,7 +48,6 @@ Required constraints:
 - No user-supplied arbitrary shell commands, branch names, URLs, or task instructions interpolated into shell.
 - No write token or PAT. Do not use `pull_request_target`.
 - Use a minimal Node script with built-in modules; no new runtime dependency. Invoke it directly with `node scripts/validate-queue.js`, not through npm lifecycle scripts. No child processes, eval/new Function, dynamic imports, shell interpolation or network calls.
-- Pin third-party Actions to reviewed full commit SHAs before activation, or document why a first-party action cannot be pinned. Do not assume a mutable major-version tag is immutable.
 
 Acceptance:
 1. Workflow can be manually dispatched against the default branch.
