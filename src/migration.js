@@ -212,7 +212,7 @@ function stage(r) {
     if(!['FLATS','MEMBERS'].includes(entity)&&(!item.name||!item.category))errors.push('Row '+(i+1)+': name and category required.');
     if(entity==='ASSETS'){
       for(const key of ['installed_on','warranty_until']) if(item[key]&&!validDate(item[key]))errors.push('Row '+(i+1)+': '+key+' must be YYYY-MM-DD.');
-      if(item.service_interval_months && (!/^\d{1,3}$/.test(item.service_interval_months)||Number(item.service_interval_months)>120))errors.push('Row '+(i+1)+': service interval must be 1–120 months.');
+      if(item.service_interval_months && (!/^\d{1,3}$/.test(item.service_interval_months)||Number(item.service_interval_months)<1||Number(item.service_interval_months)>120))errors.push('Row '+(i+1)+': service interval must be 1–120 months.');
     }
     candidates.push({...item,_row:i+1});
   }
