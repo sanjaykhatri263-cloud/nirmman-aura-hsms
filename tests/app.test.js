@@ -804,11 +804,17 @@ describe('society app', () => {
     const savedMeeting = await chair.post('/admin/meetings', {
       _csrf: csrfOf(meetings.text), title: 'December committee meeting',
       meeting_type: 'COMMITTEE', meeting_on: '2026-12-20',
+      notice_reference: 'NOTICE-AURA-2026-12', quorum_required: '5',
       minutes: 'Discussed lift AMC renewal and water tanker monitoring.',
     });
     assert.equal(savedMeeting.status, 303);
-    const meeting = one(app.c.db, 'SELECT id FROM committee_meetings WHERE title = ?', 'December committee meeting');
+    const meeting = one(app.c.db, 'SELECT id, notice_reference, quorum_required FROM committee_meetings WHERE title = ?', 'December committee meeting');
     assert.ok(meeting);
+    assert.equal(meeting.notice_reference, 'NOTICE-AURA-2026-12');
+    assert.equal(meeting.quorum_required, 5);
+    const meetingRegister = await chair.get('/admin/meetings');
+    assert.match(meetingRegister.text, /NOTICE-AURA-2026-12/);
+    assert.match(meetingRegister.text, /Entered threshold: 5/);
 
     const actions = await chair.get('/admin/actions');
     assert.equal(actions.status, 200);
