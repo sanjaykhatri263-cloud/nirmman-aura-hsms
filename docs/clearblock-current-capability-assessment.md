@@ -11,7 +11,7 @@
 
 **New benchmark specifications:** [Synthetic Payment-to-Bank Lifecycle Acceptance Pack](clearblock-payment-to-bank-synthetic-acceptance-pack.md) defines the end-to-end payment acceptance tests without live provider activation. [World-Class Dashboard, MIS and Reporting Benchmark](clearblock-dashboard-mis-reporting-benchmark.md) establishes role-based dashboards, reporting and evidence-lineage targets. These are specifications, not claims of implemented or tested functionality.
 
-[Stakeholder Dashboard Experience Blueprint](clearblock-stakeholder-dashboard-experience-blueprint.md) now sets the role-by-role dashboard contract, including the dedicated Security/Gate cockpit and future operational personas. It is a design specification; current source still has a shared administrative KPI overview with role-specific launchpad links and a separate first-generation Gate desk.
+[Stakeholder Dashboard Experience Blueprint](clearblock-stakeholder-dashboard-experience-blueprint.md) sets the role-by-role dashboard contract, including the dedicated Security/Gate cockpit and future operational personas. On `strategy/global-product-benchmark` (not yet merged to `main`), the administrative overview now has distinct KPI sets and drill-down cards for Chairperson, Secretary, Treasurer and Auditor, with role-specific headings; the Gate desk also has a visual hierarchy refinement. The existing Gate workflow remains first-generation, and the resident dashboard remains flat-scoped. These branch changes have passed source syntax checks only; the full automated test suite and browser visual review have not been run.
 
 ## 1. Executive finding
 
