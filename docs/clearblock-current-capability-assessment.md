@@ -11,6 +11,8 @@
 
 **New benchmark specifications:** [Synthetic Payment-to-Bank Lifecycle Acceptance Pack](clearblock-payment-to-bank-synthetic-acceptance-pack.md) defines the end-to-end payment acceptance tests without live provider activation. [World-Class Dashboard, MIS and Reporting Benchmark](clearblock-dashboard-mis-reporting-benchmark.md) establishes role-based dashboards, reporting and evidence-lineage targets. These are specifications, not claims of implemented or tested functionality.
 
+[Stakeholder Dashboard Experience Blueprint](clearblock-stakeholder-dashboard-experience-blueprint.md) now sets the role-by-role dashboard contract, including the dedicated Security/Gate cockpit and future operational personas. It is a design specification; current source still has a shared administrative KPI overview with role-specific launchpad links and a separate first-generation Gate desk.
+
 ## 1. Executive finding
 
 ClearBlock has meaningful working society-management foundations: resident self-service, member statements and receipts, service requests, gate approvals, work orders, vendor/procurement workflows, governance records, audit history, backup controls and bank-statement matching.
