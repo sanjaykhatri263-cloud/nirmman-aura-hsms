@@ -98,6 +98,7 @@ The integration plan is a living executable work map. Update it as code lands: e
 
 The authoritative working pack is:
 - [Central Architecture & Integration Blueprint](central-architecture-and-integration-blueprint.md)
+- [ClearBlock Code Decomposition & Integration Master Plan](clearblock-code-and-integration-master-plan.md)
 - [Core capability register](core-capability-register.md)
 - [Engineering operating model](engineering-operating-model.md)
 - [Engineering task contract](templates/engineering-task-contract.md)
