@@ -164,6 +164,9 @@ function overview(r) {
   ];
   const activityMaximum = Math.max(1, ...activityMetrics.map((item) => item.value));
 
+  const unmatchedBankLines = one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n;
+  const ownershipUnverified = one(db, "SELECT COUNT(*) AS n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n;
+
   // Action-first cockpit: concise, role-filtered signals linked to authoritative registers.
   const nextActions = [
     { count: pendingApprovals, href: '/admin/approvals', title: 'Approvals waiting', detail: 'A second authorised officer needs to review these items.', permission: 'approval.request', action: 'Review approvals' },
@@ -171,8 +174,8 @@ function overview(r) {
     { count: openRequests, href: '/admin/requests', title: 'Member requests open', detail: 'A member is waiting for an update or resolution.', permission: 'admin.view', action: 'Open service desk' },
     { count: overdueActions, href: '/admin/actions', title: 'Committee actions overdue', detail: 'Confirm the owner, progress and revised next step.', permission: 'admin.view', action: 'Open action tracker' },
     { count: serviceDue, href: '/admin/asset-lifecycle', title: 'Asset services due soon', detail: 'Check the service schedule and supporting evidence.', permission: 'admin.view', action: 'Review asset services' },
-    { count: one(db, "SELECT COUNT(*) n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n, href: '/admin/ownership', title: 'Ownership records awaiting verification', detail: 'Compare the evidence reference before confirming ownership.', permission: 'admin.view', action: 'Review ownership' },
-    { count: one(db, "SELECT COUNT(*) n FROM bank_statement_lines WHERE match_type IS NULL").n, href: '/admin/bank-reconciliation', title: 'Bank statement lines unmatched', detail: 'Compare date, amount, reference and source evidence; do not force a match.', permission: 'admin.view', action: 'Review bank lines' },
+    { count: ownershipUnverified, href: '/admin/ownership', title: 'Ownership records awaiting verification', detail: 'Compare the evidence reference before confirming ownership.', permission: 'admin.view', action: 'Review ownership' },
+    { count: unmatchedBankLines, href: '/admin/bank-reconciliation', title: 'Bank statement lines unmatched', detail: 'Compare date, amount, reference and source evidence; do not force a match.', permission: 'admin.view', action: 'Review bank lines' },
     { count: one(db, "SELECT COUNT(*) n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today).n, href: '/admin/billing', title: 'Bills past their due date', detail: 'Review member-wise balances and any payment evidence received.', permission: 'admin.view', action: 'Review overdue bills' },
   ].filter((item) => item.count > 0 && can(r.user, item.permission));
   nextActions.sort((a,b) => b.count-a.count || a.title.localeCompare(b.title));
@@ -182,6 +185,45 @@ function overview(r) {
     j ? fmtDateTime(j.at) : 'Never',
     j ? html`${badge(j.status === 'ok' ? 'OK' : 'Failed', j.status === 'ok' ? 'good' : 'bad')} ${j.detail}` : '—',
   ]);
+
+  // Stakeholder-first KPI sets. Each card links to its source register; server permissions remain authoritative.
+  const metric = (href, label, value, detail, tone = '') => ({ href, body: card(label, value, detail, tone) });
+  const stakeholderMetrics = {
+    CHAIRMAN: [
+      metric('/admin/actions', 'Committee actions overdue', String(overdueActions), 'Past their recorded due date', overdueActions ? 'bad' : 'good'),
+      metric('/admin/approvals', 'Approvals waiting', String(pendingApprovals), 'Require authorised review', pendingApprovals ? 'warn' : 'good'),
+      metric('/admin/requests', 'Member requests open', String(openRequests), 'Awaiting society action', openRequests ? 'warn' : 'good'),
+      metric('/admin/compliance', 'Compliance signals', String(alerts.length), 'Current 30-day review window', alerts.length ? 'warn' : 'good'),
+      metric('/admin/asset-lifecycle', 'Asset services due', String(serviceDue), 'Due within 30 days', serviceDue ? 'warn' : 'good'),
+      metric('/admin/ownership', 'Ownership checks pending', String(ownershipUnverified), 'Evidence not yet verified', ownershipUnverified ? 'warn' : 'good'),
+    ],
+    SECRETARY: [
+      metric('/admin/requests', 'Member requests open', String(openRequests), 'Awaiting society action', openRequests ? 'warn' : 'good'),
+      metric('/admin/documents', 'Documents to review', String(docsWaiting), 'Uploaded; not yet verified', docsWaiting ? 'warn' : 'good'),
+      metric('/admin/compliance', 'Compliance signals', String(alerts.length), 'Current 30-day review window', alerts.length ? 'warn' : 'good'),
+      metric('/admin/compliance', 'Expiring records', String(expiries.length), 'Expiry radar results', expiries.length ? 'warn' : 'good'),
+      metric('/admin/ownership', 'Ownership checks pending', String(ownershipUnverified), 'Evidence not yet verified', ownershipUnverified ? 'warn' : 'good'),
+      metric('/admin/actions', 'Committee actions overdue', String(overdueActions), 'Past their recorded due date', overdueActions ? 'bad' : 'good'),
+    ],
+    TREASURER: [
+      metric('/admin/billing', 'Billed this year', inr(billed), 'Issued bills in the financial year'),
+      metric('/admin/payments', 'Collected this year', inr(collected), 'Recorded maintenance receipts', 'good'),
+      metric('/admin/billing', 'Outstanding', inr(outstanding), 'Open and part-paid bills', outstanding ? 'warn' : 'good'),
+      metric('/admin/billing', 'Overdue', inr(overdue), 'Past due date', overdue ? 'bad' : 'good'),
+      metric('/admin/approvals', 'Approvals waiting', String(pendingApprovals), 'Maker and checker queue', pendingApprovals ? 'warn' : 'good'),
+      metric('/admin/bank-reconciliation', 'Unmatched bank lines', String(unmatchedBankLines), 'Require evidence-led review', unmatchedBankLines ? 'warn' : 'good'),
+      metric('/admin/deposits', 'Deposits held', inr(depositsHeld), 'Shown separately from maintenance'),
+    ],
+    AUDITOR: [
+      metric('/admin/bank-reconciliation', 'Unmatched bank lines', String(unmatchedBankLines), 'Source lines without a match', unmatchedBankLines ? 'warn' : 'good'),
+      metric('/admin/documents', 'Documents awaiting check', String(docsWaiting), 'Evidence uploaded, not verified', docsWaiting ? 'warn' : 'good'),
+      metric('/admin/approvals', 'Pending approvals', String(pendingApprovals), 'Read-only control review', pendingApprovals ? 'warn' : 'good'),
+      metric('/admin/actions', 'Overdue committee actions', String(overdueActions), 'Trace decision to completion evidence', overdueActions ? 'warn' : 'good'),
+      metric('/admin/compliance', 'Compliance signals', String(alerts.length), 'Current 30-day review window', alerts.length ? 'warn' : 'good'),
+      metric('/admin/requests', 'Open member requests', String(openRequests), 'Operational backlog context'),
+    ],
+  };
+  const roleMetrics = stakeholderMetrics[r.user.role] ?? [];
 
   render(r, {
     title: 'Overview',
@@ -208,15 +250,8 @@ function overview(r) {
             <ul class="checklist">${problems.map(([tone, msg]) => html`<li>${badge(tone === 'bad' ? 'Action' : 'Check', tone)} ${msg}</li>`)}</ul></section>`
         : ''}
 
-      <section class="grid-cards" aria-label="Key figures">
-        ${card('Billed this year', inr(billed))}
-        ${card('Collected this year', inr(collected), 'Maintenance receipts', 'good')}
-        ${card('Outstanding', inr(outstanding), 'Open and part-paid bills', outstanding > 0 ? 'warn' : 'good')}
-        ${card('Overdue', inr(overdue), 'Past due date', overdue > 0 ? 'bad' : 'good')}
-        ${card('Deposits held', inr(depositsHeld))}
-        ${card('Waiting for approval', String(pendingApprovals), 'Maker and checker', pendingApprovals > 0 ? 'warn' : '')}
-        ${card('Documents to check', String(docsWaiting), 'Uploaded by members or the office', docsWaiting > 0 ? 'warn' : '')}
-        ${card('Flats and members', `${flats} · ${members}`, 'Active flats · active member logins')}
+      <section class="grid-cards stakeholder-kpis" aria-label="Your role's key figures">
+        ${roleMetrics.map((item) => html`<a class="dashboard-kpi-link" href="${item.href}">${item.body}</a>`)}
       </section>
 
       <section class="cb-analytics" aria-label="Society performance charts">
