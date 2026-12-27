@@ -392,3 +392,8 @@ Read-only inspection of the exact PR #219 head `6ef4901ab8ae9a9553c59a0bf036452a
 6. Re-run the full suite and sample-data demo build on the exact revised PR head. Record the exact SHA and Actions run. Then obtain independent review of the changed source and tests.
 
 **Boundaries:** no accounting-policy or statutory interpretation is implied by this technical control. Do not change account scope, reporting period, opening balances, rates, fund treatment, permissions, or real records without the relevant explicit approval. Do not merge or deploy on the basis of this plan.
+
+
+## Stakeholder output and import standards
+
+The canonical role-wise output catalogue, statutory output baseline, versioned migration template families, and bank-statement upload workflow are defined in [Stakeholder Output & Data Import Standard](./clearblock-stakeholder-output-and-import-standard.md). This is a product baseline for implementation planning; prescribed statutory formats and applicability require current CA/legal validation against the society's registered bye-laws and applicable law. Current pilot bank import is CSV UTF-8 only with exact headers `date,description,reference,debit,credit`; see the standard for limitations and the staged upload/review sequence.
