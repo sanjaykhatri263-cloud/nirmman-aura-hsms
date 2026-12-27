@@ -1912,7 +1912,10 @@ describe('society app', () => {
   });
 
   test('opening balances are evidence-only and require independent review', async () => {
-    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    // Reuse the still-valid chair session; OTP challenges are deliberately rate-limited.
+    if ((await chair.get('/admin')).status !== 200) {
+      assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    }
     const page = await chair.get('/admin/member-ledger');
     assert.equal(page.status, 200);
     assert.match(page.text, /Historical opening balances/);
