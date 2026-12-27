@@ -781,6 +781,89 @@ function saveVoucher(r) {
   flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Submitted ${voucherNo} for approval. A different authorised officer must review it.`);
 }
 
+/** Read-only monthly activity totals. Each measure keeps its own source date and meaning. */
+function monthlyMisData(db) {
+  return many(db, `
+    SELECT month,
+           SUM(billed) AS billed,
+           SUM(maintenance_receipts) AS maintenance_receipts,
+           SUM(deposit_receipts) AS deposit_receipts,
+           SUM(other_receipts) AS other_receipts,
+           SUM(expenses) AS expenses,
+           SUM(bill_count) AS bill_count,
+           SUM(maintenance_receipt_count) AS maintenance_receipt_count,
+           SUM(deposit_receipt_count) AS deposit_receipt_count,
+           SUM(other_receipt_count) AS other_receipt_count,
+           SUM(voucher_count) AS voucher_count
+      FROM (
+        SELECT substr(issued_on, 1, 7) AS month, total_paise AS billed,
+               0 AS maintenance_receipts, 0 AS deposit_receipts, 0 AS other_receipts, 0 AS expenses,
+               1 AS bill_count, 0 AS maintenance_receipt_count, 0 AS deposit_receipt_count,
+               0 AS other_receipt_count, 0 AS voucher_count
+          FROM bills WHERE status <> 'VOID'
+        UNION ALL
+        SELECT substr(received_on, 1, 7), 0,
+               CASE WHEN purpose = 'MAINTENANCE' THEN amount_paise ELSE 0 END,
+               CASE WHEN purpose = 'DEPOSIT' THEN amount_paise ELSE 0 END,
+               CASE WHEN purpose = 'OTHER' THEN amount_paise ELSE 0 END,
+               0, 0,
+               CASE WHEN purpose = 'MAINTENANCE' THEN 1 ELSE 0 END,
+               CASE WHEN purpose = 'DEPOSIT' THEN 1 ELSE 0 END,
+               CASE WHEN purpose = 'OTHER' THEN 1 ELSE 0 END,
+               0
+          FROM payments WHERE status = 'CLEARED'
+        UNION ALL
+        SELECT substr(paid_on, 1, 7), 0, 0, 0, 0, gross_paise, 0, 0, 0, 0, 1
+          FROM vouchers WHERE status = 'APPROVED'
+      ) activity
+     GROUP BY month ORDER BY month
+  `);
+}
+
+function monthlyMisPage(r) {
+  requireUser(r, 'export.view');
+  const rows = monthlyMisData(r.c.db);
+  const totals = rows.reduce((sum, row) => ({
+    billed: sum.billed + row.billed,
+    maintenance: sum.maintenance + row.maintenance_receipts,
+    deposits: sum.deposits + row.deposit_receipts,
+    other: sum.other + row.other_receipts,
+    spend: sum.spend + row.expenses,
+    bills: sum.bills + row.bill_count,
+    receipts: sum.receipts + row.maintenance_receipt_count + row.deposit_receipt_count + row.other_receipt_count,
+    vouchers: sum.vouchers + row.voucher_count,
+  }), { billed: 0, maintenance: 0, deposits: 0, other: 0, spend: 0, bills: 0, receipts: 0, vouchers: 0 });
+  render(r, {
+    title: 'Monthly MIS',
+    body: html`
+      <h1>Monthly MIS</h1>
+      <p class="muted">A source-based monthly activity view for bills raised, cleared receipts and approved vendor vouchers. Values are grouped by each source record's own date.</p>
+      <p><a class="button secondary" href="/admin/exports/monthly_mis">Download CSV ↗</a></p>
+      <section class="grid-cards" aria-label="Monthly MIS totals">
+        ${card('Bills raised', inr(totals.billed), `${totals.bills} non-void bills · issued date`)}
+        ${card('Maintenance receipts', inr(totals.maintenance), 'Cleared payments · received date')}
+        ${card('Deposit receipts', inr(totals.deposits), 'Shown separately from maintenance')}
+        ${card('Other receipts', inr(totals.other), 'Cleared payments · received date')}
+        ${card('Approved vendor vouchers', inr(totals.spend), `${totals.vouchers} vouchers · gross before TDS`)}
+      </section>
+      <h2>Month-by-month activity</h2>
+      ${table([
+        {label:'Month'}, {label:'Bills raised',align:'right'}, {label:'Maintenance receipts',align:'right'},
+        {label:'Deposit receipts',align:'right'}, {label:'Other receipts',align:'right'},
+        {label:'Approved voucher spend',align:'right'}, {label:'Bills',align:'right'},
+        {label:'Receipts',align:'right'}, {label:'Vouchers',align:'right'}
+      ], rows.map((row) => [
+        row.month, inr(row.billed), inr(row.maintenance_receipts), inr(row.deposit_receipts),
+        inr(row.other_receipts), inr(row.expenses), String(row.bill_count),
+        String(row.maintenance_receipt_count + row.deposit_receipt_count + row.other_receipt_count),
+        String(row.voucher_count)
+      ]), {empty:'No bill, receipt or approved voucher activity has been recorded yet.'})}
+      <p class="notice">Interpretation limits: bills raised are not collections; cleared receipts are not a bank reconciliation; deposit receipts are not maintenance income; approved voucher gross amounts are not independently confirmed bank outflows. This MIS excludes unpaid bills, unrecorded transactions, deposit refunds/adjustments, bank fees, interest and other ledger adjustments. It is an operational summary, not a balance sheet, income-and-expenditure statement or audit opinion.</p>
+      <p><a href="/admin/exports">Back to all exports</a></p>
+    `,
+  });
+}
+
 /** CSV exports. Contacts are masked. Amounts are rupees with two decimals for spreadsheets. */
 const EXPORTS = {
   payments: {
@@ -905,41 +988,7 @@ const EXPORTS = {
       'Maintenance receipts (count)', 'Deposit receipts (count)', 'Other receipts (count)',
       'Approved vouchers (count)',
     ],
-    rows: (db) => many(db, `
-      SELECT month,
-             SUM(billed) AS billed,
-             SUM(maintenance_receipts) AS maintenance_receipts,
-             SUM(deposit_receipts) AS deposit_receipts,
-             SUM(other_receipts) AS other_receipts,
-             SUM(expenses) AS expenses,
-             SUM(bill_count) AS bill_count,
-             SUM(maintenance_receipt_count) AS maintenance_receipt_count,
-             SUM(deposit_receipt_count) AS deposit_receipt_count,
-             SUM(other_receipt_count) AS other_receipt_count,
-             SUM(voucher_count) AS voucher_count
-        FROM (
-          SELECT substr(issued_on, 1, 7) AS month, total_paise AS billed,
-                 0 AS maintenance_receipts, 0 AS deposit_receipts, 0 AS other_receipts, 0 AS expenses,
-                 1 AS bill_count, 0 AS maintenance_receipt_count, 0 AS deposit_receipt_count,
-                 0 AS other_receipt_count, 0 AS voucher_count
-            FROM bills WHERE status <> 'VOID'
-          UNION ALL
-          SELECT substr(received_on, 1, 7), 0,
-                 CASE WHEN purpose = 'MAINTENANCE' THEN amount_paise ELSE 0 END,
-                 CASE WHEN purpose = 'DEPOSIT' THEN amount_paise ELSE 0 END,
-                 CASE WHEN purpose = 'OTHER' THEN amount_paise ELSE 0 END,
-                 0, 0,
-                 CASE WHEN purpose = 'MAINTENANCE' THEN 1 ELSE 0 END,
-                 CASE WHEN purpose = 'DEPOSIT' THEN 1 ELSE 0 END,
-                 CASE WHEN purpose = 'OTHER' THEN 1 ELSE 0 END,
-                 0
-            FROM payments WHERE status = 'CLEARED'
-          UNION ALL
-          SELECT substr(paid_on, 1, 7), 0, 0, 0, 0, gross_paise, 0, 0, 0, 0, 1
-            FROM vouchers WHERE status = 'APPROVED'
-        ) activity
-       GROUP BY month ORDER BY month
-    `).map((x) => [
+    rows: (db) => monthlyMisData(db).map((x) => [
       x.month,
       paiseToRupeesText(x.billed),
       paiseToRupeesText(x.maintenance_receipts),
@@ -961,6 +1010,7 @@ function exportsPage(r) {
     title: 'Exports',
     body: html`
       <h1>Exports</h1>
+      <p><a href="/admin/monthly-mis">Open monthly MIS dashboard ↗</a></p>
       <p class="muted">Spreadsheet files (CSV) for the auditor, the CA and the bank reconciliation. Each download is recorded in the audit log.</p>
       <ul class="checklist">
         ${Object.entries(EXPORTS).map(([key, x]) => html`<li><a href="/admin/exports/${key}">${x.label}</a></li>`)}
@@ -997,6 +1047,7 @@ export function adminMoneyRoutes(router) {
     .get('/admin/vouchers', vouchersPage)
     .post('/admin/vouchers', saveVoucher, { back: '/admin/vouchers' })
     .get('/admin/finance', financePage)
+    .get('/admin/monthly-mis', monthlyMisPage)
     .post('/admin/finance/budget', saveBudget, { back: '/admin/finance' })
     .get('/admin/exports', exportsPage)
     .get('/admin/exports/:name', exportCsv);
