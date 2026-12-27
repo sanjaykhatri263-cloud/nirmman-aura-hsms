@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at pilot acceptance checklist update: `0bca77655af63f521b1dd3b588a70f9579afaa0a`.
+- Current main at acceptance coverage map update: `5d1d86cbbf539ab450a95d3d4149ec82cd30f755` (exact-head CI run `52094637132` completed SUCCESS; tests, sample-data demo build and public-output audit all passed).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -75,3 +75,4 @@
 - 2026-12-27: Added `docs/least-privilege-runner-design.md` after inspecting the current workflows, package scripts and repository tree. Read-only design only; no workflow, script, permission, secret, setting, provider, schedule or deployment was changed. GitHub branch-protection read returned 403, so protection state remains unknown.
 - 2026-12-27: Added `docs/pilot-acceptance-checklist-v1.md`, defining 67 atomic checks across governance, identity/privacy, resident/helpdesk/Gate, finance, migration/documents, security/recovery/operations, usability/accessibility and AI trust. All checks are explicitly NOT RUN; this is a checklist baseline, not pilot acceptance or go-live approval.
 - 2026-12-27: Added `docs/pilot-acceptance-coverage-map-v1.md` after inspecting existing test files and test titles. This is a static candidate-coverage map only; it does not claim tests were run or acceptance checks passed. Financial continuity, bank matching, exports, real restore, browser/UAT, professional review and AI evaluation remain explicit evidence gaps.
+- 2026-12-27: Rechecked exact-head CI for `5d1d86cbbf539ab450a95d3d4149ec82cd30f755`; run `52094637132` completed SUCCESS. The `test` job passed all steps, including `npm test`, sample-data demo build and public-output audit. This does not change the 67 acceptance checks from NOT RUN; automated CI is not equivalent to pilot acceptance.
