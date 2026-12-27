@@ -7,7 +7,7 @@ import { HttpError, sendDownload } from './http.js';
 import { flashRedirect, idParam, optionalDate, parseCount, render, requireUser, text, UserError } from './pages/common.js';
 
 const TASKS=[
-  ['BANK_STATEMENTS','Collect bank statements','All operating, deposit and reserve accounts; retain source references.'],
+  ['BANK_STATEMENTS','Collect bank statements','List every in-scope account nickname in the completion note as: Accounts: Current account; Reserve account. Include zero-activity accounts. Attach the signed account inventory / bank mandate source reference.'],
   ['BANK_RECON','Complete bank-to-ledger matching','Review unmatched lines, references, dates, payees and supporting documents.'],
   ['RECEIPTS','Review receipts and member allocations','Confirm cleared receipts, unallocated advances and member-level allocation schedules.'],
   ['BILLS','Review billing and outstanding balances','Confirm bills, reversals, credit notes and receivable ageing.'],
@@ -30,6 +30,12 @@ function periodDates(raw,startMonth){
   const to=new Date(Date.UTC(y+1,startMonth-1,1)-86400000);
   return {from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)};
 }
+export function parseDeclaredBankAccounts(note) {
+  const match = /^Accounts:\\s*(.+)$/im.exec(String(note || ''));
+  if (!match) return [];
+  return [...new Set(match[1].split(';').map(value => value.trim().replace(/\\s+/g, ' ')).filter(Boolean))];
+}
+
 function nextIsoDate(value) {
   const date = new Date(value + 'T00:00:00.000Z');
   date.setUTCDate(date.getUTCDate() + 1);
@@ -42,10 +48,13 @@ function nextIsoDate(value) {
  * and every period has an independent reviewer. This does not prove the source
  * statement itself is complete; the signed account inventory remains human evidence.
  */
-export function assessBankYearCoverage({ from_on, to_on, accounts, periods, scopeEvidenceRecorded, unmatchedCount = 0 }) {
+export function assessBankYearCoverage({ from_on, to_on, accounts, observedAccounts = accounts, periods, scopeEvidenceRecorded, unmatchedCount = 0 }) {
   const issues = [];
-  if (!scopeEvidenceRecorded) issues.push('The signed/inventory evidence reference for all in-scope bank accounts is missing.');
-  if (!accounts.length) issues.push('No bank account statement periods or transactions are recorded for this financial year.');
+  if (!scopeEvidenceRecorded) issues.push('The signed account-inventory evidence reference or declared account list is missing.');
+  if (!accounts.length) issues.push('List every in-scope bank account nickname in the close checklist before year-end bank coverage can pass.');
+  for (const observed of observedAccounts) {
+    if (!accounts.includes(observed)) issues.push(observed + ': recorded bank activity is not included in the declared account inventory.');
+  }
   for (const account of accounts) {
     const rows = periods.filter(item => item.account_label === account).sort((a,b) => a.from_on.localeCompare(b.from_on));
     if (!rows.length) { issues.push(account + ': no statement periods recorded.'); continue; }
@@ -95,11 +104,12 @@ function controls(db,period){
       ON l.account_label=p.account_label AND l.transaction_on>=p.from_on AND l.transaction_on<=p.to_on
     WHERE p.from_on <= ? AND p.to_on >= ?
     GROUP BY p.id ORDER BY p.account_label,p.from_on`,period.to_on,period.from_on);
-  const bankScopeTask=one(db,`SELECT status,evidence_reference FROM financial_close_tasks
+  const bankScopeTask=one(db,`SELECT status,evidence_reference,completion_note FROM financial_close_tasks
     WHERE period_id=? AND task_code='BANK_STATEMENTS'`,period.id);
+  const declaredBankAccounts=parseDeclaredBankAccounts(bankScopeTask?.completion_note);
   const bankCoverage=assessBankYearCoverage({
-    from_on:period.from_on,to_on:period.to_on,accounts:bankAccounts,periods:bankPeriods,
-    scopeEvidenceRecorded:bankScopeTask?.status==='COMPLETED'&&Boolean(bankScopeTask.evidence_reference),
+    from_on:period.from_on,to_on:period.to_on,accounts:declaredBankAccounts,observedAccounts:bankAccounts,periods:bankPeriods,
+    scopeEvidenceRecorded:bankScopeTask?.status==='COMPLETED'&&Boolean(bankScopeTask.evidence_reference)&&declaredBankAccounts.length>0,
     unmatchedCount:unmatched
   });
   const voucherCount=one(db,'SELECT COUNT(*) n FROM vouchers WHERE date(created_at) BETWEEN ? AND ?',period.from_on,period.to_on).n;
