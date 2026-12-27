@@ -281,3 +281,8 @@ Do not measure success by lines of code, agent count or number of branches. The 
 ## 11. Complete functionality visualisation
 
 The complete capability catalogue, maturity labels, user-journey maps, shared-service contracts and cross-module interaction diagrams are maintained in the [ClearBlock Complete Functionality & Interaction Map](clearblock-complete-functionality-map.md). This is the companion functional view to this architecture blueprint; keep both aligned as contracts and source capabilities evolve.
+
+
+## 12. Mandatory code decomposition and stitching
+
+The executable code decomposition, source-file ownership, contract registry, dependency sequence, parallel work packages and stitching/merge train are maintained in the [ClearBlock Code Decomposition & Integration Master Plan](clearblock-code-and-integration-master-plan.md). Feature-scale implementation must reference this plan and update it with exact code and integration evidence.
