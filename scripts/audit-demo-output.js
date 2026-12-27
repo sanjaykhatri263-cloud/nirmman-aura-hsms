@@ -80,6 +80,10 @@ for (const file of files) {
   if (!/name=["']robots["'] content=["']noindex,nofollow["']/i.test(html)) fail(file, 'missing noindex/nofollow marker');
   if (isLanding) {
     if (!/Demo only:/.test(html)) fail(file, 'landing page does not identify itself as a sample demo');
+  } else if (/name=["']clearblock-sandbox["'] content=["']synthetic-local-only["']/i.test(html)) {
+    if (!/Sample workspace\./.test(html) || !/No real data or external messages/.test(html)) fail(file, 'interactive sandbox is missing its synthetic-only notice');
+    if (!/sandbox\/app\.js/.test(html)) fail(file, 'interactive sandbox application script is missing');
+    if (!/browser only/.test(html)) fail(file, 'interactive sandbox storage boundary is missing');
   } else {
     if (!/Sample workspace\./.test(html)) fail(file, 'missing synthetic-data notice');
     if (!/demo\.js/.test(html)) fail(file, 'missing static demo interaction guard');
