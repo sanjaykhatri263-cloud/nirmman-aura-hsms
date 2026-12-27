@@ -31,9 +31,10 @@ function periodDates(raw,startMonth){
   return {from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)};
 }
 export function parseDeclaredBankAccounts(note) {
-  const match = /^Accounts:[ \t]*(.+)$/im.exec(String(note || ''));
-  if (!match) return [];
-  return [...new Set(match[1].split(';').map(value => value.trim().replace(/\s+/g, ' ')).filter(Boolean))];
+  const declarations = [...String(note || '').matchAll(/^[ \t]*Accounts:[ \t]*(.*)$/gim)];
+  return [...new Set(declarations.flatMap(([, value]) =>
+    value.split(';').map(item => item.trim().replace(/\s+/g, ' ')).filter(Boolean)
+  ))];
 }
 
 function nextIsoDate(value) {
