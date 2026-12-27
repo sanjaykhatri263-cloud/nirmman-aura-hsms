@@ -29,6 +29,63 @@ This playbook activates the owner's ChatGPT + Gemini + GitHub + CI + Render oper
 7. **Deliver:** Open PR, report actual CI evidence, merge only after gates pass, then verify deployment separately.
 8. **Learn:** Record limitations, deferred work and the next highest-value task.
 
+## 2A. Mandatory architecture-first and integration-led product policy
+
+This section is mandatory policy for all ClearBlock product work. It governs ChatGPT, Gemini, human contributors, specialist coding agents and generated code. It takes precedence over any task-level instruction that would create an uncoordinated feature, duplicate a domain source of truth or bypass integration controls.
+
+### Central Systems Architecture — design the whole product first
+
+The Chief Systems Architect is accountable for the complete product architecture, not just the design of an individual feature. Before a cross-module capability is released for parallel implementation, the architecture must define:
+- product context, user/actor journeys and bounded contexts;
+- domain ownership, canonical entities/identifiers, data lifecycle and source of truth;
+- module responsibilities and forbidden cross-module writes;
+- API/command, event, asynchronous-job and read-projection contracts;
+- permission/action requirements, society/flat scope, privacy and audit lineage;
+- transaction boundaries, consistency, idempotency, retries and failure behaviour;
+- non-functional standards: performance, accessibility, localisation, reliability, observability and recovery;
+- dependencies, parallel-safe work packages, architecture decisions (ADRs), test strategy and staged integration plan.
+
+Architecture is a living, versioned repository artefact. Changes to shared contracts, domain ownership or cross-cutting decisions require an ADR and review by the Systems Architect and Integration Lead before implementation is fanned out.
+
+### Chief Integration Architect — one assembly authority
+
+The Chief Integration Architect / Integration Lead owns the executable integration plan and is the single technical authority for accepting components into the integrated product. Responsibilities include contract registry, dependency graph, sequencing, shared-file/schema collision control, compatibility, adapters, cross-module tests, integration queue, defect return and exact-head evidence.
+
+The owning domain remains authoritative for its records. Another module must use an explicit command/API or consume a published event; it must not directly write another domain's authoritative tables. Use versioned, correlated and idempotent domain events for committed facts, retryable jobs for slow work, derived projections for dashboards and provider adapters for external systems. A projection is never a second source of truth. Do not add microservices or a broker without a documented architecture decision and demonstrated need.
+
+### Scalable code generation — no artificial task cap
+
+Code-generation capacity is not the bottleneck and must not be artificially capped by a fixed number of implementation tasks. Once architecture and contracts are clear, the Orchestrator may create as many independent, well-specified coding packages as available tools/agents can safely execute.
+
+Each package must identify capability and user outcome, bounded-context owner, architecture/ADR reference, contract IDs and versions, canonical data ownership, dependencies, permitted files, shared-file conflicts, risk/approval class, acceptance criteria, tests and integration instructions.
+
+Parallelise independent backend, frontend, data, test, documentation and adapter work aggressively. Serialise changes to shared schemas, canonical contracts, auth policy, route registries and other high-collision files. Generated output is a candidate component—not integrated product code—until it satisfies the approved contract, passes compatibility and end-to-end tests, receives required reviews and has exact-head CI evidence.
+
+**No artificial cap on code-generation tasks does not mean unrestricted repository writes, simultaneous conflicting edits, unlimited PRs, automatic merges, permission changes, production data access or release authority.** The maximum-two-open-PR rule and all founder approval gates remain unchanged.
+
+### Mandatory integration and completion gates
+
+A component can be accepted only when:
+1. it matches the approved contract and owning-context invariants;
+2. authentication, server-side authorization and object/society/flat scope are enforced;
+3. duplicate, retry, concurrency, invalid input and partial-failure cases are safe;
+4. audit lineage, privacy and migration/rollback expectations are met;
+5. provider/consumer contract tests and relevant end-to-end regression tests pass;
+6. independent exact-head review and exact-head CI are recorded where required;
+7. its release state is accurately labelled (branch, PR, merged, demo, pilot or production).
+
+Measure verified integrated user journeys, contract coverage, integration lead time/rework, regressions and exact-head assurance—not generated lines of code or agent count.
+
+### Required architecture pack
+
+The authoritative working pack is:
+- [Central Architecture & Integration Blueprint](central-architecture-and-integration-blueprint.md)
+- [Core capability register](core-capability-register.md)
+- [Engineering operating model](engineering-operating-model.md)
+- [Engineering task contract](templates/engineering-task-contract.md)
+
+These documents must be reconciled with the actual current code before contracts are declared implemented. Documentation is not proof of runtime capability.
+
 ## 3. Repository and security protocol
 
 - Repository: https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms
