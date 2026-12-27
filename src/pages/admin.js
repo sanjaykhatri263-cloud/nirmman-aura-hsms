@@ -5,7 +5,7 @@ import { addDays, fyOf, istDate } from '../dates.js';
 import { many, one, run, transaction } from '../db.js';
 import { documentCompleteness } from '../documents.js';
 import { openingBalanceControlSnapshot } from '../opening-balance-control.js';
-import { bankPeriodSnapshot } from '../bank-reconciliation.js';
+import { bankPeriodContinuitySnapshot, bankPeriodSnapshot } from '../bank-reconciliation.js';
 import { badge, card, field, fmtDate, fmtDateTime, fmtPeriod, form, html, inr, table, toneFor } from '../html.js';
 import { HttpError } from '../http.js';
 import { maskRecipient } from '../notify.js';
@@ -153,6 +153,7 @@ function overview(r) {
   const bankPeriodUnreviewed = bankPeriods.filter((period) => !period.reviewed_by).length;
   const bankPeriodExceptions = bankPeriodChecks.filter((snapshot) => !snapshot?.balanced).length;
   const unmatchedBankLines = one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n;
+  const bankContinuity = bankPeriodContinuitySnapshot(db);
 
   // Three closed/open monthly periods are shown from the same live bill and receipt tables.
   const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
@@ -295,6 +296,9 @@ function overview(r) {
               <li><strong>${bankPeriodUnreviewed}</strong><span>periods not independently reviewed</span></li>
               <li><strong>${bankPeriodExceptions}</strong><span>periods with arithmetic difference or no lines</span></li>
               <li><strong>${unmatchedBankLines}</strong><span>unmatched statement lines across imported records</span></li>
+              <li><strong>${bankContinuity.differences}</strong><span>contiguous periods where next opening differs from prior closing</span></li>
+              <li><strong>${bankContinuity.gaps}</strong><span>period pairs with missing dates; continuity not assessed</span></li>
+              <li><strong>${bankContinuity.matches}</strong><span>contiguous period pairs with matching balances</span></li>
               <li><strong>${bankPeriods.length-bankPeriodUnreviewed}</strong><span>periods marked independently reviewed</span></li>
             </ul>
             <a href="/admin/bank-reconciliation">Inspect statement periods and lines ↗</a>
