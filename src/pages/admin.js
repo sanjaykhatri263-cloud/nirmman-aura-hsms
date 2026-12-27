@@ -169,15 +169,15 @@ function overview(r) {
 
   // Action-first cockpit: concise, role-filtered signals linked to authoritative registers.
   const nextActions = [
-    { count: pendingApprovals, href: '/admin/approvals', title: 'Approvals waiting', detail: 'A second authorised officer needs to review these items.', permission: 'approval.request', action: 'Review approvals' },
-    { count: docsWaiting, href: '/admin/documents', title: 'Documents waiting for review', detail: 'Check the source document before marking it verified.', permission: 'document.review', action: 'Review documents' },
-    { count: openRequests, href: '/admin/requests', title: 'Member requests open', detail: 'A member is waiting for an update or resolution.', permission: 'admin.view', action: 'Open service desk' },
-    { count: overdueActions, href: '/admin/actions', title: 'Committee actions overdue', detail: 'Confirm the owner, progress and revised next step.', permission: 'admin.view', action: 'Open action tracker' },
-    { count: serviceDue, href: '/admin/asset-lifecycle', title: 'Asset services due soon', detail: 'Check the service schedule and supporting evidence.', permission: 'admin.view', action: 'Review asset services' },
-    { count: ownershipUnverified, href: '/admin/ownership', title: 'Ownership records awaiting verification', detail: 'Compare the evidence reference before confirming ownership.', permission: 'admin.view', action: 'Review ownership' },
-    { count: unmatchedBankLines, href: '/admin/bank-reconciliation', title: 'Bank statement lines unmatched', detail: 'Compare date, amount, reference and source evidence; do not force a match.', permission: 'admin.view', action: 'Review bank lines' },
-    { count: one(db, "SELECT COUNT(*) n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today).n, href: '/admin/billing', title: 'Bills past their due date', detail: 'Review member-wise balances and any payment evidence received.', permission: 'admin.view', action: 'Review overdue bills' },
-  ].filter((item) => item.count > 0 && can(r.user, item.permission));
+    { count: pendingApprovals, href: '/admin/approvals', title: 'Approvals waiting', detail: 'A second authorised officer needs to review these items.', permission: 'approval.request', roles: ['CHAIRMAN', 'SECRETARY', 'TREASURER'], action: 'Review approvals' },
+    { count: docsWaiting, href: '/admin/documents', title: 'Documents waiting for review', detail: 'Check the source document before marking it verified.', permission: 'document.review', roles: ['CHAIRMAN', 'SECRETARY'], action: 'Review documents' },
+    { count: openRequests, href: '/admin/requests', title: 'Member requests open', detail: 'A member is waiting for an update or resolution.', permission: 'admin.view', roles: ['CHAIRMAN', 'SECRETARY'], action: 'Open service desk' },
+    { count: overdueActions, href: '/admin/actions', title: 'Committee actions overdue', detail: 'Confirm the owner, progress and revised next step.', permission: 'admin.view', roles: ['CHAIRMAN', 'SECRETARY'], action: 'Open action tracker' },
+    { count: serviceDue, href: '/admin/asset-lifecycle', title: 'Asset services due soon', detail: 'Check the service schedule and supporting evidence.', permission: 'admin.view', roles: ['CHAIRMAN', 'SECRETARY', 'TREASURER'], action: 'Review asset services' },
+    { count: ownershipUnverified, href: '/admin/ownership', title: 'Ownership records awaiting verification', detail: 'Compare the evidence reference before confirming ownership.', permission: 'admin.view', roles: ['CHAIRMAN', 'SECRETARY'], action: 'Review ownership' },
+    { count: unmatchedBankLines, href: '/admin/bank-reconciliation', title: 'Bank statement lines unmatched', detail: 'Compare date, amount, reference and source evidence; do not force a match.', permission: 'admin.view', roles: ['CHAIRMAN', 'TREASURER'], action: 'Review bank lines' },
+    { count: one(db, "SELECT COUNT(*) n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today).n, href: '/admin/billing', title: 'Bills past their due date', detail: 'Review member-wise balances and any payment evidence received.', permission: 'admin.view', roles: ['CHAIRMAN', 'TREASURER'], action: 'Review overdue bills' },
+  ].filter((item) => item.count > 0 && can(r.user, item.permission) && item.roles.includes(r.user.role));
   nextActions.sort((a,b) => b.count-a.count || a.title.localeCompare(b.title));
 
   const jobRows = Object.entries(status.jobs).map(([name, j]) => [
@@ -200,7 +200,7 @@ function overview(r) {
     SECRETARY: [
       metric('/admin/requests', 'Member requests open', String(openRequests), 'Awaiting society action', openRequests ? 'warn' : 'good'),
       metric('/admin/documents', 'Documents to review', String(docsWaiting), 'Uploaded; not yet verified', docsWaiting ? 'warn' : 'good'),
-      metric('/admin/compliance', 'Compliance signals', String(alerts.length), 'Current 30-day review window', alerts.length ? 'warn' : 'good'),
+      metric('/admin/compliance', 'Compliance signals surfaced', String(alerts.length), 'Up to 12 shown here; open the register for the full list', alerts.length ? 'warn' : 'good'),
       metric('/admin/compliance', 'Expiring records surfaced', String(expiries.length), 'Up to 12 shown here; open the register for the full list', expiries.length ? 'warn' : 'good'),
       metric('/admin/ownership', 'Ownership checks pending', String(ownershipUnverified), 'Evidence not yet verified', ownershipUnverified ? 'warn' : 'good'),
       metric('/admin/actions', 'Committee actions overdue', String(overdueActions), 'Past their recorded due date', overdueActions ? 'bad' : 'good'),
@@ -241,7 +241,7 @@ function overview(r) {
           <div><strong>${item.title}</strong> · ${badge(String(item.count), 'warn')}
             <p class="muted">${item.detail}</p></div>
           <p><a class="button" href="${item.href}">${item.action} ↗</a></p>
-        </article>`)}</div>` : html`<p><strong data-en="No open action signals in the current checks." data-mr="सध्याच्या तपासणीत कोणतीही प्रलंबित कृती आढळली नाही.">No open action signals in the current checks.</strong> <span class="muted">This does not certify that all records or obligations are complete.</span></p>`}
+        </article>`)}</div>` : html`<p><strong data-en="No priority actions for your role in the current checks." data-mr="सध्याच्या तपासणीत कोणतीही प्रलंबित कृती आढळली नाही.">No open action signals in the current checks.</strong> <span class="muted">This does not certify that all records or obligations are complete.</span></p>`}
         <p class="muted" data-en="These are workflow signals, not findings of wrongdoing or proof of legal or accounting compliance." data-mr="हे कामकाजासाठीचे संकेत आहेत; गैरव्यवहाराचा निष्कर्ष किंवा कायदेशीर/लेखांकन अनुपालनाचा पुरावा नाहीत.">These are workflow signals, not findings of wrongdoing or proof of legal or accounting compliance.</p>
       </section>
 
