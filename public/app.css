@@ -1874,3 +1874,23 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 .cb-utility-month span {font-weight:750;color:var(--ink,#0b1b3a);}
 .cb-utility-month small {color:var(--muted,#52627a);}
 @media(max-width:620px){.cb-utility-chart{gap:8px;}.cb-utility-month strong{font-size:.76rem;}.cb-utility-bar-wrap{height:90px;}}
+
+
+/* Executive overview: prioritise live signals before role-specific tool discovery. */
+.executive-overview { max-width: 1480px; margin-inline: auto; }
+.executive-overview > h1 { margin: 4px 0 6px; font-size: clamp(1.75rem, 3vw, 2.35rem); letter-spacing: -.035em; }
+.executive-overview > h1 + .muted { margin-bottom: 20px; font-size: .94rem; }
+.executive-overview > .notice[aria-labelledby="next-actions-title"] { padding: clamp(16px, 2.4vw, 24px); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 16px; background: var(--surface); box-shadow: 0 12px 30px rgb(11 27 58 / 6%); }
+.executive-overview > .notice[aria-labelledby="next-actions-title"] h2 { margin-top: 4px; font-size: clamp(1.2rem, 2vw, 1.55rem); }
+.executive-overview > .grid-cards { gap: 14px; margin-block: 18px 24px; }
+.executive-overview > .grid-cards .card { min-height: 112px; padding: 16px 18px; border-radius: 14px; box-shadow: 0 5px 18px rgb(11 27 58 / 5%); }
+.executive-overview > .grid-cards .card-value { font-size: clamp(1.25rem, 2vw, 1.65rem); font-weight: 750; letter-spacing: -.025em; }
+.executive-overview .workspace-panel { margin-top: 24px; }
+.executive-overview .cb-analytics { align-items: stretch; }
+.executive-overview .cb-chart-panel { border-radius: 16px; }
+@media (max-width: 760px) {
+  .executive-overview > .notice[aria-labelledby="next-actions-title"] { padding: 15px; }
+  .executive-overview .cb-analytics { grid-template-columns: minmax(0, 1fr); }
+  .executive-overview .cb-chart-heading { flex-wrap: wrap; }
+  .executive-overview .cb-chart-heading a { white-space: normal; }
+}
