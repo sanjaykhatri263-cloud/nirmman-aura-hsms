@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at Stage A review reconciliation: `45ea9e032fb98c6f855a43f97c17421ebb2f3592` (docs-only review record and runner design correction; exact-head CI/Pages verification pending).
+- Current main at Stage A review reconciliation: `b2fbbafacdf1fd646c6da5b886d56d3c837d856c` (docs-only review record, design correction and queue reconciliation; exact-head CI/Pages verification pending).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
