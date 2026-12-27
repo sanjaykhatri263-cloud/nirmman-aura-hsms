@@ -31,6 +31,19 @@ const SPECS = {
   },
 };
 
+const TEMPLATE_ONLY = Object.freeze({
+  SOCIETY: Object.freeze({
+    headers: ['society_name','legal_form','registration_number','registered_address','financial_year_start_month','registered_bye_laws_reference','source_reference','notes'],
+    sample: ['DEMO HOUSING SOCIETY','COOPERATIVE_HOUSING_SOCIETY','DEMO-REG-0001','Sample address only','4','BYE-LAWS-REF-DEMO','HANDOVER-DOC-001','Synthetic sample only; confirm legal form and registered records'],
+    filename: 'clearblock-society-profile-template.csv',
+  }),
+  OPENING_BALANCES: Object.freeze({
+    headers: ['financial_year','account_code','account_name','debit_inr','credit_inr','flat_wing','flat_number','source_reference','notes'],
+    sample: ['2026-27','DEMO-1000','Demo clearing account','1000.00','','','','CA-WORKPAPER-DEMO','Synthetic sample only; not approved for posting'],
+    filename: 'clearblock-opening-balances-review-template.csv',
+  }),
+});
+
 function parseCsv(source) {
   const rows=[]; let row=[], cell='', quoted=false;
   for(let i=0;i<source.length;i+=1){
@@ -51,10 +64,12 @@ const validDate=v=>!v || /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.par
 function template(r) {
   requireUser(r,'maintenance.manage');
   const entity=String(r.url.searchParams.get('entity')||'VENDORS').toUpperCase();
-  const spec=SPECS[entity]; if(!spec) throw new UserError('Choose a supported register.');
+  const templateOnly=TEMPLATE_ONLY[entity];
+  const spec=SPECS[entity]||templateOnly;
+  if(!spec) throw new UserError('Choose a supported register.');
   const profile=String(r.url.searchParams.get('profile')||'canonical');
   if(entity==='FLATS'&&!['canonical','india_register'].includes(profile)) throw new UserError('Choose a supported flat template profile.');
-  const sample=entity==='VENDORS'
+  const sample=templateOnly ? null : entity==='VENDORS'
     ? {name:'Demo Lift Services',category:'Lift AMC',contact_person:'Demo Contact',phone:'9000000001',email:'vendor@example.invalid',notes:'Sample only'}
     : entity==='ASSETS'
       ? {name:'Demo Fire Pump',category:'Fire safety',location:'Basement',installed_on:'',warranty_until:'',service_interval_months:'',vendor_name:'',notes:'Sample only'}
@@ -62,13 +77,14 @@ function template(r) {
       ? {wing:'A',number:'101',name:'Demo Member',email:'member@example.invalid',phone:'9000000002',relation:'OWNER'}
       : {wing:'A',number:'101',floor:'1',carpet_sqft:'650',occupancy:'OWNER_OCCUPIED'};
   const flatIndiaHeaders=['building','flat_no','floor_no','carpet_area_sqft','occupancy_status'];
-  const headers=entity==='FLATS'&&profile==='india_register'?flatIndiaHeaders:spec.headers;
-  const values=entity==='FLATS'&&profile==='india_register'
+  const headers=templateOnly ? templateOnly.headers : entity==='FLATS'&&profile==='india_register'?flatIndiaHeaders:spec.headers;
+  const values=templateOnly ? templateOnly.sample : entity==='FLATS'&&profile==='india_register'
     ? [sample.wing,sample.number,sample.floor,sample.carpet_sqft,sample.occupancy]
     : spec.headers.map(h=>sample[h]??'');
   const lines=[headers,values].map(a=>a.map(csvCell).join(',')).join('\\r\\n');
   const suffix=entity==='FLATS'&&profile==='india_register'?'-india-register':'';
-  sendDownload(r.res,{buffer:Buffer.from('\\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename:'clearblock-'+entity.toLowerCase()+suffix+'-migration-template.csv'});
+  const filename=templateOnly ? templateOnly.filename : 'clearblock-'+entity.toLowerCase()+suffix+'-migration-template.csv';
+  sendDownload(r.res,{buffer:Buffer.from('\\uFEFF'+lines,'utf8'),contentType:'text/csv; charset=utf-8',filename});
 }
 
 function migrationPage(r) {
@@ -92,7 +108,8 @@ function migrationPage(r) {
     </section>
     <h2>1 · Prepare a register</h2>
     <p>Download the matching template. Save Excel files as CSV UTF-8. Do not upload bank credentials, Aadhaar, PAN or personal identity documents.</p>
-    <p><a href="/admin/migration/template?entity=FLATS">Flat template (ClearBlock)</a> · <a href="/admin/migration/template?entity=FLATS&amp;profile=india_register">Flat template (Indian register)</a> · <a href="/admin/migration/template?entity=MEMBERS">Member intake template</a> · <a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a></p>
+    <p><a href="/admin/migration/template?entity=SOCIETY">Society / legal profile template</a> · <a href="/admin/migration/template?entity=FLATS">Flat template (ClearBlock)</a> · <a href="/admin/migration/template?entity=FLATS&amp;profile=india_register">Flat template (Indian register)</a> · <a href="/admin/migration/template?entity=MEMBERS">Member intake template</a> · <a href="/admin/migration/template?entity=VENDORS">Vendor template</a> · <a href="/admin/migration/template?entity=ASSETS">Asset template</a> · <a href="/admin/migration/template?entity=OPENING_BALANCES">Opening-balance review template</a> · <a href="/admin/bank-reconciliation/template">Bank statement CSV template</a></p>
+    <p class="notice">Society profile and opening-balance files are preparation/review templates only; they are not accepted by the apply workflow. Opening balances require CA-reviewed account mapping, source evidence, reconciliation and explicit approval before any posting feature is enabled. Bank statements use the separate bank-reconciliation importer and never create receipts, vouchers or journals.</p>
     <h2>2 · Stage and validate</h2>
     <form method="post" action="/admin/migration/stage" enctype="multipart/form-data" class="form">
       <input type="hidden" name="_csrf" value="${r.csrf}">
