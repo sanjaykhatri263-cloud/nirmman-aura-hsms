@@ -252,7 +252,7 @@ function overview(r) {
       <h2>Compliance: due or overdue within 30 days</h2>
       ${table(
         [{ label: 'Due' }, { label: 'Item' }, { label: 'Status' }, { label: 'Days', align: 'right' }],
-        alerts.map((a) => [fmtDate(a.due_on), a.title, severityBadge(a.severity), String(a.daysLeft)]),
+        alerts.map((a) => [fmtDate(a.due_on), a.title, severityBadge(a.severity), a.verificationRequired ? 'Verify first' : String(a.daysLeft)]),
         { empty: 'Nothing due or overdue in the next 30 days.' },
       )}
       <p><a href="/admin/compliance">Full compliance calendar</a></p>
