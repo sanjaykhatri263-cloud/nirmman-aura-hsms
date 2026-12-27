@@ -2036,9 +2036,9 @@ describe('society app', () => {
   test('route registry produces a complete authorization inventory with valid policy references', () => {
     const inventory = app.router.routes.map((route) => {
       const source = route.handler.toString();
-      const permissions = [...source.matchAll(/requireUser\\(\\s*r\\s*,\\s*(['"])([^'"]+)\\1/g)].map((match) => match[2]);
-      const hasAuthenticatedGuard = /requireUser\\(\\s*r\\s*[,)]/.test(source);
-      const supplemental = ['needFlat', 'ownDocument', 'readableDocument'].filter((name) => new RegExp('\\\\b' + name + '\\\\s*\\\\(').test(source));
+      const permissions = [...source.matchAll(/requireUser\(\s*r\s*,\s*(['"])([^'"]+)\1/g)].map((match) => match[2]);
+      const hasAuthenticatedGuard = /requireUser\(\s*r\s*[,)]/.test(source);
+      const supplemental = ['needFlat', 'ownDocument', 'readableDocument'].filter((name) => new RegExp('\\b' + name + '\\s*\\(').test(source));
       const access = route.opts.public ? 'public' : permissions.length ? 'permission' : hasAuthenticatedGuard ? 'authenticated' : supplemental.length ? 'supplemental' : 'missing';
       return {
         method: route.method,
