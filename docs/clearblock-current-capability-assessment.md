@@ -8,6 +8,9 @@
 
 **Accounting source-event specification:** [Accounting Source-to-Journal Specification](clearblock-accounting-source-event-mapping.md) maps existing source records to candidate journal event families and lists the CA/society decisions and approval gates still required. It is a design document, not an approved posting policy.
 
+
+**New benchmark specifications:** [Synthetic Payment-to-Bank Lifecycle Acceptance Pack](clearblock-payment-to-bank-synthetic-acceptance-pack.md) defines the end-to-end payment acceptance tests without live provider activation. [World-Class Dashboard, MIS and Reporting Benchmark](clearblock-dashboard-mis-reporting-benchmark.md) establishes role-based dashboards, reporting and evidence-lineage targets. These are specifications, not claims of implemented or tested functionality.
+
 ## 1. Executive finding
 
 ClearBlock has meaningful working society-management foundations: resident self-service, member statements and receipts, service requests, gate approvals, work orders, vendor/procurement workflows, governance records, audit history, backup controls and bank-statement matching.
