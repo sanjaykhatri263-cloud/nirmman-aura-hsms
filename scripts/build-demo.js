@@ -676,8 +676,9 @@ function landingPage({ office, member, gate, receipt }) {
 <a class="secondary" href="${relDir('', member)}">Resident / Member view</a>
 <a class="secondary" href="${relDir('', gate)}">Security / Gate view</a>
 <a class="secondary" href="${relDir('', receipt)}">Receipt verification</a>
+<a href="/sandbox/" style="background:#16865f">Open interactive product sandbox</a>
 </div>
-<div class="cb-note"><b>Demo only:</b> This is a static, illustrative copy with fabricated sample records. Forms do not save or send anything. It is not a live society system and must not be used for real transactions.</div>
+<div class="cb-note"><b>Demo only:</b> The original sample pages are read-only. The interactive product sandbox lets you create and change synthetic records in this browser. No real data or external messages are used.</div>
 <div class="cb-footer">Built for continuous audit discipline — not a guarantee of legal compliance or audit certification. Professional validation remains essential.</div>
 </main>
 <script src="/demo-pwa.js" defer></script>
@@ -705,13 +706,13 @@ const DEMO_PWA_JS = `(() => {
 `;
 
 const DEMO_SERVICE_WORKER = `const CACHE_NAME = "clearblock-demo-shell-v1";
-const SHELL = ["/", "/manifest.webmanifest", "/demo-pwa.js", "/icon-192.png", "/icon-512.png", "/static/app.css", "/static/app.js", "/static/clearblock-mark.svg"];
+const SHELL = ["/", "/manifest.webmanifest", "/demo-pwa.js", "/icon-192.png", "/icon-512.png", "/static/app.css", "/static/app.js", "/static/clearblock-mark.svg", "/sandbox/", "/sandbox/index.html", "/sandbox/sandbox.css", "/sandbox/app.js"];
 self.addEventListener("install", (event) => { event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("clearblock-demo-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (event) => {
   const request = event.request, url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  const allowed = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/manifest.webmanifest" || url.pathname === "/demo-pwa.js" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname.startsWith("/static/");
+  const allowed = url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/manifest.webmanifest" || url.pathname === "/demo-pwa.js" || url.pathname === "/icon-192.png" || url.pathname === "/icon-512.png" || url.pathname.startsWith("/static/") || url.pathname === "/sandbox/" || url.pathname.startsWith("/sandbox/");
   if (!allowed) return;
   event.respondWith(fetch(request).then((response) => { if (response.ok && response.type === "basic") caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone())); return response; }).catch(async () => (await caches.match(request)) || Response.error()));
 });
@@ -804,6 +805,7 @@ function writeSite(ctx, landing) {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
   cpSync(join(ROOT, 'public'), join(OUT, 'static'), { recursive: true });
+  cpSync(join(ROOT, 'public', 'sandbox'), join(OUT, 'sandbox'), { recursive: true });
   writeFileSync(join(OUT, 'static', 'demo.js'), DEMO_JS);
   writeFileSync(join(OUT, '.nojekyll'), '');
 
