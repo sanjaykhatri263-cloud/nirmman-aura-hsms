@@ -1,0 +1,73 @@
+# ClearBlock Delivery Queue
+
+**Last reconciled:** 27 December 2026  
+**Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
+**Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
+**Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
+
+> This is the persistent work ledger, not a claim that every item has been freshly re-tested. Refresh exact branch heads, CI and review evidence before acting.
+
+## Current baseline
+
+- Main before this ledger update: `a85bbf8e9c9b546dddfeabce8b326cc6458877c2`.
+- Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
+- Open PR limit: 2; currently occupied by #193 and #219.
+- Demo Render service previously reported live at commit `f4b743347a7f7d6f50f44a4974d1f4004975378f`; it has not been redeployed for the later documentation-only commits.
+- No production deployment or real-society data use is authorised.
+
+## Active queue
+
+| ID | Priority | Work item | Status | Dependency / gate |
+|---|---|---|---|---|
+| CB-001 | P0 | PR #193 chairman-only ERASURE/GRIEVANCE closure | Awaiting formal independent GitHub APPROVE on exact head `bdb23148caf27430efb6effc0b1319383d54c41f`; then founder merge approval | Security/permission gate; no merge before both |
+| CB-002 | P0 | PR #219 financial pilot remediation | Draft; independent review REQUEST CHANGES; six findings recorded | Split into narrow slices; founder decisions required for policy-dependent behaviour |
+| CB-003 | P0 | PR #208 seed roster privacy replacement | Parked/closed unmerged; reviewed head `b80a586fd048d4997d6c17cec68175ff795f4e3a` | Wait for PR slot; clean branch from current main; fresh scan/CI/review |
+| CB-004 | P1 | Establish autonomous engineering control tower and persistent ledger | Controller spec committed; queue now created | Continue operationalising protocol; no background runner claimed |
+| CB-005 | P1 | Implement first least-privilege agent/CI orchestration slice | Not started | Design and threat-model first; credentials, external model access and paid usage require explicit approval |
+| CB-006 | P1 | Complete pilot acceptance checklist (67 checks) | Not run | Version checklist; synthetic environment; do not mark unrun checks passed |
+| CB-007 | P1 | Backup/restore and operational assurance | Not verified for current pilot candidate | Isolated backup retrieval/restore, atomicity and recovery tests |
+| CB-008 | P2 | Browser/mobile/accessibility and end-to-end role journeys | Partially documented; current candidate not fully verified | Exact-head browser checks and accessibility evidence |
+| CB-009 | P2 | AI Society Companion first safe vertical slice | Architecture documented; implementation inventory required | Read-only, permission-filtered evidence retrieval; deterministic typed tools; AI-off fallback |
+| CB-010 | P2 | Multi-society SaaS/commercialisation readiness | Roadmap exists; production capability not established | Tenant isolation, deployment model, onboarding, support and commercial validation |
+| CB-011 | P2 | Product vision and pilot progress baseline | Recalculation required | Feature-level weighted inventory and versioned acceptance denominator |
+
+## Detailed blockers and acceptance conditions
+
+### CB-001 — PR #193
+- PR: https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/193
+- Branch: `fix/service-request-resolution-permission`
+- Reviewed head: `bdb23148caf27430efb6effc0b1319383d54c41f`
+- Recorded exact-head CI: push `52078988779`, PR `52078994186`, both success.
+- Independent technical review reported no Critical/High/Medium defects.
+- Missing gate: a different GitHub account must submit formal APPROVE on the exact current head. Recheck current head and CI first. Then seek founder merge approval.
+- Follow-up, not a merge blocker unless reclassified: add Secretary/Gate denial regression tests; consider duplicate concurrent resolution/audit behaviour.
+
+### CB-002 — PR #219
+- PR: https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/219
+- Branch: `pilot/three-day-bank-to-statement-acceptance`
+- Reviewed head: `018a93644f05e1640fb86725e5e81bf141feacc3`
+- Recorded exact-head CI: push `52072065858`, PR `52072070066`, both success.
+- Independent review: REQUEST CHANGES. High: annual-close cross-period continuity; opening-balance integrity and incomplete statement CSV. Medium: bank match corroboration/unmatch; account inventory parser; migration CSV formula injection. Low: contradictory test title.
+- Five founder/design questions are recorded in the PR description. Do not invent accounting, privacy or permission policy to unblock code.
+- Keep draft; 29 files / 1,462 changed lines in reviewed snapshot exceeds 400-line target. Split narrowly.
+
+### CB-003 — PR #208 privacy replacement
+- Original PR: https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/208
+- Reviewed head: `b80a586fd048d4997d6c17cec68175ff795f4e3a`
+- Independent review conditionally approved the privacy fix; current main still has the legacy roster seed exposure.
+- When a PR slot opens, create a clean replacement from current main, include only the reviewed fix, run fresh privacy scan and CI, obtain fresh independent formal approval, then founder approval to merge. Prefer squash merge. Preserve the parked branch.
+
+## Queue operating rules
+
+- Pick the highest-priority ready task. A blocked task does not stop unrelated safe work.
+- Keep at most two open PRs. Do not create a third.
+- No substantial direct pushes to main; docs-only operational ledger updates are permitted when safe.
+- Preserve parked branches and commits. No force-push or history rewrite.
+- Routine reversible work may proceed autonomously under the delivery policy.
+- Security/privacy, financial/accounting, migration/restore, real data, production, payments, external notifications, paid infrastructure, credentials and billing remain founder-gated.
+- Each completed task must record exact commit/PR, exact-head CI, independent review state, acceptance evidence and deployment status separately.
+- A merge is not a deployment; a demo deployment is not production readiness.
+
+## Change log
+
+- 2026-12-27: Added the autonomous engineering controller and persistent queue. This is documentation and process setup only; it does not activate a background agent or modify application behaviour.
