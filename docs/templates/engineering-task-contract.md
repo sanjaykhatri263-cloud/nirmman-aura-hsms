@@ -3,6 +3,17 @@
 Copy this template into an issue or implementation brief. A task is ready for coding only when the required fields are specific enough to test.
 
 ## Architecture and integration contract
+- **Functionality-map capability and acceptance outcome:**
+- **Code/integration master-plan section:**
+- **Existing source owners (exact modules/routes/tables/tests inspected):**
+- **New/changed code units (service/command/query/repository/migration/UI/job/adapter):**
+- **Authoritative table/state owner; forbidden cross-domain writes:**
+- **Producer/consumer interface shapes, versions and error contract:**
+- **Transaction boundary, idempotency, retry, concurrency and failure semantics:**
+- **Dependency DAG / stitch sequence:**
+- **Permitted file list / named shared-file owner / collision exclusions:**
+- **Read-model provenance and permission-filtering requirements:**
+- **Migration version source, compatibility and rollback/forward-recovery plan:**
 - **Product architecture / ADR reference:**
 - **Bounded context and authoritative data owner:**
 - **API / event contract IDs and versions:**
