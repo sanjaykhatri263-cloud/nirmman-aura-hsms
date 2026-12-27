@@ -59,7 +59,7 @@ function parseCsv(source) {
 }
 const csvCell=v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 const sha=buffer=>createHash('sha256').update(buffer).digest('hex');
-const validDate=v=>!v || /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v+'T00:00:00Z'));
+const validDate=v=>{if(!v)return true;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const date=new Date(v+'T00:00:00.000Z');return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===v;};
 
 function template(r) {
   requireUser(r,'maintenance.manage');
