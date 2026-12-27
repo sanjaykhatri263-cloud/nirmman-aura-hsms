@@ -49,17 +49,18 @@ Every competitor and ClearBlock build is assessed against the same categories. S
 
 | Category | Weight | What a strong product proves |
 |---|---:|---|
-| Resident and mobile experience | 12% | Common tasks are obvious, accessible, fast and usable without training |
-| Accounting and financial controls | 16% | Correct ledgers, double-entry, reconciliations, close controls and traceable corrections |
-| Payments and collections | 10% | Secure checkout, accurate receipts, idempotency, settlement matching and exception handling |
-| Gate, access and safety | 9% | Reliable visitor, delivery, staff and contractor workflows with offline and emergency fallbacks |
-| Maintenance and assets | 10% | Request-to-resolution ownership, service levels, work orders, asset history and preventive work |
-| Governance and procurement | 9% | Meetings, resolutions, approvals, quotations, contracts and decision-to-action traceability |
-| Compliance and audit evidence | 10% | Jurisdiction-aware applicability, source-backed obligations, evidence, review and audit history |
-| Privacy, security and resilience | 9% | Least privilege, tenant isolation, data minimisation, retention controls, backup and tested recovery |
-| AI and automation | 8% | Useful, grounded assistance that respects authority, permissions and human approval |
-| Integrations and extensibility | 4% | Documented APIs, reliable integrations, exportability and replaceable providers |
-| Global localisation and accessibility | 3% | Multiple languages, currencies, time zones and configurable legal/accounting rules |
+| Resident and mobile experience | 10% | Common tasks are obvious, accessible, fast and usable without training |
+| Accounting and financial controls | 15% | Correct ledgers, double-entry, reconciliations, close controls and traceable corrections |
+| Payments and collections | 9% | Secure checkout, accurate receipts, idempotency, settlement matching and exception handling |
+| Gate, access and safety | 8% | Reliable visitor, delivery, staff and contractor workflows with offline and emergency fallbacks |
+| Maintenance and assets | 9% | Request-to-resolution ownership, service levels, work orders, asset history and preventive work |
+| Governance and procurement | 8% | Meetings, resolutions, approvals, quotations, contracts and decision-to-action traceability |
+| Compliance and audit evidence | 9% | Jurisdiction-aware applicability, source-backed obligations, evidence, review and audit history |
+| Privacy, security and resilience | 8% | Least privilege, tenant isolation, data minimisation, retention controls, backup and tested recovery |
+| AI and automation | 7% | Useful, grounded assistance that respects authority, permissions and human approval |
+| Integrations and extensibility | 3% | Documented APIs, reliable integrations, exportability and replaceable providers |
+| Global localisation and accessibility | 2% | Multiple languages, currencies, time zones and configurable legal/accounting rules |
+| **Dashboard, MIS and reporting quality** | **12%** | Role-based decision workspaces, reliable metrics, drill-down lineage, saved/scheduled reports, portfolio analytics and safe exports |
 
 ### Scoring method
 
@@ -78,7 +79,7 @@ Weights are the initial ClearBlock priorities and may be changed only through a 
 
 ## 4. The workflow bake-off
 
-A benchmark is valid only when the same task is attempted in each product. Start with these 15 tasks:
+A benchmark is valid only when the same task is attempted in each product. Start with these 20 tasks:
 
 1. A new resident joins, proves the required relationship, receives the correct access and sees only permitted information.
 2. A resident finds the amount due, understands the bill, pays and obtains a verifiable receipt.
@@ -95,6 +96,11 @@ A benchmark is valid only when the same task is attempted in each product. Start
 13. A manager handles a privacy request with identity verification, scope, legal hold checks and recorded outcome.
 14. A service outage or network interruption occurs at the gate; staff can continue safely and reconcile queued events later.
 15. A community changes jurisdiction, financial year or legal form; the system does not silently reuse the wrong statutory or accounting rules.
+16. A chairperson identifies overdue decisions, opens the source resolution and assigns the next action from the dashboard.
+17. A treasurer drills from a collection KPI through receipt, allocation and member statement, with the period and denominator visible.
+18. An auditor traces a report total to source rows, approvals and evidence, while restricted records remain inaccessible.
+19. A manager saves a filtered report, reruns it for another period and exports it without formula injection or silent truncation.
+20. A portfolio manager compares communities using consistent metric definitions and can drill into only the communities they are authorised to access.
 
 For each task, capture clicks/taps, time, training needed, failed attempts, manual re-entry, missing evidence, permission errors, accessibility barriers and recovery from mistakes. Test on a low-end Android phone as well as desktop. Do not compare screenshots alone.
 
@@ -108,6 +114,16 @@ These are target standards, not claims that the current product already meets th
 - Forms explain why information is requested, who can see it and what happens next.
 - Mobile layouts work at narrow widths, with readable text, keyboard support, screen-reader labels, sufficient contrast and reduced-motion support.
 - Marathi and English are supported without breaking layout; future languages must not require a code rewrite.
+
+### Dashboard, MIS and reporting
+- Role-based dashboards put the user's highest-priority decisions and next actions first.
+- Every KPI shows its definition, period, scope, denominator where relevant, freshness and completeness.
+- Every aggregate drills through to authorised source records and evidence without losing filter context.
+- Distinguish zero, missing, stale, incomplete and not-applicable data; never turn missing data into a green zero.
+- Provide saved report definitions, filters, grouping, comparison periods, safe exports and audited report access.
+- Large reports show progress, cancellation, row limits and failure states; no silent truncation.
+- Portfolio comparisons use common metric definitions and strict tenant boundaries.
+- Trial balance, budget-vs-actual and statutory financial statements remain unavailable until their ledger, policy and professional-review prerequisites are met.
 
 ### Accounting and payments
 - Posted journals balance to the smallest currency unit; drafts cannot silently affect reports.
@@ -192,14 +208,15 @@ Do not move a capability to “done” because a screen exists. Use these states
 | P0 | Build competitor evidence register | One row per product/category/task/source/date | Every scored observation has traceable evidence |
 | P0 | Map current ClearBlock capabilities | PLANNED / BUILT / TESTED / REVIEWED / PILOT / DEPLOYED | Exact files, tests and commit references |
 | P0 | Run resident and treasurer usability tests | Recorded task scripts and friction log using synthetic data | Time, steps, failures and fixes |
-| P1 | Accounting workflow bake-off | Billing-to-bank-to-ledger test pack | Balanced journals, idempotency and reconciliation evidence |
+| P1 | Payment-to-bank lifecycle | Synthetic intent-to-settlement acceptance pack | Verified events, idempotency, receipt/settlement separation and exception evidence |
+| P1 | Dashboard, MIS and reporting benchmark | Role-based dashboard and report acceptance catalogue | Metric lineage, drill-down, filters, exports, freshness and portfolio isolation |
 | P1 | Gate and maintenance bake-off | Visitor and complaint-to-resolution test pack | Offline, permission and audit evidence |
 | P1 | Privacy/security comparison | Threat and control matrix | Independent findings and remediation |
 | P2 | Jurisdiction-pack specification | India/Maharashtra pack plus global template | Source and professional-review fields enforced |
 | P2 | AI task evaluation | Grounded read-only and draft workflow test set | No unauthorised data or consequential action |
 | P3 | Global customer discovery | Interviews across at least three legal/community models | Validated needs, not assumptions |
 
-**Immediate next engineering increment:** complete the P0 evidence register and current-capability map before selecting the next feature. The first output should show where ClearBlock is already strong, where it is incomplete, and which three workflow gaps matter most. Do not claim a global competitive position until the bake-off has been run.
+**Immediate next engineering increments:** execute the synthetic payment-to-bank acceptance pack and build the dashboard/MIS/reporting truth layer. Benchmark both against the same global competitor task scripts. Do not claim a global competitive position until the bake-off has been run.
 
 ---
 
