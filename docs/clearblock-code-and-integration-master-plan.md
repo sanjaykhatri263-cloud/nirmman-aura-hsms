@@ -335,3 +335,38 @@ This plan does not authorise:
 - [Mandatory Multi-AI Engineering Operating Model](MULTI-AI-ENGINEERING-OPERATING-MODEL.md)
 - [Core Product Delivery Charter](engineering-operating-model.md)
 - [Engineering Task Contract](templates/engineering-task-contract.md)
+
+
+## 14. Live integration audit delta — 27 December 2026
+
+This section records a source-backed finding discovered while revalidating the current integration candidate. It is an author-side integration audit, not an independent review or finance/legal sign-off.
+
+### PR #219 — bank statement period coverage is not enforced by annual close
+
+- PR: [#219 — synthetic bank-to-member statement pilot](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/pull/219)
+- Branch: `pilot/three-day-bank-to-statement-acceptance`
+- Audited head: `6ef4901ab8ae9a9553c59a0bf036452aeee1ef0d`
+- Base: `main` at `4225fa38f318d971758560f4e6a1af5516e295ae`
+- Exact-head CI: push run `51922083241` and PR run `51932954330` completed successfully; an additional push run `51948865618` is recorded as successful on the same SHA.
+- Formal submitted reviews: none at the time of this audit. PR remains draft and unmerged.
+
+**Observed implementation gap:** in `src/financial-close.js`, `controls()` counts financial-year statement lines and unmatched lines, then marks BANK_MATCHING PASS whenever there is at least one line and no unmatched line. The annual-close snapshot gate consumes that status. It does not itself establish that each line is covered by a `bank_statement_periods` row for the same account, that every relevant period has an independent reviewer, or that each period's opening + credits − debits equals its recorded closing balance.
+
+**Specification conflict:** `docs/pilot-readiness-pack.md` says the bank reconciliation close requires complete imported-line period coverage, zero unmatched lines and independent review of every relevant period. The code-level annual-close control does not currently prove all of those conditions. A green CI run does not close this control gap.
+
+**Required implementation and regression sequence before review-ready status:**
+1. Define the exact period/account coverage query using the existing statement-line and statement-period schema; handle inclusive date boundaries and overlapping periods without double-counting.
+2. Mark BANK_MATCHING EXCEPTION when any in-period line is uncovered, any relevant period is unreviewed or self-reviewed, any period balance equation fails, or any line remains unmatched.
+3. Keep these failure reasons separately counted and visible in the control detail so a zero-unmatched count cannot mask missing period evidence.
+4. Add synthetic regressions for no period, partial coverage, wrong-account coverage, boundary dates, overlapping periods, unreviewed period, maker reviewing own period, unbalanced period, fully covered/reviewed balanced periods, and unmatched lines.
+5. Ensure annual-close snapshot preparation fails closed for every incomplete case; verify exports cannot label an incomplete snapshot ready.
+6. Re-run focused tests and the full suite on the new exact head, then obtain an independent review of the corrected exact SHA.
+
+**Integration disposition:** keep PR #219 draft and unmerged until the gate is corrected and independently reviewed. This correction enforces the pilot's already-written evidence requirement; it must not invent accounting classifications, alter bank balances, post journals, create receipts or change financial policy. Any expansion into those areas remains under the existing founder/qualified-professional approval gates.
+
+### Current integration constraints
+
+- The two open PR slots remain occupied by #193 and #219 (2/2); do not open a third PR.
+- Resolve #219's bank-close gate and independent review before selecting a migration successor or starting another shared `src/db.js` migration.
+- Keep shared schema, `src/app.js`, `src/auth.js` and `tests/app.test.js` single-owner/serial.
+- Antigravity has been assigned a read-only review of #219 followed by #193, and a separate challenge of this implementation plan. Assignment is not evidence of execution; record reviewer identity, exact SHA and findings only when an actual review response is received.
