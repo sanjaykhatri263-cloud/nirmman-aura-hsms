@@ -140,6 +140,9 @@ function overview(r) {
   const expiries = expiryRadar(db, today).slice(0, 12);
   const status = systemStatus(r.c);
   const problems = alertsFor(status);
+  const closePulse = one(db, `SELECT p.financial_year, p.status,
+      (SELECT COUNT(*) FROM financial_close_tasks t WHERE t.period_id=p.id AND t.status NOT IN ('COMPLETED','NOT_APPLICABLE')) AS open_tasks
+    FROM financial_close_periods p ORDER BY p.financial_year DESC, p.id DESC LIMIT 1`);
 
   // Three closed/open monthly periods are shown from the same live bill and receipt tables.
   const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
@@ -227,6 +230,15 @@ function overview(r) {
               <li><strong>${inr(overdue)}</strong><span>overdue bill balance</span></li>
             </ul>
             <a href="/admin/bank-reconciliation">Review bank reconciliation ↗</a>
+          </article>
+          <article class="executive-health-card">
+            <span class="executive-health-label">YEAR-END CONTROL</span><h3>Annual close · readiness</h3>
+            <ul>
+              <li><strong>${closePulse ? closePulse.financial_year : 'Not set up'}</strong><span>latest financial year workspace</span></li>
+              <li><strong>${closePulse ? closePulse.open_tasks : '—'}</strong><span>checklist items still open</span></li>
+              <li><strong>${closePulse ? closePulse.status.replaceAll('_',' ') : 'Not started'}</strong><span>workflow status, not audit certification</span></li>
+            </ul>
+            <a href="/admin/financial-close">Open annual close workspace ↗</a>
           </article>
           <article class="executive-health-card">
             <span class="executive-health-label">MEMBER SERVICE</span><h3>Secretary · responsiveness</h3>
