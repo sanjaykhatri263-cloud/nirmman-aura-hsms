@@ -115,3 +115,43 @@ test('bank account scope is explicit, de-duplicated and compared with recorded a
   assert.equal(result.status,'EXCEPTION');
   assert.match(result.issues.join(' '),/Reserve account: no statement periods recorded/);
 });
+
+
+test('account inventory parsing normalizes tabs and repeated whitespace', () => {
+  assert.deepEqual(parseDeclaredBankAccounts('Accounts:\tCurrent   account; Reserve account'), ['Current account', 'Reserve account']);
+});
+
+test('annual bank control rejects overlapping statement periods even when one spans the full year', () => {
+  const common = {account_label:'Current account',opening_paise:100,closing_paise:100,debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,reviewed_by:2,created_by:1};
+  const result = assessBankYearCoverage({
+    from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
+    periods:[
+      {...common,from_on:'2026-04-01',to_on:'2027-03-31'},
+      {...common,from_on:'2026-12-01',to_on:'2027-01-31'}
+    ],
+    scopeEvidenceRecorded:true
+  });
+  assert.equal(result.status,'EXCEPTION');
+  assert.match(result.issues.join(' '),/overlapping statement periods/);
+});
+
+test('annual bank control rejects maker self-review even when the period is balanced', () => {
+  const result = assessBankYearCoverage({
+    from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
+    periods:[{account_label:'Current account',from_on:'2026-04-01',to_on:'2027-03-31',opening_paise:100,closing_paise:100,debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,created_by:7,reviewed_by:7}],
+    scopeEvidenceRecorded:true
+  });
+  assert.equal(result.status,'EXCEPTION');
+  assert.match(result.issues.join(' '),/performed by the period maker/);
+});
+
+test('annual bank control rejects observed activity outside the declared account inventory', () => {
+  const result = assessBankYearCoverage({
+    from_on:'2026-04-01',to_on:'2027-03-31',accounts:['Current account'],
+    observedAccounts:['Current account','Unlisted reserve account'],
+    periods:[{account_label:'Current account',from_on:'2026-04-01',to_on:'2027-03-31',opening_paise:100,closing_paise:100,debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,created_by:1,reviewed_by:2}],
+    scopeEvidenceRecorded:true
+  });
+  assert.equal(result.status,'EXCEPTION');
+  assert.match(result.issues.join(' '),/not included in the declared account inventory/);
+});
