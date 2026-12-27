@@ -224,6 +224,7 @@ function overview(r) {
     ],
   };
   const roleMetrics = stakeholderMetrics[r.user.role] ?? [];
+  const showFinanceAnalytics = ['CHAIRMAN', 'TREASURER', 'AUDITOR'].includes(r.user.role);
 
   render(r, {
     title: 'Overview',
@@ -255,17 +256,19 @@ function overview(r) {
       </section>
 
       <section class="cb-analytics" aria-label="Society performance charts">
-        <article class="panel cb-chart-panel">
+        ${showFinanceAnalytics ? html`
+<article class="panel cb-chart-panel">
           <div class="cb-chart-heading"><div><p class="eyebrow">FINANCE · LAST THREE MONTHS</p><h2>Assessment & collection trend</h2><p class="muted">Monthly bills raised compared with maintenance receipts cleared in the same month.</p></div><a href="/admin/collection-performance">View collection detail ↗</a></div>
           <div class="cb-chart-legend"><span><i class="cb-dot cb-dot-billed"></i>Assessment billed</span><span><i class="cb-dot cb-dot-collected"></i>Maintenance collected</span></div>
           <div class="cb-trend-chart" role="img" aria-label="Three month comparison of maintenance bills and receipts">
-            ${monthlyTrend.map((item) => html`<div class="cb-trend-month"><div class="cb-trend-bars">
+            ${monthlyTrend.map((item) => html\`<div class="cb-trend-month"><div class="cb-trend-bars">
               <div class="cb-trend-bar cb-bar-billed" style="height:${analyticsBar(item.billed, trendMaximum)}%" title="Billed: ${inr(item.billed)}"><span>${inr(item.billed)}</span></div>
               <div class="cb-trend-bar cb-bar-collected" style="height:${analyticsBar(item.collected, trendMaximum)}%" title="Collected: ${inr(item.collected)}"><span>${inr(item.collected)}</span></div>
-            </div><strong>${item.period}</strong></div>`)}
+            </div><strong>${item.period}</strong></div>\`)}
           </div>
           <p class="cb-chart-footnote">Amounts are calculated from recorded bills and cleared receipts; a receipt is not automatically matched to a particular month’s bill.</p>
         </article>
+` : ''}
         <article class="panel cb-chart-panel">
           <div class="cb-chart-heading"><div><p class="eyebrow">OPERATIONS · SAME PERIOD</p><h2>Activity at a glance</h2><p class="muted">Recorded activity across connected registers.</p></div></div>
           <div class="cb-horizontal-chart">
