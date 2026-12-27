@@ -166,16 +166,16 @@ function overview(r) {
 
   // Action-first cockpit: concise, role-filtered signals linked to authoritative registers.
   const nextActions = [
-    { count: pendingApprovals, href: '/admin/approvals', title: 'Approvals waiting', detail: 'A second authorised officer needs to review these items.', permission: 'approval.request', action: 'Review approvals' },
-    { count: docsWaiting, href: '/admin/documents', title: 'Documents waiting for review', detail: 'Check the source document before marking it verified.', permission: 'document.review', action: 'Review documents' },
-    { count: openRequests, href: '/admin/requests', title: 'Member requests open', detail: 'A member is waiting for an update or resolution.', permission: 'admin.view', action: 'Open service desk' },
-    { count: overdueActions, href: '/admin/actions', title: 'Committee actions overdue', detail: 'Confirm the owner, progress and revised next step.', permission: 'admin.view', action: 'Open action tracker' },
-    { count: serviceDue, href: '/admin/asset-lifecycle', title: 'Asset services due soon', detail: 'Check the service schedule and supporting evidence.', permission: 'admin.view', action: 'Review asset services' },
-    { count: one(db, "SELECT COUNT(*) n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n, href: '/admin/ownership', title: 'Ownership records awaiting verification', detail: 'Compare the evidence reference before confirming ownership.', permission: 'admin.view', action: 'Review ownership' },
-    { count: one(db, "SELECT COUNT(*) n FROM bank_statement_lines WHERE match_type IS NULL").n, href: '/admin/bank-reconciliation', title: 'Bank statement lines unmatched', detail: 'Compare date, amount, reference and source evidence; do not force a match.', permission: 'admin.view', action: 'Review bank lines' },
-    { count: one(db, "SELECT COUNT(*) n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today).n, href: '/admin/billing', title: 'Bills past their due date', detail: 'Review member-wise balances and any payment evidence received.', permission: 'admin.view', action: 'Review overdue bills' },
+    { count: pendingApprovals, attention: 'Review', priority: 2, tone: 'warn', href: '/admin/approvals', title: 'Approvals waiting', detail: 'A second authorised officer needs to review these items.', permission: 'approval.request', action: 'Review approvals' },
+    { count: docsWaiting, attention: 'Review', priority: 2, tone: 'warn', href: '/admin/documents', title: 'Documents waiting for review', detail: 'Check the source document before marking it verified.', permission: 'document.review', action: 'Review documents' },
+    { count: openRequests, attention: 'Open', priority: 3, tone: 'info', href: '/admin/requests', title: 'Member requests open', detail: 'A member is waiting for an update or resolution.', permission: 'admin.view', action: 'Open service desk' },
+    { count: overdueActions, attention: 'Past due', priority: 1, tone: 'bad', href: '/admin/actions', title: 'Committee actions overdue', detail: 'Confirm the owner, progress and revised next step.', permission: 'admin.view', action: 'Open action tracker' },
+    { count: serviceDue, attention: 'Due soon', priority: 3, tone: 'info', href: '/admin/asset-lifecycle', title: 'Asset services due soon', detail: 'Check the service schedule and supporting evidence.', permission: 'admin.view', action: 'Review asset services' },
+    { count: one(db, "SELECT COUNT(*) n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n, attention: 'Review', priority: 2, tone: 'warn', href: '/admin/ownership', title: 'Ownership records awaiting verification', detail: 'Compare the evidence reference before confirming ownership.', permission: 'admin.view', action: 'Review ownership' },
+    { count: one(db, "SELECT COUNT(*) n FROM bank_statement_lines WHERE match_type IS NULL").n, attention: 'Review carefully', priority: 2, tone: 'warn', href: '/admin/bank-reconciliation', title: 'Bank statement lines unmatched', detail: 'Compare date, amount, reference and source evidence; do not force a match.', permission: 'admin.view', action: 'Review bank lines' },
+    { count: one(db, "SELECT COUNT(*) n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today).n, attention: 'Past due', priority: 1, tone: 'bad', href: '/admin/billing', title: 'Bills past their due date', detail: 'Review member-wise balances and any payment evidence received.', permission: 'admin.view', action: 'Review overdue bills' },
   ].filter((item) => item.count > 0 && can(r.user, item.permission));
-  nextActions.sort((a,b) => b.count-a.count || a.title.localeCompare(b.title));
+  nextActions.sort((a,b) => a.priority-b.priority || b.count-a.count || a.title.localeCompare(b.title));
 
   const jobRows = Object.entries(status.jobs).map(([name, j]) => [
     name,
@@ -186,21 +186,59 @@ function overview(r) {
   render(r, {
     title: 'Overview',
     body: html`
+      <div class="executive-overview">
       <h1>Overview</h1>
       <p class="muted">${society.name} · financial year ${fy} · as on ${fmtDate(today)}</p>
-
-      ${workspacePanel(r.user)}
 
       <section class="notice" aria-labelledby="next-actions-title">
         <p class="eyebrow" data-en="YOUR NEXT BEST ACTIONS" data-mr="तुमची पुढील महत्त्वाची कामे">YOUR NEXT BEST ACTIONS</p>
         <h2 id="next-actions-title" data-en="What needs attention now" data-mr="आत्ता कोणत्या कामांकडे लक्ष द्यावे">What needs attention now</h2>
         <p class="muted" data-en="A short, prioritised list built from live registers. Open a record, check its evidence and then take the appropriate action." data-mr="नोंदवहीतील माहितीवर आधारित प्राधान्यक्रम. नोंद उघडा, पुरावा तपासा आणि मग योग्य कृती करा.">A short, prioritised list built from live registers. Open a record, check its evidence and then take the appropriate action.</p>
         ${nextActions.length ? html`<div class="checklist">${nextActions.slice(0,7).map((item) => html`<article class="action-card">
-          <div><strong>${item.title}</strong> · ${badge(String(item.count), 'warn')}
+          <div><strong>${item.title}</strong> · ${badge(String(item.count), 'warn')} ${badge(item.attention, item.tone)}
             <p class="muted">${item.detail}</p></div>
           <p><a class="button" href="${item.href}">${item.action} ↗</a></p>
         </article>`)}</div>` : html`<p><strong data-en="No open action signals in the current checks." data-mr="सध्याच्या तपासणीत कोणतीही प्रलंबित कृती आढळली नाही.">No open action signals in the current checks.</strong> <span class="muted">This does not certify that all records or obligations are complete.</span></p>`}
         <p class="muted" data-en="These are workflow signals, not findings of wrongdoing or proof of legal or accounting compliance." data-mr="हे कामकाजासाठीचे संकेत आहेत; गैरव्यवहाराचा निष्कर्ष किंवा कायदेशीर/लेखांकन अनुपालनाचा पुरावा नाहीत.">These are workflow signals, not findings of wrongdoing or proof of legal or accounting compliance.</p>
+      </section>
+
+      <section class="executive-health" aria-labelledby="society-health-title">
+        <div class="executive-health-heading">
+          <div><p class="eyebrow" data-en="SOCIETY HEALTH · LIVE REGISTERS" data-mr="सोसायटीची स्थिती · अद्ययावत नोंदवही">SOCIETY HEALTH · LIVE REGISTERS</p>
+            <h2 id="society-health-title" data-en="Where leadership attention is needed" data-mr="नेतृत्वाचे लक्ष कुठे आवश्यक आहे">Where leadership attention is needed</h2>
+            <p class="muted">Separate operational signals for governance, finance and member service. Counts remain distinct; they are not combined into an invented health score.</p></div>
+          <span class="executive-health-asof">As of ${fmtDate(today)}</span>
+        </div>
+        <div class="executive-health-grid">
+          <article class="executive-health-card">
+            <span class="executive-health-label">GOVERNANCE</span><h3>Chairman · oversight</h3>
+            <ul>
+              <li><strong>${overdueActions}</strong><span>overdue committee actions</span></li>
+              <li><strong>${alerts.length}</strong><span>compliance items due / overdue in 30 days</span></li>
+              <li><strong>${status.chain.ok ? 'Intact' : 'Check'}</strong><span>audit trail integrity</span></li>
+            </ul>
+            <a href="/admin/actions">Review governance actions ↗</a>
+          </article>
+          <article class="executive-health-card">
+            <span class="executive-health-label">FINANCE</span><h3>Treasurer · controls</h3>
+            <ul>
+              <li><strong>${pendingApprovals}</strong><span>approvals awaiting review</span></li>
+              <li><strong>${one(db, "SELECT COUNT(*) n FROM bank_statement_lines WHERE match_type IS NULL").n}</strong><span>unmatched bank statement lines</span></li>
+              <li><strong>${inr(overdue)}</strong><span>overdue bill balance</span></li>
+            </ul>
+            <a href="/admin/bank-reconciliation">Review bank reconciliation ↗</a>
+          </article>
+          <article class="executive-health-card">
+            <span class="executive-health-label">MEMBER SERVICE</span><h3>Secretary · responsiveness</h3>
+            <ul>
+              <li><strong>${openRequests}</strong><span>open member requests</span></li>
+              <li><strong>${docsWaiting}</strong><span>documents awaiting review</span></li>
+              <li><strong>${one(db, "SELECT COUNT(*) n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n}</strong><span>ownership records unverified</span></li>
+            </ul>
+            <a href="/admin/requests">Open member service desk ↗</a>
+          </article>
+        </div>
+        <p class="executive-health-footnote">These are operational counts from current registers, not service-level ratings, statutory compliance certification or an accounting assurance opinion. Open each register to inspect source records.</p>
       </section>
 
       ${problems.length
@@ -218,6 +256,8 @@ function overview(r) {
         ${card('Documents to check', String(docsWaiting), 'Uploaded by members or the office', docsWaiting > 0 ? 'warn' : '')}
         ${card('Flats and members', `${flats} · ${members}`, 'Active flats · active member logins')}
       </section>
+
+      ${workspacePanel(r.user)}
 
       <section class="cb-analytics" aria-label="Society performance charts">
         <article class="panel cb-chart-panel">
@@ -269,6 +309,7 @@ function overview(r) {
       <p>Audit log: ${status.chain.ok ? badge(`Intact · ${status.chain.rows} entries`, 'good') : badge('Broken', 'bad')}
         · Last backup: ${status.backupLast ? `${status.backupLast.name} (${fmtDateTime(status.backupLast.at)})` : 'none yet'}
         · <a href="/admin/backup">Backups</a></p>
+      </div>
     `,
   });
 }
