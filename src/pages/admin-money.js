@@ -955,16 +955,47 @@ const EXPORTS = {
   }
 };
 
+const OUTPUT_GUIDANCE = {
+  payments: { group: 'Finance & member accounts', audience: 'Treasurer, accountant, CA and auditor', cadence: 'Daily / monthly', note: 'Recorded receipts and payment status. A bank statement line is not itself a receipt.' },
+  bills: { group: 'Finance & member accounts', audience: 'Members, treasurer, accountant and auditor', cadence: 'Monthly / on demand', note: 'Bills, paid amounts and outstanding amounts by flat. Check corrections and void status before external use.' },
+  deposits: { group: 'Finance & member accounts', audience: 'Treasurer, committee, CA and auditor', cadence: 'Monthly / annual', note: 'Deposit balances and refund status. Do not treat refundable deposits as operating income.' },
+  vouchers: { group: 'Finance & member accounts', audience: 'Treasurer, accountant, CA and auditor', cadence: 'Monthly / quarterly', note: 'Voucher, vendor, gross/net and recorded TDS fields. Tax treatment requires CA validation.' },
+  monthly_mis: { group: 'Finance & member accounts', audience: 'Chairman, committee, treasurer and auditor', cadence: 'Monthly', note: 'Operational MIS of bills, receipts and approved vouchers; not a complete income-and-expenditure statement or audited account.' },
+  flats: { group: 'Society registers', audience: 'Secretary, committee, auditor and authorised office', cadence: 'On change / annual review', note: 'Flat and share-register fields currently held by the system. Verify against original society records.' },
+  members: { group: 'Society registers', audience: 'Secretary, committee and auditor', cadence: 'On change / annual review', note: 'Member/login register extract. Contact details are masked in this export.' },
+  audit_observations: { group: 'Governance & assurance', audience: 'Committee, internal auditor, statutory auditor and CA', cadence: 'Monthly / audit cycle', note: 'Findings, ownership, corrective action and closure evidence. This is an assurance register, not the statutory audit report.' },
+};
+
 function exportsPage(r) {
   requireUser(r, 'export.view');
+  const groups = ['Finance & member accounts', 'Society registers', 'Governance & assurance'];
   render(r, {
-    title: 'Exports',
+    title: 'Stakeholder Output Centre',
     body: html`
-      <h1>Exports</h1>
-      <p class="muted">Spreadsheet files (CSV) for the auditor, the CA and the bank reconciliation. Each download is recorded in the audit log.</p>
-      <ul class="checklist">
-        ${Object.entries(EXPORTS).map(([key, x]) => html`<li><a href="/admin/exports/${key}">${x.label}</a></li>`)}
-      </ul>`,
+      <h1>Stakeholder Output Centre</h1>
+      <p class="muted">One controlled place to produce the working schedules currently available in ClearBlock. Choose an output for a CSV download; each download is recorded in the audit log.</p>
+      <p class="notice notice-warn"><strong>Important:</strong> These are system-generated working extracts, not automatically statutory forms, audited financial statements, CA-certified schedules or Registrar filings. Verify the period, source records and professional requirements before external submission.</p>
+      ${groups.map((group) => {
+        const entries = Object.entries(EXPORTS).filter(([key]) => OUTPUT_GUIDANCE[key]?.group === group);
+        if (!entries.length) return '';
+        return html`
+          <section class="panel">
+            <h2>${group}</h2>
+            <div class="output-list">
+              ${entries.map(([key, spec]) => {
+                const guidance = OUTPUT_GUIDANCE[key];
+                return html`
+                  <article class="output-item">
+                    <div class="output-item-heading"><h3>${spec.label}</h3><a href="/admin/exports/${key}">Download CSV ↗</a></div>
+                    <p><strong>For:</strong> ${guidance.audience} · <strong>When:</strong> ${guidance.cadence}</p>
+                    <p class="muted">${guidance.note}</p>
+                  </article>`;
+              })}
+            </div>
+          </section>`;
+      })}
+      <p class="muted">Coverage expands as each source workflow is validated. A missing output must be marked unavailable rather than represented by an empty or inferred report.</p>
+    `,
   });
 }
 
