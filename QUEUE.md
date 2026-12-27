@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 27 December 2026 (Stage A independent security review milestone)  
+**Last reconciled:** 27 December 2026 (hosting consolidation milestone)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -9,11 +9,13 @@
 
 ## Current baseline
 
-- Current main before this queue refresh: `59e29cf1a155dcb2ace569e6418ce1436b32babc` (Stage A review reconciliation and exact-baseline correction; CI run `52095139753` SUCCESS).
+- Current main before this queue refresh: `0d71d990943b598865a8a1917b836543a8b46583` (README hosting-status clarification; documentation-only).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
-- Demo Render service previously reported live at commit `f4b743347a7f7d6f50f44a4974d1f4004975378f`; it has not been redeployed for the later documentation-only commits.
+- Canonical public sample-data demo: GitHub Pages at https://sanjaykhatri263-cloud.github.io/nirmman-aura-hsms/.
+- The three duplicate Render static demos (`clearblock-interactive-sandbox`, `clearblock-stakeholder-demo`, `nirmman-aura-hsms-demo`) were suspended by user approval on 27 December 2026 and each suspension was verified with Render; services were retained, not deleted.
+- The separate paid production web service in `render.yaml` (`nirmman-aura-hsms-live`) remains a proposed configuration only; it is not present as a created service and is not deployed. Activation remains founder-gated.
 - No production deployment or real-society data use is authorised.
 
 ## Active queue
@@ -86,3 +88,5 @@
 
 - 2026-12-27: Independent read-only review received for diagnostic branch `test/annual-bank-period-continuity-regression`, exact head `6e9159adef767082aaf73d865b2d724203b0b1f3`; verdict **REQUEST CHANGES**. Reviewer independently confirmed the continuity mismatch fixture is valid and exposes a real defect: `assessBankYearCoverage()` returns PASS when the next period opens at 250 while the prior period closes at 150. Focused test result: 14 passed / 1 failed; exact-head CI `52095836229` failed for this expected regression. Parser patch is an improvement, but review found case-variant duplicate account names are not deduplicated and free-text declaration parsing can silently omit or misinterpret entries (including the current hint's trailing prose). Additional tests needed for empty declarations, CRLF and case-variant duplicates; define a strict grammar or replace free-text parsing with structured inventory. Reviewer also identified an unresolved scope question about continuity from the prior financial year. The review was read-only and is not formal GitHub approval.
 - Disposition: retain this branch as diagnostic evidence only; it inherits PR #219 history and is not PR-ready. Do not merge, cherry-pick the parser patch blindly, or implement annual-close financial behavior without a scoped design and founder approval. When a PR slot becomes available, first isolate parser/grammar behavior on a clean current-main branch; keep annual continuity implementation and tests together, define same-account isolation and prior-year boundary behavior, then obtain independent review and exact-head green CI. Both open PR slots remain occupied by #193 and #219 at this checkpoint.
+
+- 2026-12-27: Consolidated public demo identity. README now identifies GitHub Pages as the sole public sample-data demo and distinguishes the uncreated paid production Render configuration from demo hosting. All three duplicate Render static demos were suspended and verified after user approval; they were not deleted. Queue hosting status reconciled. Documentation-only; no application code, PR state, production service, secrets, data or billing changed.
