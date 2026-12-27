@@ -520,6 +520,7 @@ describe('society app', () => {
   });
 
   test('the committee service desk lists a member request and closes it with an audit entry', async () => {
+    await signIn(chair, 'chair@example.invalid');
     const request = one(app.c.db, "SELECT id, status, kind FROM member_requests WHERE body = ?", 'The carpet area on my flat record looks wrong.');
     assert.ok(request, 'the member request was saved');
     assert.equal(request.status, 'OPEN');
@@ -530,10 +531,23 @@ describe('society app', () => {
     assert.match(page.text, /The carpet area on my flat record looks wrong/);
     assert.match(page.text, /Needs triage/);
     assert.match(page.text, /Open 7\+ days/);
+    const auditorPage = await auditor.get('/admin/requests');
+    assert.equal(auditorPage.status, 200, 'auditors retain read access to the service desk');
+    assert.doesNotMatch(auditorPage.text, /Mark resolved/, 'read-only auditors are not offered the resolution action');
+    const auditorResolve = await auditor.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(auditorPage.text) });
+    assert.equal(auditorResolve.status, 403, 'auditors cannot resolve member requests');
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'OPEN');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)).n, 0,
+      'a denied resolution attempt creates no resolution audit event');
     const chairId = one(app.c.db, "SELECT id FROM users WHERE email = 'chair@example.invalid'").id;
     const memberPage = await member.get('/me/requests');
     const forbidden = await member.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(memberPage.text), assignee_user_id: String(chairId) });
     assert.equal(forbidden.status, 403, 'members cannot assign internal owners');
+    const memberResolve = await member.post(`/admin/requests/${request.id}/done`, { _csrf: csrfOf(memberPage.text) });
+    assert.equal(memberResolve.status, 403, 'members cannot resolve requests with a valid CSRF token');
+    assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'OPEN');
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)).n, 0,
+      'a denied member resolution creates no audit event');
     const assigned = await chair.post(`/admin/requests/${request.id}/assign`, { _csrf: csrfOf(page.text), assignee_user_id: String(chairId) });
     assert.equal(assigned.status, 303);
     assert.equal(one(app.c.db, 'SELECT assignee_user_id FROM member_requests WHERE id = ?', request.id).assignee_user_id, chairId);
@@ -551,6 +565,32 @@ describe('society app', () => {
     assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', request.id).status, 'DONE');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(request.id)));
     assert.ok(one(app.c.db, 'SELECT resolved_at FROM member_requests WHERE id = ?', request.id).resolved_at, 'resolution time is recorded');
+
+    const source = one(app.c.db, 'SELECT flat_id, user_id FROM member_requests WHERE id = ?', request.id);
+    const sensitiveIds = ['ERASURE', 'GRIEVANCE'].map((kind) => run(
+      app.c.db,
+      'INSERT INTO member_requests (flat_id, user_id, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      source.flat_id, source.user_id, kind, `Test ${kind.toLowerCase()} request`, 'OPEN', new Date().toISOString(),
+    ).lastId);
+    const treasurerDesk = await treasurer.get('/admin/requests');
+    for (const id of sensitiveIds) {
+      assert.doesNotMatch(treasurerDesk.text, new RegExp(`/admin/requests/${id}/done`),
+        'non-chairman officers are not offered sensitive-request closure');
+      const denied = await treasurer.post(`/admin/requests/${id}/done`, { _csrf: csrfOf(treasurerDesk.text) });
+      assert.equal(denied.status, 403, 'treasurer cannot close erasure or grievance requests');
+      assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', id).status, 'OPEN');
+      assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(id)).n, 0);
+    }
+    const chairDesk = await chair.get('/admin/requests');
+    for (const id of sensitiveIds) {
+      assert.match(chairDesk.text, new RegExp(`/admin/requests/${id}/done`),
+        'chairman retains sensitive-request closure action');
+      const resolved = await chair.post(`/admin/requests/${id}/done`, { _csrf: csrfOf(chairDesk.text) });
+      assert.equal(resolved.status, 303, 'chairman can close erasure and grievance requests');
+      assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', id).status, 'DONE');
+      assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_RESOLVED' AND entity_id = ?", String(id)));
+    }
+
     const feedbackPage = await member.get('/me/requests');
     assert.match(feedbackPage.text, /How was the resolution/);
     const otherMemberPage = await b101.get('/me/requests');
@@ -1872,7 +1912,10 @@ describe('society app', () => {
   });
 
   test('opening balances are evidence-only and require independent review', async () => {
-    assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    // Reuse the still-valid chair session; OTP challenges are deliberately rate-limited.
+    if ((await chair.get('/admin')).status !== 200) {
+      assert.equal(await signIn(chair, 'chair@example.invalid'), '/admin');
+    }
     const page = await chair.get('/admin/member-ledger');
     assert.equal(page.status, 200);
     assert.match(page.text, /Historical opening balances/);
