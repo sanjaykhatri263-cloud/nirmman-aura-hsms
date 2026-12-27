@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, test } from 'node:test';
 import { migrate, run } from '../src/db.js';
-import { assertStatementPeriodMutable, bankPeriodSnapshot } from '../src/bank-reconciliation.js';
+import { assertStatementPeriodMutable, bankPeriodContinuitySnapshot, bankPeriodSnapshot } from '../src/bank-reconciliation.js';
 
 let db;
 afterEach(() => {
@@ -56,4 +56,40 @@ test('independently reviewed periods reject new imported rows but permit exact e
   run(db, "UPDATE bank_statement_periods SET reviewed_by=?,reviewed_at=? WHERE id=?", actor, '2026-12-23T01:00:00.000Z', period);
   assert.doesNotThrow(() => assertStatementPeriodMutable(db, 'Society current account', [{ date: '2026-12-05', fingerprint: 'frozen-line' }]));
   assert.throws(() => assertStatementPeriodMutable(db, 'Society current account', [{ date: '2026-12-08', fingerprint: 'new-line' }]), /independently reviewed statement period/);
+});
+
+test('adjacent contiguous statement periods compare prior close to next opening per account', () => {
+  const { actor } = setup();
+  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society current account', '2027-01-01', '2027-01-31', 125000, 150000, 'DOC-BANK-JAN-2027', 'January statement period control evidence.', actor, '2027-02-01T00:00:00.000Z');
+  const snapshot = bankPeriodContinuitySnapshot(db);
+  assert.equal(snapshot.matches, 1);
+  assert.equal(snapshot.differences, 0);
+  assert.equal(snapshot.gaps, 0);
+  assert.equal(snapshot.comparisons[0].status, 'CONTIGUOUS_MATCH');
+});
+
+test('contiguous statement periods disclose opening-to-prior-closing differences', () => {
+  const { actor } = setup();
+  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society current account', '2027-01-01', '2027-01-31', 130000, 150000, 'DOC-BANK-JAN-2027', 'January statement period control evidence.', actor, '2027-02-01T00:00:00.000Z');
+  const snapshot = bankPeriodContinuitySnapshot(db);
+  assert.equal(snapshot.differences, 1);
+  assert.equal(snapshot.comparisons[0].differencePaise, 5000);
+  assert.equal(snapshot.comparisons[0].status, 'CONTIGUOUS_DIFFERENCE');
+});
+
+test('statement period date gaps are disclosed without asserting continuity', () => {
+  const { actor } = setup();
+  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society current account', '2027-02-01', '2027-02-28', 125000, 150000, 'DOC-BANK-FEB-2027', 'February statement period control evidence.', actor, '2027-03-01T00:00:00.000Z');
+  const snapshot = bankPeriodContinuitySnapshot(db);
+  assert.equal(snapshot.gaps, 1);
+  assert.equal(snapshot.differences, 0);
+  assert.equal(snapshot.comparisons[0].status, 'GAP');
+});
+
+test('statement period continuity is evaluated separately for each account', () => {
+  const { actor } = setup();
+  run(db, "INSERT INTO bank_statement_periods (account_label,from_on,to_on,opening_paise,closing_paise,evidence_reference,note,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?)", 'Society deposit account', '2027-01-01', '2027-01-31', 90000, 95000, 'DOC-DEP-JAN-2027', 'Deposit account period control evidence.', actor, '2027-02-01T00:00:00.000Z');
+  const snapshot = bankPeriodContinuitySnapshot(db);
+  assert.equal(snapshot.comparisons.length, 0);
+  assert.equal(snapshot.matches, 0);
 });
