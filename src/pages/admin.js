@@ -228,7 +228,7 @@ function overview(r) {
   render(r, {
     title: 'Overview',
     body: html`
-      <h1>Overview</h1>
+      <h1>${roleLabel(r.user.role)} dashboard</h1>
       <p class="muted">${society.name} · financial year ${fy} · as on ${fmtDate(today)}</p>
 
       ${workspacePanel(r.user)}
