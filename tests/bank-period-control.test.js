@@ -123,7 +123,7 @@ test('account inventory parsing normalizes tabs and repeated whitespace', () => 
 
 test('account inventory parsing accepts indented and repeated declarations case-insensitively', () => {
   assert.deepEqual(
-    parseDeclaredBankAccounts('  accounts: Current account; Reserve account\\n\\tACCOUNTS: Reserve account; Deposit account'),
+    parseDeclaredBankAccounts('  accounts: Current account; Reserve account\n\tACCOUNTS: Reserve account; Deposit account'),
     ['Current account', 'Reserve account', 'Deposit account']
   );
 });
