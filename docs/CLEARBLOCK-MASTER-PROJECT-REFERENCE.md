@@ -19,6 +19,8 @@
 
 **Dashboard, MIS and reporting benchmark:** [World-Class Dashboard, MIS and Reporting Benchmark](clearblock-dashboard-mis-reporting-benchmark.md) defines role dashboards, a reporting catalogue, metric lineage, safe report-builder requirements and acceptance tests. Dashboard/MIS is now a separately weighted 12% global benchmark category.
 
+**Stakeholder dashboard experience blueprint:** [ClearBlock Stakeholder Dashboard Experience Blueprint](clearblock-stakeholder-dashboard-experience-blueprint.md) defines distinct chairperson, secretary, treasurer, auditor, resident and security/gate cockpits, plus the future facility, housekeeping, vendor and portfolio personas. It specifies role-specific UI, metric trust, privacy boundaries, visual standards and acceptance gates.
+
 ## 1. The ambition
 
 Build **ClearBlock A-to-Z**, an AI-first, end-to-end Society Operations Platform that makes housing-society management simple, transparent, intelligent, trustworthy and affordable.
