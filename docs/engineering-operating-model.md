@@ -20,6 +20,14 @@ Parallel code generation is encouraged where work is genuinely separable. Archit
 
 A role is an accountability, not evidence that a separate human or agent is staffed. ChatGPT coordinates and performs explicitly separated role-based passes. It must not describe its own pass as independent review. Gemini or another model may contribute only when the actual tool/access is available; its review identity and exact commit must be recorded.
 
+## 1A. Central architecture-first product design and integration
+
+The authoritative detailed plan is [Central Architecture & Integration Blueprint](central-architecture-and-integration-blueprint.md). It establishes that the Chief Systems Architect designs the complete product before feature-scale code generation: product context, bounded contexts, canonical data ownership, user journeys, API/event contracts, security, data lineage, non-functional requirements, ADRs and dependency graph. The Chief Integration Architect then turns that design into the single executable integration plan and owns contract compatibility, parallel-safe work packages, sequencing, cross-module tests and integrated evidence.
+
+**Code-generation capacity is not artificially capped.** The Orchestrator may create as many independent, well-specified implementation tasks as available capacity supports. Each task must target an approved contract and isolated ownership boundary. Shared schemas/contracts and high-collision files remain centrally coordinated; conflicting tasks are serialised. Generated output is a candidate, not integrated product code, until contract validation, integration, assurance and exact-head CI pass. The two-open-PR limit and all founder approval gates remain unchanged.
+
+Modules communicate through explicit owning-context APIs/commands, versioned domain events, retryable jobs, read projections and provider adapters. No module writes another context's authoritative records directly. Events are idempotent and correlated; projections are not sources of truth. The blueprint includes target domain boundaries, canonical identifiers, resident/service, billing-to-accounting, procurement and document-access flows, contract standards, staged build sequence and verification criteria.
+
 ## 2. Core capability map
 
 The Product Manager maintains a capability register with: capability, current evidence, status (EXISTS / INCOMPLETE / MISSING / BLOCKED / VERIFIED), owner role, dependencies, risk class, acceptance criteria, tests, PR/branch, exact CI head and release state.
