@@ -60,7 +60,7 @@
 1. **Integration Lead:** produce a runtime route inventory from `app.router.routes`, with method, normalised pattern, public/authenticated status, handler and current guard evidence. Preserve exact route identity; do not infer permissions from UI visibility.
 2. **Security/IAM Architect:** define the audit-only declaration vocabulary: `public`, `authenticated`, `permission` (exact `POLICY` action), and `supplemental` (ownership/assignment/document-scope guard). No runtime enforcement changes in this first milestone.
 3. **QA Architect:** add a blocking test for missing, duplicate, orphan and unknown declarations after the inventory is complete. Retain handler-level checks as defence in depth.
-4. **Product Manager:** split each domain into vertical slices with observable resident/office outcomes and negative cases.
+4. **Product Manager / Service domain:** use [Resident Request Timeline implementation package](implementation-packages/resident-request-timeline.md) as the next resident-operations vertical slice. Current UI shows a four-step state tracker, but the database stores only the latest progress note; it does not yet provide an append-only request event history. Schema work is sequenced after PR #219 because that PR also changes `src/db.js` and `tests/app.test.js`.
 5. **Integration Lead:** prioritise resident request timeline and accounting foundation as separate integration candidates; never combine unrelated domains merely to increase PR size.
 
 ## Rules for status changes
