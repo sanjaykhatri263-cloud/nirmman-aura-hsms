@@ -1874,3 +1874,16 @@ body {font-family:"Noto Sans Devanagari","Noto Sans","Aptos","Segoe UI",system-u
 .cb-utility-month span {font-weight:750;color:var(--ink,#0b1b3a);}
 .cb-utility-month small {color:var(--muted,#52627a);}
 @media(max-width:620px){.cb-utility-chart{gap:8px;}.cb-utility-month strong{font-size:.76rem;}.cb-utility-bar-wrap{height:90px;}}
+
+
+/* Stakeholder Output Centre */
+.output-list { display:grid; gap:12px; }
+.output-item { min-width:0; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface-raised,var(--surface)); }
+.output-item-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+.output-item-heading h3 { margin:0; font-size:1rem; }
+.output-item-heading a { flex:0 0 auto; font-weight:750; }
+.output-item p { margin:.55rem 0 0; line-height:1.5; }
+.output-item p.muted { color:var(--muted); }
+@media(max-width:620px) {
+  .output-item-heading { display:grid; gap:8px; }
+}
