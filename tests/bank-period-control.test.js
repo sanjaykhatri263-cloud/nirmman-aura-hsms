@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, test } from 'node:test';
 import { migrate, run } from '../src/db.js';
 import { assertStatementPeriodMutable, bankPeriodSnapshot } from '../src/bank-reconciliation.js';
-import { assessBankYearCoverage } from '../src/financial-close.js';
+import { assessBankYearCoverage, parseDeclaredBankAccounts } from '../src/financial-close.js';
 
 let db;
 afterEach(() => {
@@ -101,4 +101,17 @@ test('annual bank control requires continuous, balanced and independently review
   });
   assert.equal(unreviewed.status,'EXCEPTION');
   assert.match(unreviewed.issues.join(' '),/independent review is pending/);
+});
+
+test('bank account scope is explicit, de-duplicated and compared with recorded accounts', () => {
+  assert.deepEqual(parseDeclaredBankAccounts('Signed inventory ref: DOC-001\\nAccounts: Current account; Reserve account; Current account'), ['Current account','Reserve account']);
+  const result = assessBankYearCoverage({
+    from_on:'2026-04-01',to_on:'2027-03-31',
+    accounts:['Current account','Reserve account'],
+    observedAccounts:['Current account'],
+    periods:[{account_label:'Current account',from_on:'2026-04-01',to_on:'2027-03-31',opening_paise:100,closing_paise:100,debits_paise:0,credits_paise:0,line_count:0,unmatched_count:0,reviewed_by:2}],
+    scopeEvidenceRecorded:true
+  });
+  assert.equal(result.status,'EXCEPTION');
+  assert.match(result.issues.join(' '),/Reserve account: no statement periods recorded/);
 });
