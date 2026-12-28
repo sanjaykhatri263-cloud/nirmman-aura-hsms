@@ -192,7 +192,7 @@ describe('society app', () => {
     assert.match(admin.text, /newcomer-launchpad/);
     assert.match(admin.text, /annual-command-centre/);
     assert.match(admin.text, /Society command centre/);
-    assert.match(admin.text, /href="\\/admin\\/financial-close"/);
+    assert.match(admin.text, /href="\/admin\/financial-close"/);
     assert.match(admin.text, /Connected evidence registers/);
     assert.match(admin.text, /A missing register, empty period or unverified source is not a zero balance/);
 
