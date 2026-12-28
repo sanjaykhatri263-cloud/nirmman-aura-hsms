@@ -97,7 +97,7 @@ function serviceCasePage(r) {
         : request.kind==='MAINTENANCE' && canManage
           ? html`<p><a class="button" href="/admin/work-orders?request_id=${id}">Create linked maintenance work order</a></p>`
           : ''}
-      ${activeJobs===0 ? html`<form method="post" action="/admin/requests/${id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark request resolved</button><p class="muted">Only mark resolved after the resident's issue has been addressed. Active maintenance jobs must be completed or cancelled first.</p></form>` : html`<p class="muted">Resolution is locked while ${activeJobs} linked maintenance job(s) remain active.</p>`}
+      ${jobs.filter((job)=>['OPEN','IN_PROGRESS'].includes(job.status)).length===0 ? html`<form method="post" action="/admin/requests/${id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark request resolved</button><p class="muted">Only mark resolved after the resident's issue has been addressed. Active maintenance jobs must be completed or cancelled first.</p></form>` : html`<p class="muted">Resolution is locked while ${jobs.filter((job)=>['OPEN','IN_PROGRESS'].includes(job.status)).length} linked maintenance job(s) remain active.</p>`}
     </section>`
     : html`<section class="panel"><h2>5 · Case actions</h2><p class="muted">This request is closed. Reopening is not offered from this screen.</p></section>`;
 
