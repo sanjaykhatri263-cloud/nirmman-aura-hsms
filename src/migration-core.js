@@ -214,7 +214,7 @@ export function flatImportApplyBlockers(items) {
 export function buildCorrectionReport(issues) {
   const cell = (value) => {
     let text = String(value ?? '');
-    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    if (/^[\s\u0000-\u001F]*[=+\-@]/.test(text)) text = "'" + text;
     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   };
   const headers = ['source_row', 'issue_code', 'issue', 'next_step'];
@@ -261,7 +261,7 @@ export function buildMigrationReconciliation({ sourceRows, acceptedRows, duplica
 export function buildWarningReport(warnings) {
   const cell = (value) => {
     let text = String(value ?? '');
-    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    if (/^[\s\u0000-\u001F]*[=+\-@]/.test(text)) text = "'" + text;
     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   };
   const headers = ['source_row', 'warning_code', 'warning', 'recommended_action'];

@@ -147,3 +147,18 @@ test('flat mapping profile blocks unknown columns and ambiguous aliases instead 
 test('flat mapping profile rejects unknown profile ids', () => {
   assert.throws(() => previewFlatImport('wing,number\\nA,101', [], { profileId: 'guess' }), /supported flat column-mapping profile/);
 });
+
+
+test('correction and warning CSV reports neutralize formulas after leading whitespace and control characters', () => {
+  const payloads = [' =1+1', '\t=1+1', '\r@SUM(1,1)', '\n+1+1'];
+  const correction = buildCorrectionReport(payloads.map((message, index) => ({
+    row: index + 1, code: 'UNTRUSTED', message,
+  })));
+  const warning = buildWarningReport(payloads.map((message, index) => ({
+    row: index + 1, code: 'UNTRUSTED', message,
+  })));
+  for (const payload of payloads) {
+    assert.ok(correction.includes("'" + payload), 'correction report must prefix ' + JSON.stringify(payload));
+    assert.ok(warning.includes("'" + payload), 'warning report must prefix ' + JSON.stringify(payload));
+  }
+});
