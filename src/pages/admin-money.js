@@ -1037,7 +1037,7 @@ const EXPORTS = {
       x.deposit_receipt_count,
       x.other_receipt_count,
       x.voucher_count,
-    ]),
+    ]); },
   }
 };
 
