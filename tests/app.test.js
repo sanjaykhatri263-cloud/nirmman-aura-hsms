@@ -2006,52 +2006,53 @@ describe('society app', () => {
   });
 
 
+
   test('work order job file records stages and requires a different governance reviewer', async () => {
-    const chairId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const treasurerId = one(app.c.db, "SELECT id FROM users WHERE email='treasurer@example.invalid'").id;
     const now = new Date().toISOString();
     const workId = run(app.c.db, "INSERT INTO work_orders (title,description,priority,status,opened_on,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-      'Job file lifecycle test', 'Synthetic pump inspection and repair', 'HIGH', 'OPEN', '2026-12-28', chairId, now, now).lastId;
-    let page = await chair.get('/admin/work-orders/' + workId);
+      'Job file lifecycle test', 'Synthetic pump inspection and repair', 'HIGH', 'OPEN', '2026-12-28', treasurerId, now, now).lastId;
+    let page = await treasurer.get('/admin/work-orders/' + workId);
     assert.equal(page.status, 200);
     assert.match(page.text, /Record an operational stage/);
     assert.match(page.text, /Independent completion review/);
-    let saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+    let saved = await treasurer.post('/admin/work-orders/' + workId + '/stage', {
       _csrf: csrfOf(page.text), stage: 'INSPECTION', note: 'Pump vibration observed; isolation and inspection completed.', evidence_reference: 'DOC-DEMO-PUMP-INSPECTION-01',
     });
     assert.equal(saved.status, 303);
-    page = await chair.get('/admin/work-orders/' + workId);
-    saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+    page = await treasurer.get('/admin/work-orders/' + workId);
+    saved = await treasurer.post('/admin/work-orders/' + workId + '/stage', {
       _csrf: csrfOf(page.text), stage: 'SCOPE', note: 'Replace worn coupling and test under load; scope reference only.', evidence_reference: 'DOC-DEMO-PUMP-SCOPE-01',
     });
     assert.equal(saved.status, 303);
-    page = await chair.get('/admin/work-orders/' + workId);
-    saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+    page = await treasurer.get('/admin/work-orders/' + workId);
+    saved = await treasurer.post('/admin/work-orders/' + workId + '/stage', {
       _csrf: csrfOf(page.text), stage: 'PROGRESS', note: 'Vendor reports coupling replaced; load test pending.', evidence_reference: 'DOC-DEMO-PUMP-PROGRESS-01',
     });
     assert.equal(saved.status, 303);
-    page = await chair.get('/admin/work-orders/' + workId);
-    const completed = await chair.post('/admin/work-orders/' + workId + '/status', {
+    page = await treasurer.get('/admin/work-orders/' + workId);
+    const moved = await treasurer.post('/admin/work-orders/' + workId + '/status', {
       _csrf: csrfOf(page.text), status: 'IN_PROGRESS', closure_note: '',
     });
-    assert.equal(completed.status, 303);
-    page = await chair.get('/admin/work-orders/' + workId);
-    const statusDone = await chair.post('/admin/work-orders/' + workId + '/status', {
+    assert.equal(moved.status, 303);
+    page = await treasurer.get('/admin/work-orders/' + workId);
+    const statusDone = await treasurer.post('/admin/work-orders/' + workId + '/status', {
       _csrf: csrfOf(page.text), status: 'COMPLETED', closure_note: 'Service report records coupling replacement and load test result.',
     });
     assert.equal(statusDone.status, 303);
-    page = await chair.get('/admin/work-orders/' + workId);
-    saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+    page = await treasurer.get('/admin/work-orders/' + workId);
+    saved = await treasurer.post('/admin/work-orders/' + workId + '/stage', {
       _csrf: csrfOf(page.text), stage: 'COMPLETION', note: 'Load test completed; vibration within recorded service report limits.', evidence_reference: 'DOC-DEMO-PUMP-COMPLETION-01',
     });
     assert.equal(saved.status, 303);
-    assert.equal((await chair.get('/admin/work-orders/' + workId)).status, 200);
-    page = await secretary.get('/admin/work-orders/' + workId);
+    page = await chair.get('/admin/work-orders/' + workId);
+    assert.equal(page.status, 200);
     assert.match(page.text, /Record independent review/);
-    const reviewed = await secretary.post('/admin/work-orders/' + workId + '/review', {
+    const reviewed = await chair.post('/admin/work-orders/' + workId + '/review', {
       _csrf: csrfOf(page.text), decision: 'VERIFIED', note: 'Independently checked the completion report and test reference.', evidence_reference: 'DOC-DEMO-PUMP-REVIEW-01',
     });
     assert.equal(reviewed.status, 303);
-    page = await secretary.get('/admin/work-orders/' + workId);
+    page = await chair.get('/admin/work-orders/' + workId);
     assert.match(page.text, /Independently checked/);
     assert.match(page.text, /DOC-DEMO-PUMP-INSPECTION-01/);
     assert.match(page.text, /DOC-DEMO-PUMP-SCOPE-01/);
