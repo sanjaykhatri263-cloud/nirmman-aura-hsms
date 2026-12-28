@@ -123,7 +123,7 @@ function serviceExperiencePage(r) {
     q.officer || badge('Needs owner','warn'),
     q.noMemberUpdate ? badge('No progress shared','warn') : q.daysSinceUpdate >= 7 ? badge(`Update ${q.daysSinceUpdate}d ago`,'warn') : badge('Progress shared','good'),
     q.job_count ? html`<a href="/admin/work-orders">${q.job_count} job(s) · ${q.jobs}</a>` : q.kind === 'MAINTENANCE' ? badge('No linked job','warn') : '—',
-    html`<a href="/admin/requests">Open request ↗</a>`,
+    html`<a href="/admin/service-cases/${q.id}">Open case file ↗</a>`,
   ]);
 
   const categoryRows = s.categories.map((x) => [

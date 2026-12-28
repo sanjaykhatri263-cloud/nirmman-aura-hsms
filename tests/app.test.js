@@ -652,6 +652,15 @@ describe('society app', () => {
     assert.equal(requestResolved.status, 303);
     assert.equal(one(app.c.db, 'SELECT status FROM member_requests WHERE id = ?', maintenanceRequest.id).status, 'DONE');
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'WORK_ORDER_CREATED' AND entity_id = ?", String(linkedJob.id)));
+    const caseFile = await chair.get(`/admin/service-cases/${maintenanceRequest.id}`);
+    assert.equal(caseFile.status, 200);
+    assert.match(caseFile.text, /Service case file/);
+    assert.match(caseFile.text, /The A Wing water pump is making an unusual noise/);
+    assert.match(caseFile.text, /Technician inspected the pump, tightened the mounting/);
+    assert.match(caseFile.text, /Work order created/);
+    assert.match(caseFile.text, /Request resolved/);
+    const memberCaseDenied = await member.get(`/admin/service-cases/${maintenanceRequest.id}`);
+    assert.equal(memberCaseDenied.status, 403, 'members cannot open the internal casebook route');
   });
 
   test('the committee manages vendors, building assets and repair work orders end to end', async () => {

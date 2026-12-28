@@ -36,6 +36,7 @@ import { financeAssuranceRoutes } from './finance-assurance.js';
 import { societyBrainRoutes } from './society-brain.js';
 import { scenarioLabRoutes } from './scenario-lab.js';
 import { serviceExperienceRoutes } from './service-experience.js';
+import { serviceCasebookRoutes } from './service-casebook.js';
 import { resolutionExecutionRoutes } from './resolution-execution.js';
 import { projectLifecycleRoutes } from './project-lifecycle.js';
 import { committeeBriefingRoutes } from './committee-briefing.js';
@@ -160,6 +161,7 @@ export function createApp(config, { notifier: notifierOverride } = {}) {
   societyBrainRoutes(router);
   scenarioLabRoutes(router);
   serviceExperienceRoutes(router);
+  serviceCasebookRoutes(router);
   resolutionExecutionRoutes(router);
   projectLifecycleRoutes(router);
   committeeBriefingRoutes(router);
