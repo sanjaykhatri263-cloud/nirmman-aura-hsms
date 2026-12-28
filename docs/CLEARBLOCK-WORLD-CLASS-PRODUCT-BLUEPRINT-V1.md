@@ -403,3 +403,8 @@ Measure product outcomes, not screen count:
 
 ---
 **Governance note:** This blueprint is a product design artifact. It does not authorize production deployment, real-data processing, accounting-policy changes, statutory filings, paid infrastructure, external notifications, payments or AI-provider data transfer.
+
+
+## Annual, statutory, audit and stakeholder reporting specification
+
+See [CLEARBLOCK-ANNUAL-STATUTORY-AUDIT-STAKEHOLDER-REPORTING-V1.md](./CLEARBLOCK-ANNUAL-STATUTORY-AUDIT-STAKEHOLDER-REPORTING-V1.md) for the Maharashtra annual cycle, applicability register, AGM/Registrar deliverables, CA/auditor PBC schedules, stakeholder output formats, report design, workflow controls and readiness gates. This is a requirements baseline, not a claim that reports are implemented or legally certified.
