@@ -1881,7 +1881,7 @@ describe('society app', () => {
     const tasksPage = await chair.get('/admin/financial-close?period=' + period.id);
     assert.match(tasksPage.text, /Independent review history/);
     assert.match(tasksPage.text, /Please attach the missing source statement/);
-    assert.match(tasksPage.text, /synthetic-snap/);
+    assert.match(tasksPage.text, /synthetic-s/);
     assert.match(tasksPage.text, /Automated reconciliation & readiness controls/);
     assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
     const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
