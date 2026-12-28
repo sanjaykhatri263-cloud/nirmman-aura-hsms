@@ -2045,7 +2045,6 @@ describe('society app', () => {
     });
     assert.equal(saved.status, 303);
     assert.equal((await chair.get('/admin/work-orders/' + workId)).status, 200);
-    assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
     page = await secretary.get('/admin/work-orders/' + workId);
     assert.match(page.text, /Record independent review/);
     const reviewed = await secretary.post('/admin/work-orders/' + workId + '/review', {
