@@ -1875,7 +1875,13 @@ describe('society app', () => {
     assert.equal(period.from_on, '2026-04-01');
     assert.equal(period.to_on, '2027-03-31');
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM financial_close_tasks WHERE period_id=?', period.id).n, 12);
+    const independentReviewer = one(app.c.db, "SELECT id FROM users WHERE role!='MEMBER' AND id!=? ORDER BY id LIMIT 1", period.created_by);
+    assert.ok(independentReviewer);
+    run(app.c.db, 'INSERT INTO financial_close_reviews(period_id,snapshot_hash,reviewer_id,decision,review_note,created_at) VALUES(?,?,?,?,?,?)', period.id, 'synthetic-snapshot-hash', independentReviewer.id, 'RETURNED', 'Please attach the missing source statement.', '2026-12-28T08:00:00.000Z');
     const tasksPage = await chair.get('/admin/financial-close?period=' + period.id);
+    assert.match(tasksPage.text, /Independent review history/);
+    assert.match(tasksPage.text, /Please attach the missing source statement/);
+    assert.match(tasksPage.text, /synthetic-snap/);
     assert.match(tasksPage.text, /Automated reconciliation & readiness controls/);
     assert.match(tasksPage.text, /NOT_STARTED|EXCEPTION/);
     const task = one(app.c.db, 'SELECT * FROM financial_close_tasks WHERE period_id=? ORDER BY id LIMIT 1', period.id);
