@@ -236,7 +236,7 @@ function actionCenter(r) {
         <p class="muted">प्रत्येक विनंती कुठे आहे, पुढे कोणती पायरी अपेक्षित आहे आणि कार्यालयाने शेवटचे काय कळवले आहे ते येथे पाहा.</p>
         ${requests.length ? html`<div class="request-journey-list">${requests.slice(0,5).map((q) => html`
           <article class="request-journey-item">
-            <div class="action-center-heading"><div><strong>#${q.id} · ${labelOf(REQUEST_LABEL,q.kind)}</strong><p class="muted">नोंद: ${fmtDate((q.created_at || '').slice(0,10))}</p></div>${badge(q.status === 'DONE' ? 'कार्यालयाने पूर्ण केले' : 'प्रगतीत',q.status === 'DONE' ? 'good' : 'warn')}</div>
+            <div class="action-center-heading"><div><strong><a href="/me/requests/${q.id}">#${q.id} · ${labelOf(REQUEST_LABEL,q.kind)} · तपशील पाहा</a></strong><p class="muted">नोंद: ${fmtDate((q.created_at || '').slice(0,10))}</p></div>${badge(q.status === 'DONE' ? 'कार्यालयाने पूर्ण केले' : 'प्रगतीत',q.status === 'DONE' ? 'good' : 'warn')}</div>
             <ol class="request-journey-steps">
               <li data-done="true"><strong>विनंती प्राप्त</strong><small>कार्यालयीन नोंद तयार झाली</small></li>
               <li data-done="${q.assignee_user_id ? 'true' : 'false'}"><strong>${q.assignee_user_id ? 'जबाबदार अधिकारी नियुक्त' : 'जबाबदार अधिकारी नियुक्ती बाकी'}</strong><small>${q.assignee_user_id ? 'पुढील कार्यवाहीसाठी मालक निश्चित' : 'कार्यालयाकडून जबाबदारी निश्चित होणे बाकी'}</small></li>
@@ -684,7 +684,7 @@ function requestsPage(r) {
       ${table(
         [{ label: 'Sent' }, { label: 'Type' }, { label: 'Status' }, { label: 'Maintenance job' }, { label: 'Latest office update' }, { label: 'Your feedback' }],
         mine.map((q) => [
-          fmtDate(q.created_at.slice(0, 10)),
+          html`<a href="/me/requests/${q.id}">${fmtDate(q.created_at.slice(0, 10))} · #${q.id}</a>`,
           labelOf(REQUEST_LABEL, q.kind),
           html`${badge(q.status === 'DONE' ? 'Done' : 'Open', q.status === 'DONE' ? 'good' : 'warn')}${q.resolved_at ? html`<br><small>Resolved ${fmtDate(q.resolved_at.slice(0,10))}</small>` : ''}`,
           q.work_order_count ? `${q.work_order_count} linked · ${q.work_order_statuses}` : 'Not yet linked',
@@ -708,6 +708,105 @@ function requestsPage(r) {
   });
 }
 
+
+/**
+ * A member-scoped service case detail. It exposes only the signed-in member's request,
+ * member-visible progress and a deliberately limited summary of linked work orders.
+ * Internal closure notes, vendor costs, staff-only audit events and other members' data
+ * are not exposed through this route.
+ */
+function memberRequestDetail(r) {
+  needFlat(r);
+  const id = idParam(r.params.id);
+  const request = one(r.c.db, `SELECT q.*, f.id AS feedback_id, f.rating AS feedback_rating,
+      f.comment AS feedback_comment, f.created_at AS feedback_created_at
+    FROM member_requests q
+    LEFT JOIN member_request_feedback f ON f.request_id=q.id
+    WHERE q.id=? AND q.user_id=?`, id, r.user.id);
+  if (!request) throw new HttpError(404, 'That request could not be found.');
+
+  const jobs = many(r.c.db, `SELECT id,title,status,opened_on,due_on,completed_on
+    FROM work_orders WHERE member_request_id=? ORDER BY created_at,id`, id);
+  const openJobs = jobs.filter((job) => ['OPEN','IN_PROGRESS'].includes(job.status)).length;
+  const feedbackForm = request.status === 'DONE' && !request.feedback_id
+    ? form({
+        action: `/me/requests/${id}/feedback`,
+        csrf: r.csrf,
+        submit: 'Send feedback to the office',
+        body: html`
+          ${field({ label: 'How was the resolution?', name: 'rating', type: 'select', required: true, options: [{ value: '', label: 'Choose a rating…' }, ...[1,2,3,4,5].map((v) => ({ value: String(v), label: `${v} / 5` }))] })}
+          ${field({ label: 'Optional note', name: 'comment', type: 'textarea', rows: 3, help: 'Up to 1,000 characters. Avoid personal ID or bank details.' })}
+        `,
+      })
+    : request.feedback_id
+      ? html`<div class="notice"><strong>तुमचा अभिप्राय नोंदवला आहे · Feedback received</strong><p>Rating: ${request.feedback_rating}/5</p><p class="prewrap">${request.feedback_comment || 'No additional comment.'}</p><small class="muted">${fmtDateTime(request.feedback_created_at)}</small></div>`
+      : html`<p class="muted">Feedback becomes available after the office records the request as resolved.</p>`;
+
+  render(r, {
+    title: `Request #${id}`,
+    body: html`
+      <header class="page-heading">
+        <p class="eyebrow">CLEARBLOCK · MY SERVICE REQUEST</p>
+        <h1>तुमची विनंती · Request #${id}</h1>
+        <p class="muted">Your private case view. Only the request you submitted and its member-visible service information are shown here.</p>
+        <p><a href="/me/requests">← Back to all my requests</a> · <a href="/me/action-center">My Society Action Center</a></p>
+      </header>
+      <section class="grid-cards" aria-label="Request status">
+        ${card('Request status',request.status==='DONE'?'Resolved':'Open',request.resolved_at?`Resolved ${fmtDate(request.resolved_at.slice(0,10))}`:'Waiting for office action',request.status==='DONE'?'good':'warn')}
+        ${card('Submitted',fmtDate(request.created_at.slice(0,10)),'Recorded by the society office')}
+        ${card('Linked maintenance jobs',String(jobs.length),`${openJobs} active · ${jobs.length-openJobs} not active`)}
+        ${card('Feedback',request.feedback_id?`${request.feedback_rating}/5`:request.status==='DONE'?'Your response is due':'Not yet available',request.feedback_id?'Submitted': 'Optional resident response')}
+      </section>
+      <section class="panel">
+        <h2>1 · Your original request</h2>
+        <dl class="kv">
+          <dt>Request type</dt><dd>${labelOf(REQUEST_LABEL,request.kind)}</dd>
+          <dt>Submitted</dt><dd>${fmtDateTime(request.created_at)}</dd>
+          <dt>Current status</dt><dd>${badge(request.status==='DONE'?'Resolved':'Open',request.status==='DONE'?'good':'warn')}</dd>
+          <dt>Last updated</dt><dd>${request.updated_at?fmtDateTime(request.updated_at):'No update time recorded'}</dd>
+        </dl>
+        <blockquote><strong>Your description</strong><p class="prewrap">${request.body}</p></blockquote>
+      </section>
+      <section class="panel">
+        <h2>2 · Office progress</h2>
+        <div class="request-journey-list">
+          <article class="request-journey-item">
+            <ol class="request-journey-steps">
+              <li data-done="true"><strong>विनंती प्राप्त · Request received</strong><small>${fmtDate(request.created_at.slice(0,10))}</small></li>
+              <li data-done="${request.assignee_user_id?'true':'false'}"><strong>${request.assignee_user_id?'जबाबदार अधिकारी निश्चित · Office owner assigned':'जबाबदार अधिकारी नियुक्ती बाकी · Owner assignment pending'}</strong><small>${request.assignee_user_id?'The office has recorded an accountable owner.':'The office has not recorded an owner yet.'}</small></li>
+              <li data-done="${jobs.length?'true':'false'}"><strong>${jobs.length?'देखभाल काम जोडले · Maintenance job linked':'देखभाल काम जोडलेले नाही · No linked maintenance job'}</strong><small>${jobs.length?`${jobs.length} linked job(s) are listed below.`:'If physical work is required, the office may link a work order.'}</small></li>
+              <li data-done="${request.status==='DONE'?'true':'false'}"><strong>${request.status==='DONE'?'निराकरण नोंदवले · Office marked resolved':'निराकरण बाकी · Resolution pending'}</strong><small>${request.resolved_at?fmtDate(request.resolved_at.slice(0,10)):'The office has not recorded a resolution date.'}</small></li>
+            </ol>
+          </article>
+        </div>
+        <h3>शेवटचा कार्यालयीन अपडेट · Latest office update</h3>
+        <div class="notice"><p class="prewrap">${request.progress_note || 'अद्याप कोणताही प्रगती अपडेट नोंदवलेला नाही. · No progress update has been recorded yet.'}</p>${request.updated_at?html`<small class="muted">Updated ${fmtDateTime(request.updated_at)}</small>`:''}</div>
+      </section>
+      <section class="panel">
+        <h2>3 · Maintenance work linked to your request</h2>
+        ${jobs.length?table(
+          [{label:'Work item'},{label:'Status'},{label:'Opened'},{label:'Target date'},{label:'Completed'}],
+          jobs.map((job)=>[
+            html`<strong>${job.title}</strong><br><small>Work order #${job.id}</small>`,
+            badge(job.status.replaceAll('_',' '),job.status==='COMPLETED'?'good':job.status==='CANCELLED'?'muted':'warn'),
+            job.opened_on?fmtDate(job.opened_on):'Not recorded',
+            job.due_on?fmtDate(job.due_on):'No target recorded',
+            job.completed_on?fmtDate(job.completed_on):'Not completed',
+          ]),
+        ):html`<p class="muted">No maintenance work order is linked to this request. This may be appropriate for non-maintenance requests.</p>`}
+        <p class="muted">This view shares the work item title, status and dates only. Internal staff notes, vendor costs and internal audit records remain in the office workflow.</p>
+      </section>
+      <section class="panel">
+        <h2>4 · तुमचा अभिप्राय · Your feedback</h2>
+        ${feedbackForm}
+      </section>
+      <section class="notice">
+        <strong>Need to add information?</strong>
+        <p>Contact the society office and quote request #${id}. For immediate danger, contact building security or emergency services directly; do not wait for an app response.</p>
+      </section>
+    `,
+  });
+}
 
 function postRequest(r) {
   const flat = needFlat(r);
@@ -813,6 +912,7 @@ export function memberRoutes(router) {
     .get('/me/notices', noticesPage)
     .post('/me/notices/:id/acknowledge', acknowledgeNotice, { back: '/me/notices' })
     .get('/me/requests', requestsPage)
+    .get('/me/requests/:id', memberRequestDetail)
     .post('/me/requests', postRequest, { back: '/me/requests' })
     .post('/me/requests/:id/feedback', submitRequestFeedback, { back: '/me/requests' })
     .get('/me/export.json', exportData);

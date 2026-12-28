@@ -659,7 +659,16 @@ describe('society app', () => {
     assert.match(caseFile.text, /Technician inspected the pump, tightened the mounting/);
     assert.match(caseFile.text, /Work order created/);
     assert.match(caseFile.text, /Request resolved/);
-    const memberCaseDenied = await member.get(`/admin/service-cases/${maintenanceRequest.id}`);
+    const residentCase = await member.get(`/me/requests/${maintenanceRequest.id}`);
+    assert.equal(residentCase.status, 200);
+    assert.match(residentCase.text, /Your private case view/);
+    assert.match(residentCase.text, /Water pump inspection/);
+    assert.match(residentCase.text, /COMPLETED/);
+    assert.match(residentCase.text, /Latest office update/);
+    assert.doesNotMatch(residentCase.text, /Technician inspected the pump, tightened the mounting/);
+    const otherResidentCase = await b101.get(`/me/requests/${maintenanceRequest.id}`);
+    assert.equal(otherResidentCase.status, 404, 'a different member cannot read this case');
+        const memberCaseDenied = await member.get(`/admin/service-cases/${maintenanceRequest.id}`);
     assert.equal(memberCaseDenied.status, 403, 'members cannot open the internal casebook route');
   });
 
