@@ -2016,6 +2016,9 @@ describe('society app', () => {
     assert.equal(page.status, 200);
     assert.match(page.text, /Record an operational stage/);
     assert.match(page.text, /Independent completion review/);
+    assert.match(page.text, /Connected evidence &amp; financial trace|Connected evidence & financial trace/);
+    assert.match(page.text, /Explicitly linked payment vouchers/);
+    assert.match(page.text, /Other purchase orders for the same vendor \(context only\)/);
     let saved = await treasurer.post('/admin/work-orders/' + workId + '/stage', {
       _csrf: csrfOf(page.text), stage: 'INSPECTION', note: 'Pump vibration observed; isolation and inspection completed.', evidence_reference: 'DOC-DEMO-PUMP-INSPECTION-01',
     });
