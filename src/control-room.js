@@ -65,6 +65,12 @@ function controlRoomPage(r) {
   const budgetCoverage = one(db, 'SELECT COUNT(*) AS n FROM expense_budgets').n;
   const vendorCount = one(db, 'SELECT COUNT(*) AS n FROM vendors WHERE active = 1').n;
   const totalBills = one(db, "SELECT COUNT(*) AS n FROM bills WHERE status != 'VOID'").n;
+  const societyDocs = one(db, "SELECT COUNT(*) AS n FROM documents WHERE scope='SOCIETY'").n;
+  const verifiedSocietyDocs = one(db, "SELECT COUNT(*) AS n FROM documents WHERE scope='SOCIETY' AND status='VERIFIED'").n;
+  const complianceItems = one(db, 'SELECT COUNT(*) AS n FROM compliance_items').n;
+  const openComplianceItems = one(db, "SELECT COUNT(*) AS n FROM compliance_items WHERE status='OPEN'").n;
+  const auditObservations = one(db, 'SELECT COUNT(*) AS n FROM audit_observations').n;
+  const openAuditObservations = one(db, "SELECT COUNT(*) AS n FROM audit_observations WHERE status NOT IN ('CLOSED','REJECTED')").n;
 
   const checks = [
     { name: 'Receipt allocation equation', count: allocationDrift.length, detail: 'For every cleared receipt: amount = allocated + unallocated.', href: '/admin/finance', state: allocationDrift.length ? 'ACTION' : 'CLEAR' },
@@ -79,6 +85,21 @@ function controlRoomPage(r) {
     { name: 'Meeting quorum configuration', count: meetingsWithoutQuorum, detail: 'Meetings without a recorded quorum threshold and source reference. No statutory threshold is inferred.', href: '/admin/governance', state: meetingsWithoutQuorum ? 'REVIEW' : (meetingCount ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Open agenda items', count: openAgendaItems, detail: 'Agenda items awaiting a recorded outcome or deferral.', href: '/admin/governance', state: openAgendaItems ? 'REVIEW' : (meetingCount ? 'CLEAR' : 'NOT_STARTED') },
     { name: 'Annual financial close review', count: unreviewedClosePeriods, detail: 'Financial-year close periods not yet independently reviewed. Readiness snapshots require every task and automated control to pass.', href: '/admin/financial-close', state: unreviewedClosePeriods ? 'REVIEW' : (closePeriodCount ? 'CLEAR' : 'NOT_STARTED') },
+  ];
+
+  // Annual-report schedules are an evidence index, not generated financial statements.
+  // A zero count means no evidence is recorded in this register, never that the requirement is inapplicable.
+  const reportSchedules = [
+    { name: 'Financial close & year-end review', coverage: closePeriodCount ? `${closePeriodCount} close period(s) · ${unreviewedClosePeriods} not independently reviewed` : 'No annual close workspace recorded', state: closePeriodCount ? (unreviewedClosePeriods ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/financial-close' },
+    { name: 'Receipts, billing & member balances', coverage: `${payments.n} cleared receipts · ${totalBills} non-void bills · ${allocationDrift.length + billDrift.length} allocation exceptions`, state: payments.n || totalBills ? (allocationDrift.length + billDrift.length ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/finance' },
+    { name: 'Bank statements & reconciliation', coverage: `${bankBatches} imported batches · ${bankRows} lines · ${unmatched.n} unmatched`, state: bankRows ? (unmatched.n ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/bank-reconciliation' },
+    { name: 'Expenditure, vouchers & supplier evidence', coverage: `${voucherStatus.approved} approved · ${voucherStatus.pending} pending · ${voucherStatus.rejected} rejected · ${vendorGaps} payee-directory gaps`, state: voucherStatus.pending || voucherStatus.rejected || vendorGaps ? 'REVIEW' : (voucherStatus.approved ? 'RECORDED' : 'NOT_STARTED'), href: '/admin/vouchers' },
+    { name: 'Statutory & compliance evidence', coverage: `${complianceItems} calendar items · ${openComplianceItems} still open`, state: complianceItems ? (openComplianceItems ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/compliance' },
+    { name: 'AGM, committee meetings & resolutions', coverage: `${meetingCount} meeting record(s) · ${openAgendaItems} open agenda item(s) · ${meetingsWithoutQuorum} missing quorum configuration`, state: meetingCount ? (openAgendaItems || meetingsWithoutQuorum ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/governance' },
+    { name: 'Audit observations & responses', coverage: `${auditObservations} observations · ${openAuditObservations} open or in progress`, state: auditObservations ? (openAuditObservations ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/assurance' },
+    { name: 'Assets, maintenance & contracts', coverage: `${activeAssets} active assets · ${unscheduledAssets} without service dates · ${expiredContracts} expired active contracts`, state: activeAssets || contractCount ? (unscheduledAssets || expiredContracts || overdueContractObligations ? 'REVIEW' : 'RECORDED') : 'NOT_STARTED', href: '/admin/assets' },
+    { name: 'Society documents & supporting records', coverage: `${verifiedSocietyDocs} verified of ${societyDocs} society documents`, state: societyDocs ? (verifiedSocietyDocs === societyDocs ? 'RECORDED' : 'REVIEW') : 'NOT_STARTED', href: '/admin/documents' },
+    { name: 'Audit-trail integrity', coverage: `${audit.rows} recorded events · ${audit.ok ? 'hash chain recomputes' : 'integrity failure'}`, state: audit.ok ? (audit.rows ? 'RECORDED' : 'NOT_STARTED') : 'CRITICAL', href: '/admin/audit' },
   ];
 
   const statusBadge = (state) => state === 'CLEAR' ? badge('Clear on recorded data', 'good')
@@ -106,6 +127,23 @@ function controlRoomPage(r) {
         ${card('Unallocated receipt value', inr(payments.unallocated), 'Cleared receipts not fully allocated', payments.unallocated ? 'warn' : 'good')}
         ${card('Approved voucher value', inr(voucherStatus.approved_gross), `${voucherStatus.approved} approved · ${voucherStatus.pending} awaiting approval`)}
         ${card('Unmatched bank lines', String(unmatched.n), `${inr(unmatched.debits)} debits · ${inr(unmatched.credits)} credits`, unmatched.n ? 'warn' : 'good')}
+      </section>
+      <section class="panel annual-report-command">
+        <p class="eyebrow">YEAR-END · AUDIT · ANNUAL REPORT</p>
+        <h2>Annual report & audit evidence command centre</h2>
+        <p class="muted">A source-linked index of the records normally assembled for year-end management reporting and the appointed auditor. Each row opens its live register. Coverage reflects what is currently recorded—not statutory applicability, completeness of source documents, audited figures or approval to issue an annual report.</p>
+        <div class="signal-grid">
+          <article class="signal-card"><span class="signal-domain">YEAR-END CONTROL</span><div class="signal-count">${closePeriodCount}</div><h3>Financial close workspaces</h3><p>${unreviewedClosePeriods} awaiting independent review.</p><a href="/admin/financial-close">Open annual close ↗</a></article>
+          <article class="signal-card"><span class="signal-domain">SOURCE RECORDS</span><div class="signal-count">${societyDocs}</div><h3>Society documents</h3><p>${verifiedSocietyDocs} verified in the document register.</p><a href="/admin/documents">Open document vault ↗</a></article>
+          <article class="signal-card"><span class="signal-domain">AUDIT FOLLOW-UP</span><div class="signal-count">${openAuditObservations}</div><h3>Open audit observations</h3><p>Recorded observations not yet closed or rejected.</p><a href="/admin/assurance">Open audit observations ↗</a></article>
+          <article class="signal-card"><span class="signal-domain">COMPLIANCE</span><div class="signal-count">${openComplianceItems}</div><h3>Open compliance items</h3><p>Items in the compliance calendar still open.</p><a href="/admin/compliance">Open compliance calendar ↗</a></article>
+        </div>
+        <h3>Annual report schedule index</h3>
+        ${table([{label:'Schedule / section'},{label:'Recorded coverage'},{label:'Readiness signal'},{label:'Source register'}],
+          reportSchedules.map(x=>[x.name,x.coverage,x.state==='CRITICAL'?badge('Integrity issue','bad'):x.state==='REVIEW'?badge('Review needed','warn'):x.state==='NOT_STARTED'?badge('Not started','muted'):badge('Records present','info'),html`<a href="${x.href}">Open source ↗</a>`]),
+          {empty:'No annual report schedules are available.'})}
+        <p class="muted">The annual report pack is not yet an issued report or a substitute for the society’s prescribed accounts, auditor’s report, statutory returns, AGM disclosures or professional certification. Financial statements, schedules and notes must be generated from reconciled ledgers and reviewed by the appointed professionals before circulation.</p>
+        <p><a href="/admin/financial-close">Annual financial close & audit pack ↗</a> · <a href="/admin/finance">Finance insights ↗</a> · <a href="/admin/governance">AGM and governance records ↗</a></p>
       </section>
       <section class="panel">
         <h2>Control health checks</h2>
