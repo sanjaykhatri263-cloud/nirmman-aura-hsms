@@ -199,3 +199,71 @@ Require durable storage independent of ephemeral app filesystem; encrypted backu
 Acceptance tests: each form has server validation, role/CSRF and audit event; each import is previewable/idempotent/traceable with row errors; financial inputs use paise and approval controls; report totals tie to detail/source records; report versions regenerate from frozen snapshots; UI and exports enforce same access scope; missing data never becomes zero/green; audited/filed/adopted require external evidence; restore test recovers database and evidence files together; synthetic demo exposes no real member data.
 
 **This specification approves the product requirement for a maintained database and data-entry capability. It does not approve production migration, accounting-policy changes, live-data import, paid infrastructure or production deployment.**
+
+
+## 10. Stakeholder-owned data creation and role-specific decision dashboards
+
+**Product decision:** ClearBlock is a multi-stakeholder operational system, not an admin-only data-entry portal. Each stakeholder creates, submits, updates or verifies the records arising from their own responsibilities through their own authenticated login. Shared records feed a common society data model; dashboards and reports present only the information and actions appropriate to each stakeholder's authority.
+
+### 10.1 Stakeholder interaction model
+
+| Stakeholder | Creates / updates through own workflow | Decision-ready dashboard / outputs |
+|---|---|---|
+| Resident/member | Own profile correction requests, ownership/occupancy evidence, maintenance/service requests, feedback, notice acknowledgements, permitted payment references and document submissions | Own bills/receipts/ledger where authorised, request progress, notices, meeting/AGM papers, society-level published reports, polls/feedback and pending actions |
+| Committee member | Assigned actions, review comments, site/meeting observations, evidence, approvals within delegated authority, progress updates | Assigned portfolio, overdue actions, open risks, meeting resolutions, service exceptions, finance summaries according to role |
+| Chairman/President | Decisions and approvals within valid delegation, meeting outcomes, escalations and oversight notes | Society health, high-priority exceptions, governance, finance and compliance summaries, approvals awaiting decision, unresolved risks |
+| Secretary | Member/flat/committee records, notices, meetings, minutes, resolutions, compliance calendar, statutory filing evidence and correspondence | Governance calendar, member/committee master-data exceptions, notices/acknowledgements, statutory deadlines, audit actions and AGM pack readiness |
+| Treasurer | Bills, receipts, allocations, vouchers, budgets, bank statement imports, reconciliations and financial close inputs within approved accounting policy | Collections, arrears (restricted), bank reconciliation, income/expenditure, cash/funds, deposits/liabilities, budget variance, close readiness and CA schedules |
+| Society manager/admin | Operational records, resident service triage, assignments, vendor/asset records, work orders, utility readings, procurement workflow and document indexing | Service desk, workload, work-order ageing, asset reliability, utility consumption, vendor/procurement status and data-quality exceptions |
+| Maintenance/facility staff | Inspections, readings, work-order stages, PM visits, delivery/repair evidence and member-safe progress updates | Assigned jobs, today's priorities, asset alerts, overdue PM, pending inspections and completion evidence |
+| Security/gate operator | Gate visits, visitor/contractor entries, incidents and shift handover records within access scope | Live shift queue, expected visitors, unresolved incidents and handover tasks; no access to finance/member ledgers |
+| Vendor/contractor | Own company/contact details, quotations, declarations, delivery updates, invoices, service visit reports and assigned job evidence | Own requests/POs, job assignments, delivery/invoice status, clarification requests and permitted feedback; no competitor or society-wide confidential data |
+| Chartered Accountant/auditor | Audit requests, sampling references, review notes, observations, signed reports and audit completion evidence | Read-only period-scoped ledgers/schedules, source-document room, reconciliations, exceptions, PBC tracker and audit trail; no silent alteration of management books |
+| Statutory authority / Registrar (where a supported authorised portal or hand-off exists) | Acknowledgements, notices, orders or filing receipts supplied by authorised society users; direct portal integration only after approval | Exact filing pack, status, acknowledgement and evidence; no assumed direct integration |
+| Builder / handover party (time-bound, if enabled) | Handover inventory, source registers, asset/contract/deposit records, outstanding work and signed discrepancy responses | Assigned handover checklist, submitted items, accepted/returned items and unresolved discrepancies only |
+
+Roles are capabilities, not merely job-title labels. A person may hold more than one role only through explicitly granted, time-bounded authority. A stakeholder must never gain access merely because they can see a dashboard link.
+
+### 10.2 Interaction-to-dashboard data flow
+
+1. Authenticate the stakeholder and resolve society, active role, delegated scope and record ownership on the server.
+2. Present a role-specific home dashboard with pending tasks, decisions, exceptions, deadlines and freshness indicators.
+3. Let the stakeholder create or update records only through permitted forms, uploads, imports or workflow actions.
+4. Validate on the server; link the record to its source, society, relevant member/flat/vendor/asset/period and evidence.
+5. Save as draft/submitted/under-review/approved/returned/posted as appropriate. Keep lifecycle status distinct from approval status.
+6. Route the item to the next authorised owner/reviewer; maker-checker applies to defined critical actions.
+7. Recompute affected dashboards and reports from the authoritative records; show last refreshed time and any incomplete source dependencies.
+8. Notify only through an approved notification channel and only after the separate external-notification gate is satisfied.
+9. Preserve the event trail and make correction/reversal history visible to authorised reviewers.
+10. Provide drill-down from each KPI to the underlying permitted records and evidence; never show an untraceable headline total.
+
+### 10.3 Dashboard design contract
+
+Every role dashboard must follow a consistent decision layout:
+
+- **My work:** tasks assigned to me, submissions returned, approvals awaiting me and due dates.
+- **Decisions needed:** items requiring this role's authority, with impact, evidence completeness, options and approval history.
+- **Exceptions and risks:** overdue, unreconciled, missing-evidence, duplicate, disputed and blocked items, each with owner and next action.
+- **Performance and trends:** only metrics relevant to the role, with period, denominator, comparison basis and source freshness.
+- **Recent activity:** relevant changes and approvals with actor, timestamp and source.
+- **Drill-down:** open the underlying record, permitted attachments, linked workflows and audit events.
+- **Reports:** download or view only outputs permitted to the role and data scope.
+
+Cards must distinguish zero from missing, provisional from approved, and reconciled from audited. Every chart states its period and unit. Every exception has an accountable owner or is explicitly marked unassigned. Do not use a single generic dashboard with hidden buttons as a substitute for role-aware information architecture.
+
+### 10.4 Decision rights and separation of duties
+
+- Residents can submit and view their own information and society-published information; they cannot edit official ledgers, other residents' records or committee decisions.
+- Vendors can submit their own commercial/service records; they cannot approve their own quotation, invoice, delivery acceptance or payment.
+- Operators can prepare records; designated reviewers approve critical records. The same person cannot maker-checker their own critical transaction.
+- Committee approvals must be tied to the actual resolution/delegation and applicable limits; a dashboard click alone is not legal authority.
+- Treasurer prepares financial records and reconciliations; independent reviewer checks defined controls. Accounting classifications and posting rules require approved policy.
+- Auditors receive scoped read-only evidence access and can record audit observations; they do not rewrite management records.
+- System administrators manage technical configuration, not business approvals. Technical privilege does not imply financial authority.
+- All access checks are server-side, deny by default, tested for cross-society and cross-member leakage, and applied consistently to screens, APIs, exports, attachments and background jobs.
+
+### 10.5 Stakeholder acceptance criteria
+
+A role-based workflow is complete only when: (a) the stakeholder can authenticate and see only authorised society/records; (b) the permitted input form or task action is available and validates server-side; (c) the submission is attributable and evidence-linked; (d) the next owner/reviewer receives a traceable work item; (e) the dashboard reflects the saved state without inventing missing data; (f) KPI drill-down ties to source records; (g) exports enforce the same scope; and (h) automated tests prove both allowed access and denied access for representative roles.
+
+**Implementation status:** This section defines the target interaction and dashboard contract. It must not be represented as proof that every stakeholder login, portal, permission matrix, notification, or dashboard is already implemented. Build and verify role-by-role against the acceptance criteria. Keep the public demo synthetic-only until production security and durable persistence gates pass.
