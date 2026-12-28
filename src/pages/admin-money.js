@@ -781,6 +781,92 @@ function saveVoucher(r) {
   flashRedirect(r, `/admin/vouchers?fy=${fy}`, 'ok', `Submitted ${voucherNo} for approval. A different authorised officer must review it.`);
 }
 
+
+/**
+ * Collection performance command centre. Read-only operational MIS:
+ * bill issuance, cleared maintenance receipts and unpaid-bill ageing retain
+ * their own definitions; receipts are not allocated to bill cohorts here.
+ */
+function collectionPerformancePage(r) {
+  requireUser(r, 'export.view');
+  const { db, rules } = r.c;
+  const period = monthlyMisPeriod(r);
+  const today = istDate();
+  const billed = one(db, "SELECT COALESCE(SUM(total_paise),0) AS v, COUNT(*) AS n FROM bills WHERE status <> 'VOID' AND issued_on >= ? AND issued_on <= ?", period.from, period.to);
+  const receipts = one(db, "SELECT COALESCE(SUM(amount_paise),0) AS v, COUNT(*) AS n FROM payments WHERE status='CLEARED' AND purpose='MAINTENANCE' AND received_on >= ? AND received_on <= ?", period.from, period.to);
+  const open = one(db, "SELECT COALESCE(SUM(total_paise-paid_paise),0) AS v, COUNT(*) AS n FROM bills WHERE status IN ('OPEN','PARTIAL')");
+  const overdue = one(db, "SELECT COALESCE(SUM(total_paise-paid_paise),0) AS v, COUNT(*) AS n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today);
+  const ageing = many(db, [
+    "SELECT CASE WHEN julianday(?) - julianday(due_on) <= 30 THEN '1–30 days'",
+    "WHEN julianday(?) - julianday(due_on) <= 60 THEN '31–60 days'",
+    "WHEN julianday(?) - julianday(due_on) <= 90 THEN '61–90 days' ELSE 'Over 90 days' END AS bucket,",
+    "CASE WHEN julianday(?) - julianday(due_on) <= 30 THEN 1 WHEN julianday(?) - julianday(due_on) <= 60 THEN 2",
+    "WHEN julianday(?) - julianday(due_on) <= 90 THEN 3 ELSE 4 END AS sort_order,",
+    "SUM(total_paise-paid_paise) AS balance, COUNT(*) AS bills FROM bills",
+    "WHERE status IN ('OPEN','PARTIAL') AND due_on < ? GROUP BY bucket, sort_order ORDER BY sort_order"
+  ].join(' '), today, today, today, today, today, today, today);
+  const wings = many(db, [
+    "SELECT f.wing, COUNT(DISTINCT f.id) AS flats,",
+    "COALESCE(SUM(CASE WHEN b.status <> 'VOID' THEN b.total_paise ELSE 0 END),0) AS billed,",
+    "COALESCE(SUM(CASE WHEN b.status IN ('OPEN','PARTIAL') THEN b.total_paise-b.paid_paise ELSE 0 END),0) AS outstanding,",
+    "COALESCE(SUM(CASE WHEN b.status IN ('OPEN','PARTIAL') AND b.due_on < ? THEN b.total_paise-b.paid_paise ELSE 0 END),0) AS overdue",
+    "FROM flats f LEFT JOIN bills b ON b.flat_id=f.id WHERE f.active=1 GROUP BY f.wing ORDER BY f.wing"
+  ].join(' '), today);
+  const trend = many(db, [
+    "SELECT month, SUM(billed) AS billed, SUM(receipts) AS receipts FROM (",
+    "SELECT substr(issued_on,1,7) AS month, total_paise AS billed, 0 AS receipts FROM bills",
+    "WHERE status <> 'VOID' AND issued_on >= ? AND issued_on <= ? UNION ALL",
+    "SELECT substr(received_on,1,7), 0, amount_paise FROM payments",
+    "WHERE status='CLEARED' AND purpose='MAINTENANCE' AND received_on >= ? AND received_on <= ?",
+    ") activity GROUP BY month ORDER BY month"
+  ].join(' '), period.from, period.to, period.from, period.to);
+  const maximum = Math.max(1, ...trend.flatMap((x) => [x.billed, x.receipts]));
+  const ratio = billed.v > 0 ? Math.round((receipts.v / billed.v) * 100) : null;
+  render(r, {
+    title: 'Collection performance',
+    body: html`
+      <h1>Collection performance</h1>
+      <p class="muted">A practical view of billing activity, cleared maintenance receipts and unpaid-bill ageing. Every measure keeps its source date and definition.</p>
+      <form method="get" action="/admin/collection-performance" class="filter-form">
+        <label for="collection-fy">Financial year</label>
+        <select id="collection-fy" name="fy">
+          ${period.years.map((year) => html`<option value="${year}" ${year === period.fy ? 'selected' : ''}>${year}</option>`)}
+        </select>
+        <button type="submit">Apply</button>
+      </form>
+      <p class="muted">Selected period: ${period.from} to ${period.to} · Position date: ${fmtDate(today)}</p>
+      <section class="grid-cards" aria-label="Collection performance key figures">
+        ${card('Bills raised', inr(billed.v), `${billed.n} non-void bills · issued in selected FY`)}
+        ${card('Maintenance receipts', inr(receipts.v), `${receipts.n} cleared receipts · received in selected FY`, 'good')}
+        ${card('Outstanding bills', inr(open.v), `${open.n} open or part-paid bills`, open.v > 0 ? 'warn' : 'good')}
+        ${card('Overdue balance', inr(overdue.v), `${overdue.n} bills past due date`, overdue.v > 0 ? 'bad' : 'good')}
+      </section>
+      <section class="panel cb-chart-panel">
+        <div class="cb-chart-heading"><div><p class="eyebrow">FINANCIAL YEAR · MONTHLY ACTIVITY</p><h2>Billing and cash received</h2><p class="muted">Monthly bill issue totals compared with maintenance receipts cleared in the same month.</p></div></div>
+        <div class="cb-chart-legend"><span><i class="cb-dot cb-dot-billed"></i>Bills issued</span><span><i class="cb-dot cb-dot-collected"></i>Receipts cleared</span></div>
+        ${trend.length ? html`<div class="cb-trend-chart" role="img" aria-label="Monthly bills issued and maintenance receipts cleared">
+          ${trend.map((item) => html`<div class="cb-trend-month"><div class="cb-trend-bars">
+            <div class="cb-trend-bar cb-bar-billed" style="height:${analyticsBar(item.billed, maximum)}%" title="Bills issued: ${inr(item.billed)}"><span>${inr(item.billed)}</span></div>
+            <div class="cb-trend-bar cb-bar-collected" style="height:${analyticsBar(item.receipts, maximum)}%" title="Receipts cleared: ${inr(item.receipts)}"><span>${inr(item.receipts)}</span></div>
+          </div><strong>${item.month}</strong></div>`)}
+        </div>` : html`<p class="muted">No bill or maintenance receipt activity in this financial year.</p>`}
+        <p class="cb-chart-footnote">${ratio === null ? 'The receipt-to-billing ratio is unavailable because no bills were issued.' : `The same-period receipts-to-bills activity ratio is ${ratio}%.`} This is not a cohort collection rate: receipts are not matched to the month in which each bill was raised.</p>
+      </section>
+      <h2>Overdue ageing · current position</h2>
+      <p class="muted">Unpaid balance is grouped by days past each bill's due date. Not-yet-due bills are excluded.</p>
+      ${table([{label:'Ageing bucket'},{label:'Bills',align:'right'},{label:'Unpaid balance',align:'right'}],
+        ageing.map((x) => [x.bucket, String(x.bills), inr(x.balance)]),
+        {empty:'No overdue bill balances are recorded.'})}
+      <h2>Wing-wise receivables</h2>
+      ${table([{label:'Wing'},{label:'Active flats',align:'right'},{label:'Bills raised · selected FY',align:'right'},{label:'Outstanding now',align:'right'},{label:'Overdue now',align:'right'}],
+        wings.map((x) => [x.wing, String(x.flats), inr(x.billed), inr(x.outstanding), inr(x.overdue)]),
+        {empty:'No active flats are recorded.'})}
+      <p class="notice">Control note: the selected financial year applies to bills raised and receipts received. Outstanding and overdue balances are the current position across all open bills, not restricted to that financial year. Cleared receipts are not proof of bank reconciliation. This report is an operational MIS, not a member ledger, balance sheet or audit opinion.</p>
+      <p><a href="/admin/monthly-mis">Open full monthly MIS</a> · <a href="/admin/exports/bills">Download bill register CSV</a> · <a href="/admin/exports/payments">Download receipt register CSV</a></p>
+    `,
+  });
+}
+
 /** Read-only monthly activity totals. Each measure keeps its own source date and meaning. */
 function monthlyMisFinancialYears(db, fyStartMonth) {
   const dates = many(db, `
@@ -1085,6 +1171,7 @@ export function adminMoneyRoutes(router) {
     .post('/admin/vouchers', saveVoucher, { back: '/admin/vouchers' })
     .get('/admin/finance', financePage)
     .get('/admin/monthly-mis', monthlyMisPage)
+    .get('/admin/collection-performance', collectionPerformancePage)
     .post('/admin/finance/budget', saveBudget, { back: '/admin/finance' })
     .get('/admin/exports', exportsPage)
     .get('/admin/exports/:name', exportCsv);

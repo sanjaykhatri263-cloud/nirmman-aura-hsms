@@ -317,6 +317,20 @@ describe('society app', () => {
   });
 
 
+
+  test('collection performance command centre shows source-labelled billing, receipt and ageing MIS', async () => {
+    assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
+    const page = await auditor.get('/admin/collection-performance');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Collection performance/);
+    assert.match(page.text, /Billing and cash received/);
+    assert.match(page.text, /Overdue ageing/);
+    assert.match(page.text, /Wing-wise receivables/);
+    assert.match(page.text, /not a cohort collection rate/i);
+    assert.match(page.text, /not a member ledger, balance sheet or audit opinion/i);
+    assert.equal((await member.get('/admin/collection-performance')).status, 303);
+  });
+
   test('audit evidence command centre joins document, invoice, voucher, bank and observation controls read-only', async () => {
     const page = await auditor.get('/admin/audit-evidence');
     assert.equal(page.status, 200);
