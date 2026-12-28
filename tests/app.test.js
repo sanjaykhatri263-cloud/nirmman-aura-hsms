@@ -181,6 +181,8 @@ describe('society app', () => {
     assert.match(admin.text, /href="\/admin\/my-work"[^>]*data-nav-tier="essential"|href="\/admin\/my-work"/,
       'officers should find their personal work inbox without searching advanced tools');
     assert.match(admin.text, /YOUR WORKSPACE/);
+    assert.match(admin.text, /Decision dashboard/);
+    assert.match(admin.text, /Overdue committee actions/);
     assert.match(admin.text, /data-simple-toggle/);
     assert.match(admin.text, /data-nav-tier="advanced"/);
     const scenarioPage = await chair.get('/admin/scenario-lab');
@@ -295,6 +297,8 @@ describe('society app', () => {
     assert.equal(finance.status, 200);
     assert.match(finance.text, /Treasurer · Finance &amp; controls|Treasurer · Finance/);
     assert.match(finance.text, /Expense vouchers/);
+    assert.match(finance.text, /Decision dashboard/);
+    assert.match(finance.text, /Bank lines unmatched/);
     assert.match(finance.text, /More tools for your role/);
     assert.match(finance.text, /Additional role tools/);
     assert.doesNotMatch(finance.text, /Backup health/);
@@ -304,6 +308,8 @@ describe('society app', () => {
     assert.equal(review.status, 200);
     assert.match(review.text, /Auditor · Independent review/);
     assert.match(review.text, /Audit trail integrity/);
+    assert.match(review.text, /Decision dashboard/);
+    assert.match(review.text, /Audit observations requiring attention/);
     assert.doesNotMatch(review.text, /Expense vouchers/);
     assert.equal((await auditor.post('/admin/vouchers', { description: 'Not allowed', amount: '100', _csrf: csrfOf(review.text) })).status, 403);
   });
