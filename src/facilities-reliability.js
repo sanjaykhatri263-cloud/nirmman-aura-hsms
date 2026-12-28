@@ -39,6 +39,15 @@ function facilitiesReliabilityPage(r) {
     WHERE w.status IN ('OPEN','IN_PROGRESS')
     ORDER BY CASE w.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END,
       w.due_on IS NULL,w.due_on,w.id LIMIT 200`);
+  const memberRequests = many(db, `SELECT q.id,q.kind,q.created_at,q.updated_at,q.progress_note,q.assignee_user_id,
+      f.wing,f.number,u.name AS officer,
+      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id=q.id) AS job_count,
+      (SELECT GROUP_CONCAT(w.id || ':' || w.status, ', ') FROM work_orders w WHERE w.member_request_id=q.id) AS jobs
+    FROM member_requests q
+    LEFT JOIN flats f ON f.id=q.flat_id
+    LEFT JOIN users u ON u.id=q.assignee_user_id
+    WHERE q.status='OPEN'
+    ORDER BY q.created_at ASC,q.id ASC LIMIT 100`);
   const lowStock = many(db, `SELECT i.item_code,i.name,i.unit,i.minimum_stock_milli,
       COALESCE(SUM(m.quantity_delta_milli),0) AS on_hand_milli
     FROM inventory_items i LEFT JOIN inventory_movements m ON m.item_id=i.id
@@ -61,6 +70,9 @@ function facilitiesReliabilityPage(r) {
     overdueWork:openWork.filter(w=>w.due_on&&w.due_on<today).length,
     unassignedWork:openWork.filter(w=>!w.assignee).length,
     lowStock:lowStock.length,
+    openMemberRequests:memberRequests.length,
+    unassignedMemberRequests:memberRequests.filter(q=>!q.assignee_user_id).length,
+    maintenanceRequestsWithoutJob:memberRequests.filter(q=>q.kind==='MAINTENANCE'&&!q.job_count).length,
     overdueObligations:overdueObligations.length,
   };
   const attention = [];
@@ -88,6 +100,27 @@ function facilitiesReliabilityPage(r) {
     if (a.overdue_obligation_count) attention.push({
       level:'Overdue',asset:a.name,issue:`${a.overdue_obligation_count} linked contract obligation(s) are overdue.`,
       next:'Review the obligation, owner and service evidence.',href:'/admin/contracts',link:'Review obligations'
+    });
+  }
+  for (const q of memberRequests) {
+    const ageDays = Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${String(q.created_at||'').slice(0,10)}T00:00:00Z`)) / 86400000));
+    if (!q.assignee_user_id) attention.push({
+      level:'Assign',asset:q.wing?`Request #${q.id} · ${q.wing}-${q.number}`:`Request #${q.id}`,
+      issue:'Resident request is open without a recorded accountable officer.',
+      next:'Review the source request, confirm its category and assign an authorised owner.',
+      href:`/admin/service-cases/${q.id}`,link:'Open service case'
+    });
+    if (q.kind==='MAINTENANCE' && !q.job_count) attention.push({
+      level:ageDays>=7?'Action':'Plan',asset:q.wing?`Request #${q.id} · ${q.wing}-${q.number}`:`Request #${q.id}`,
+      issue:`Maintenance request has no linked work order${ageDays>=7?` and is ${ageDays} days old`:''}.`,
+      next:'Inspect the request and asset context; create a work order only if physical maintenance is required.',
+      href:`/admin/service-cases/${q.id}`,link:'Review service case'
+    });
+    if (ageDays>=7 && q.progress_note && q.updated_at && q.updated_at.slice(0,10)<today) attention.push({
+      level:'Review',asset:`Request #${q.id}`,
+      issue:`Last recorded update is dated ${q.updated_at.slice(0,10)}; confirm the resident has a current progress update.`,
+      next:'Check the case record and publish a member-visible update if appropriate.',
+      href:`/admin/service-cases/${q.id}`,link:'Review service case'
     });
   }
   for (const w of openWork.filter(x=>x.due_on&&x.due_on<today)) attention.push({
@@ -122,11 +155,32 @@ function facilitiesReliabilityPage(r) {
       ${card('Overdue work orders',String(summary.overdueWork),'Open / in-progress jobs',summary.overdueWork?'bad':'good')}
       ${card('Unassigned jobs',String(summary.unassignedWork),'Committee accountability gap',summary.unassignedWork?'warn':'good')}
       ${card('Low-stock items',String(summary.lowStock),'At or below configured minimum',summary.lowStock?'warn':'good')}
+      ${card('Open resident requests',String(summary.openMemberRequests),'Visible in the service case queue',summary.openMemberRequests?'warn':'good')}
+      ${card('Requests needing an owner',String(summary.unassignedMemberRequests),'No accountable officer recorded',summary.unassignedMemberRequests?'warn':'good')}
+      ${card('Maintenance requests without a job',String(summary.maintenanceRequestsWithoutJob),'Review whether physical work is required',summary.maintenanceRequestsWithoutJob?'warn':'good')}
     </section>
     <section class="panel">
       <h2>Next best operational review</h2>
       <p class="muted">Rule-based prompts from recorded facts, not automated diagnoses or fault findings. Each item links to the register authorised to make the change.</p>
       ${rows.length?table([{label:'Priority'},{label:'Asset / recorded signal'},{label:'Suggested next step'},{label:'Source register'}],rows):html`<div class="notice">No exceptions were found in the checks displayed. Missing or unlinked records may still exist.</div>`}
+    </section>
+    <section class="panel">
+      <h2>Resident request → accountable service delivery</h2>
+      <p class="muted">This queue brings resident-reported issues into the facilities view. Open the internal case file to inspect the original request, accountable officer, linked work orders, progress, feedback and traceable event references. A missing work order is a review prompt—not an instruction to create one for every request.</p>
+      ${table([{label:'Request / flat'},{label:'Received'},{label:'Age'},{label:'Accountable officer'},{label:'Linked work'},{label:'Member update'},{label:'Case file'}],
+        memberRequests.map(q=>{
+          const ageDays=Math.max(0,Math.floor((Date.parse(`${today}T00:00:00Z`)-Date.parse(`${String(q.created_at||'').slice(0,10)}T00:00:00Z`))/86400000));
+          return [
+            html`<strong>#${q.id} · ${q.wing?`${q.wing}-${q.number}`:'Flat not linked'}</strong><small class="muted">${q.kind}</small>`,
+            fmtDate(String(q.created_at||'').slice(0,10)),
+            ageDays>=30?badge(`${ageDays} days`,'bad'):ageDays>=7?badge(`${ageDays} days`,'warn'):`${ageDays} days`,
+            q.officer||badge('NEEDS OWNER','warn'),
+            q.job_count?`${q.job_count} · ${q.jobs||'linked'}`:q.kind==='MAINTENANCE'?badge('NO WORK ORDER','warn'):'Not required / not linked',
+            q.progress_note?html`<span class="muted">${q.updated_at?fmtDate(String(q.updated_at).slice(0,10)):'Update recorded'}</span>`:'No member-visible update',
+            html`<a href="/admin/service-cases/${q.id}">Open case file →</a>`
+          ];
+        }),{empty:'No open resident service requests.'})}
+      <p><a href="/admin/requests">Open the full service desk →</a> · <a href="/admin/service-experience">Review resident service experience →</a></p>
     </section>
     <section class="panel">
       <h2>Asset-to-service continuity map</h2>

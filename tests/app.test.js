@@ -219,13 +219,15 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/project-lifecycle')).status, 303);
   });
 
-  test('facilities reliability intelligence connects assets, work orders, contracts and stores', async () => {
+  test('facilities reliability intelligence connects resident requests to asset and vendor execution', async () => {
     const page = await chair.get('/admin/facilities-reliability');
     assert.equal(page.status, 200);
     assert.match(page.text, /Facilities Reliability Intelligence/);
+    assert.match(page.text, /Resident request → accountable service delivery/);
     assert.match(page.text, /Asset-to-service continuity map/);
     assert.match(page.text, /Stores watchlist/);
     assert.match(page.text, /Overdue contract obligations/);
+    assert.match(page.text, /Open the full service desk/);
     assert.equal((await member.get('/admin/facilities-reliability')).status, 303);
   });
 
