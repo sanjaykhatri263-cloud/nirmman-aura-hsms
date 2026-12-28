@@ -374,7 +374,17 @@ After this blueprint, the highest-value next task is a **repository-wide MIS Sou
 
 The first dashboard implementation should be selected only after this source map reveals which high-value metrics can be produced accurately from current data.
 
-## 11. Success measures
+## 11. Implementation progress against this blueprint
+
+### Slice 1 — Canonical MIS report registry
+
+**Implemented on the dedicated blueprint branch:** `src/report-registry.js` defines the 24-report catalogue, report IDs, domain, priority, intended audiences, source-module/register candidates, drill-through candidates, data classification, control notes and explicit non-certified lifecycle state. The catalogue is immutable and exposes lookup, filtering and summary helpers. It contains no SQL, financial calculations, permission decisions or production data access.
+
+**Verification:** `tests/report-registry.test.js` covers catalogue IDs, metadata contract, source-module existence, immutability and summary counts. GitHub Actions CI passed at commit `7dfeb73909477c3d16512e338fe6abb902643afd`: 270 tests passed, 0 failed; sample-data demo build completed; demo audit passed with 428 HTML pages and 37,034 local links/assets checked. This is repository CI evidence, not a public Render deployment or production acceptance.
+
+**Remaining:** metric formulas, source completeness, reconciliation rules, server-side permission enforcement, report handlers and UI integration are deliberately not implemented by the registry. They require report-by-report specifications and tests.
+
+## 12. Success measures
 
 Measure product outcomes, not screen count:
 - Percentage of priority KPIs with tested source drill-through.
