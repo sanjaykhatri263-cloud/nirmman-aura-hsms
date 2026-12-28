@@ -275,6 +275,16 @@ function workOrderDetailPage(r) {
   const work = one(db, 'SELECT w.*, a.name AS asset_name, v.name AS vendor_name, u.name AS assignee_name, maker.name AS creator_name FROM work_orders w LEFT JOIN assets a ON a.id=w.asset_id LEFT JOIN vendors v ON v.id=w.vendor_id LEFT JOIN users u ON u.id=w.assignee_user_id LEFT JOIN users maker ON maker.id=w.created_by WHERE w.id=?', id);
   if (!work) throw new HttpError(404, 'Work order not found.');
   const events = many(db, "SELECT a.*, u.name AS actor_name FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.entity='work_orders' AND a.entity_id=? AND a.action IN ('WORK_ORDER_STAGE_RECORDED','WORK_ORDER_INDEPENDENT_REVIEW') ORDER BY a.seq DESC LIMIT 100", String(id));
+  const serviceHistory = work.asset_id ? many(db, "SELECT e.*,u.name AS recorder FROM asset_service_events e LEFT JOIN users u ON u.id=e.recorded_by WHERE e.work_order_id=? ORDER BY e.service_on DESC,e.id DESC", id) : [];
+  const linkedVouchers = many(db, "SELECT v.*,u.name AS maker FROM voucher_work_order_links l JOIN vouchers v ON v.id=l.voucher_id LEFT JOIN users u ON u.id=v.created_by WHERE l.work_order_id=? ORDER BY v.id DESC", id);
+  const vendorContext = work.vendor_id ? many(db, `SELECT po.id,po.po_no,po.status,po.approved_amount_paise,po.issued_at,p.request_no,p.title,
+      (SELECT COALESCE(SUM(d.accepted_paise),0) FROM purchase_order_deliveries d WHERE d.purchase_order_id=po.id) accepted_paise,
+      (SELECT COUNT(*) FROM purchase_order_deliveries d WHERE d.purchase_order_id=po.id AND d.status='RECEIVED') pending_inspections,
+      (SELECT COALESCE(SUM(i.total_paise),0) FROM vendor_invoices i WHERE i.purchase_order_id=po.id) invoice_total,
+      (SELECT COUNT(*) FROM vendor_invoices i WHERE i.purchase_order_id=po.id AND i.status='PENDING_REVIEW') pending_invoices,
+      (SELECT COUNT(*) FROM vendor_invoices i WHERE i.purchase_order_id=po.id AND i.status='DISPUTED') disputed_invoices
+    FROM purchase_orders po JOIN procurement_requests p ON p.id=po.request_id
+    WHERE po.vendor_id=? AND po.status!='CANCELLED' ORDER BY po.issued_at DESC LIMIT 20`, work.vendor_id) : [];
   const editable = can(r.user, 'maintenance.manage');
   const reviewable = can(r.user, 'governance.manage');
   const completion = events.find(e => e.action === 'WORK_ORDER_STAGE_RECORDED' && JSON.parse(e.payload).stage === 'COMPLETION');
@@ -292,6 +302,18 @@ function workOrderDetailPage(r) {
       <p><strong>Estimate:</strong> ${work.estimated_cost_paise == null ? 'Not recorded' : rs(work.estimated_cost_paise)} (estimate only)</p>
       <p><strong>Created by:</strong> ${work.creator_name || '—'}</p>
       ${work.closure_note ? html`<p><strong>Completion note:</strong> ${work.closure_note}</p>` : ''}
+    </section>
+    <section class="panel">
+      <h2>Connected evidence & financial trace</h2>
+      <p class="muted">This section joins only records that have an explicit work-order or asset link. Vendor purchase-order history is shown separately as context and is not represented as a commitment for this job.</p>
+      <h3>Asset service history linked to this work order</h3>
+      ${serviceHistory.length ? html`<ul>${serviceHistory.map(e=>html`<li><strong>${e.service_type}</strong> · ${fmtDate(e.service_on)} · ${rs(e.cost_paise)} · ${e.downtime_hours} downtime hours<p>${e.notes || 'No service note recorded.'}</p><small>Evidence: ${e.evidence_reference} · Recorded by ${e.recorder || 'Officer'}</small></li>`)}</ul>` : '<p class="muted">No asset service event is explicitly linked to this job yet.</p>'}
+      <p><a href="/admin/asset-lifecycle${work.id ? '?work_order_id='+id : ''}">Open asset service register →</a></p>
+      <h3>Explicitly linked payment vouchers</h3>
+      ${linkedVouchers.length ? table([{label:'Voucher'},{label:'Payee / purpose'},{label:'Gross'},{label:'Status'},{label:'Recorded by'}],linkedVouchers.map(v=>[html`<a href="/admin/vouchers">${v.voucher_no}</a>`,v.vendor_name+' · '+v.description,rs(v.gross_paise),badge(label(v.status),toneFor(v.status)),v.maker || '—']),{empty:'No linked vouchers.'}) : '<p class="muted">No voucher is explicitly linked to this work order. A vendor invoice or approval does not itself establish payment.</p>'}
+      <h3>Other purchase orders for the same vendor (context only)</h3>
+      ${vendorContext.length ? table([{label:'PO / requirement'},{label:'Committed'},{label:'Accepted'},{label:'Pending inspection'},{label:'Invoice captured'},{label:'Invoice exceptions'}],vendorContext.map(p=>[html`<a href="/admin/po-fulfilment">${p.po_no} · ${p.request_no}</a><br><small>${p.title}</small>`,rs(p.approved_amount_paise),rs(p.accepted_paise),p.pending_inspections,p.invoice_total ? rs(p.invoice_total) : '—',(p.pending_invoices ? p.pending_invoices+' pending' : '')+(p.disputed_invoices ? ' · '+p.disputed_invoices+' disputed' : '') || 'None recorded']),{empty:'No vendor PO history.'}) : '<p class="muted">No purchase-order history for an assigned vendor.</p>'}
+      <p class="notice">Vendor-level purchase orders above are not linked to this work order. Do not allocate their value, delivery, invoices or payments to this job without an explicit approved source relationship. Invoice review and payment approval remain separate controls.</p>
     </section>
     <section class="panel">
       <h2>Record an operational stage</h2>
