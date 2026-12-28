@@ -782,7 +782,35 @@ function saveVoucher(r) {
 }
 
 /** Read-only monthly activity totals. Each measure keeps its own source date and meaning. */
-function monthlyMisData(db) {
+function monthlyMisFinancialYears(db, fyStartMonth) {
+  const dates = many(db, `
+    SELECT issued_on AS activity_date FROM bills WHERE status <> 'VOID' AND issued_on IS NOT NULL
+    UNION
+    SELECT received_on FROM payments WHERE status = 'CLEARED' AND received_on IS NOT NULL
+    UNION
+    SELECT paid_on FROM vouchers WHERE status = 'APPROVED' AND paid_on IS NOT NULL
+  `);
+  return [...new Set([fyOf(istDate(), fyStartMonth), ...dates
+    .filter((x) => /^\\d{4}-\\d{2}-\\d{2}$/.test(x.activity_date ?? ''))
+    .map((x) => fyOf(x.activity_date, fyStartMonth))])]
+    .sort((a, b) => Number(b.slice(0, 4)) - Number(a.slice(0, 4)));
+}
+
+function monthlyMisPeriod(r) {
+  const fyStartMonth = r.c.rules.fy_start_month ?? 4;
+  const years = monthlyMisFinancialYears(r.c.db, fyStartMonth);
+  const requested = String(r.url.searchParams.get('fy') ?? '');
+  const fy = years.includes(requested) ? requested : years[0];
+  const startYear = Number(fy.slice(0, 4));
+  return {
+    fy,
+    years,
+    from: `${fy.slice(0, 4)}-${pad(fyStartMonth)}-01`,
+    to: addDays(`${startYear + 1}-${pad(fyStartMonth)}-01`, -1),
+  };
+}
+
+function monthlyMisData(db, from, to) {
   return many(db, `
     SELECT month,
            SUM(billed) AS billed,
@@ -800,7 +828,7 @@ function monthlyMisData(db) {
                0 AS maintenance_receipts, 0 AS deposit_receipts, 0 AS other_receipts, 0 AS expenses,
                1 AS bill_count, 0 AS maintenance_receipt_count, 0 AS deposit_receipt_count,
                0 AS other_receipt_count, 0 AS voucher_count
-          FROM bills WHERE status <> 'VOID'
+          FROM bills WHERE status <> 'VOID' AND issued_on >= ? AND issued_on <= ?
         UNION ALL
         SELECT substr(received_on, 1, 7), 0,
                CASE WHEN purpose = 'MAINTENANCE' THEN amount_paise ELSE 0 END,
@@ -811,18 +839,19 @@ function monthlyMisData(db) {
                CASE WHEN purpose = 'DEPOSIT' THEN 1 ELSE 0 END,
                CASE WHEN purpose = 'OTHER' THEN 1 ELSE 0 END,
                0
-          FROM payments WHERE status = 'CLEARED'
+          FROM payments WHERE status = 'CLEARED' AND received_on >= ? AND received_on <= ?
         UNION ALL
         SELECT substr(paid_on, 1, 7), 0, 0, 0, 0, gross_paise, 0, 0, 0, 0, 1
-          FROM vouchers WHERE status = 'APPROVED'
+          FROM vouchers WHERE status = 'APPROVED' AND paid_on >= ? AND paid_on <= ?
       ) activity
      GROUP BY month ORDER BY month
-  `);
+  `, from, to, from, to, from, to);
 }
 
 function monthlyMisPage(r) {
   requireUser(r, 'export.view');
-  const rows = monthlyMisData(r.c.db);
+  const period = monthlyMisPeriod(r);
+  const rows = monthlyMisData(r.c.db, period.from, period.to);
   const totals = rows.reduce((sum, row) => ({
     billed: sum.billed + row.billed,
     maintenance: sum.maintenance + row.maintenance_receipts,
@@ -838,7 +867,15 @@ function monthlyMisPage(r) {
     body: html`
       <h1>Monthly MIS</h1>
       <p class="muted">A source-based monthly activity view for bills raised, cleared receipts and approved vendor vouchers. Values are grouped by each source record's own date.</p>
-      <p><a class="button secondary" href="/admin/exports/monthly_mis">Download CSV ↗</a></p>
+      <form method="get" action="/admin/monthly-mis" class="filter-form">
+        <label for="mis-fy">Financial year</label>
+        <select id="mis-fy" name="fy">
+          ${period.years.map((year) => html`<option value="${year}" ${year === period.fy ? 'selected' : ''}>${year}</option>`)}
+        </select>
+        <button type="submit">Apply</button>
+      </form>
+      <p class="muted">Showing ${period.from} to ${period.to} · ${period.fy}</p>
+      <p><a class="button secondary" href="/admin/exports/monthly_mis?fy=${encodeURIComponent(period.fy)}">Download this financial year's CSV ↗</a></p>
       <section class="grid-cards" aria-label="Monthly MIS totals">
         ${card('Bills raised', inr(totals.billed), `${totals.bills} non-void bills · issued date`)}
         ${card('Maintenance receipts', inr(totals.maintenance), 'Cleared payments · received date')}
@@ -857,7 +894,7 @@ function monthlyMisPage(r) {
         inr(row.other_receipts), inr(row.expenses), String(row.bill_count),
         String(row.maintenance_receipt_count + row.deposit_receipt_count + row.other_receipt_count),
         String(row.voucher_count)
-      ]), {empty:'No bill, receipt or approved voucher activity has been recorded yet.'})}
+      ]), {empty:'No bill, receipt or approved voucher activity has been recorded for this financial year.'})}
       <p class="notice">Interpretation limits: bills raised are not collections; cleared receipts are not a bank reconciliation; deposit receipts are not maintenance income; approved voucher gross amounts are not independently confirmed bank outflows. This MIS excludes unpaid bills, unrecorded transactions, deposit refunds/adjustments, bank fees, interest and other ledger adjustments. It is an operational summary, not a balance sheet, income-and-expenditure statement or audit opinion.</p>
       <p><a href="/admin/exports">Back to all exports</a></p>
     `,
@@ -988,7 +1025,7 @@ const EXPORTS = {
       'Maintenance receipts (count)', 'Deposit receipts (count)', 'Other receipts (count)',
       'Approved vouchers (count)',
     ],
-    rows: (db) => monthlyMisData(db).map((x) => [
+    rows: (db, r) => { const period = monthlyMisPeriod(r); return monthlyMisData(db, period.from, period.to).map((x) => [
       x.month,
       paiseToRupeesText(x.billed),
       paiseToRupeesText(x.maintenance_receipts),
@@ -1023,7 +1060,7 @@ function exportCsv(r) {
   const { db } = r.c;
   const spec = Object.hasOwn(EXPORTS, r.params.name) ? EXPORTS[r.params.name] : null;
   if (!spec) throw new HttpError(404, 'Export not found');
-  const rows = spec.rows(db);
+  const rows = spec.rows(db, r);
   appendAudit(db, { actorId: r.user.id, action: 'EXPORT', entity: 'exports', entityId: r.params.name, payload: { rows: rows.length } });
   // A byte-order mark lets spreadsheet programs read rupee signs and names correctly.
   const csv = `\uFEFF${toCsv(spec.headers, rows)}`;
