@@ -509,6 +509,88 @@ function reviewCommitteeAction(r) {
 }
 
 
+function serviceDeliveryPage(r) {
+  requireUser(r, 'admin.view');
+  const { db } = r.c;
+  const today = istDate();
+  const requests = many(db, `SELECT q.id, q.kind, q.body, q.status, q.created_at, q.updated_at, q.progress_note,
+      q.assignee_user_id, officer.name AS assignee_name, member.name AS member_name,
+      f.wing, f.number,
+      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id=q.id) AS job_count,
+      (SELECT GROUP_CONCAT(w.id || ':' || w.status, ',') FROM work_orders w WHERE w.member_request_id=q.id) AS jobs,
+      (SELECT COUNT(*) FROM member_request_feedback fb WHERE fb.request_id=q.id) AS feedback_count
+    FROM member_requests q
+    LEFT JOIN users officer ON officer.id=q.assignee_user_id
+    LEFT JOIN users member ON member.id=q.user_id
+    LEFT JOIN flats f ON f.id=q.flat_id
+    ORDER BY CASE q.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END,
+      q.created_at, q.id LIMIT 500`).map((q) => ({
+        ...q,
+        age_days: Math.max(0, Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${q.created_at.slice(0,10)}T00:00:00Z`)) / 86400000)),
+      }));
+  const jobs = many(db, `SELECT w.id, w.title, w.status, w.priority, w.due_on, w.created_at, w.closure_note,
+      w.member_request_id, u.name AS owner_name, v.name AS vendor_name,
+      a.name AS asset_name
+    FROM work_orders w LEFT JOIN users u ON u.id=w.assignee_user_id
+    LEFT JOIN vendors v ON v.id=w.vendor_id LEFT JOIN assets a ON a.id=w.asset_id
+    ORDER BY CASE w.status WHEN 'OPEN' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END,
+      w.due_on IS NULL, w.due_on, w.id DESC LIMIT 500`);
+  const openRequests = requests.filter(q => ['OPEN','IN_PROGRESS'].includes(q.status));
+  const unassigned = openRequests.filter(q => !q.assignee_user_id);
+  const aged = openRequests.filter(q => q.age_days >= 7);
+  const openJobs = jobs.filter(w => ['OPEN','IN_PROGRESS'].includes(w.status));
+  const overdueJobs = openJobs.filter(w => w.due_on && w.due_on < today);
+  const completedWithoutEvidence = jobs.filter(w => w.status === 'COMPLETED' && !w.closure_note);
+  const doneAwaitingFeedback = requests.filter(q => q.status === 'DONE' && !q.feedback_count);
+  const canManage = can(r.user, 'maintenance.manage');
+  render(r, { title: 'Service delivery command centre', body: html`
+    <header class="page-heading">
+      <p class="eyebrow">CLEARBLOCK · SERVICE OPERATIONS</p>
+      <h1>Service delivery command centre</h1>
+      <p class="muted">One joined view from resident request to accountable officer, linked maintenance job, completion evidence and resident feedback. Open the source registers to make changes; this screen does not silently close or reassign records.</p>
+    </header>
+    <section class="grid-cards" aria-label="Service delivery health">
+      ${card('Open resident requests', String(openRequests.length), 'Awaiting office resolution', openRequests.length ? 'warn' : 'good')}
+      ${card('Unassigned requests', String(unassigned.length), 'Needs an accountable owner', unassigned.length ? 'bad' : 'good')}
+      ${card('Open work orders', String(openJobs.length), 'Active repair and maintenance jobs')}
+      ${card('Overdue jobs', String(overdueJobs.length), 'Past target date', overdueJobs.length ? 'bad' : 'good')}
+      ${card('Requests open 7+ days', String(aged.length), 'Age signal, not an invented due date', aged.length ? 'warn' : 'good')}
+      ${card('Closure evidence gaps', String(completedWithoutEvidence.length), 'Completed jobs missing a service note', completedWithoutEvidence.length ? 'bad' : 'good')}
+    </section>
+    <section class="panel">
+      <div class="action-center-heading"><div><h2>Resident request pipeline</h2><p class="muted">The resident’s own request remains the source record. Maintenance requests may be linked to work orders; a link alone does not prove delivery.</p></div><a href="/admin/requests">Open service desk ↗</a></div>
+      ${table([{label:'Request / resident'},{label:'Received / age'},{label:'Owner'},{label:'Linked jobs'},{label:'Latest update'},{label:'Next step'}],
+        requests.map(q => [
+          html`<strong>#${q.id} · ${q.kind}</strong><br><small>${q.wing ? `${q.wing}-${q.number}` : 'Flat not linked'} · ${q.member_name || 'Resident'}</small><br><span>${q.body}</span>`,
+          html`${fmtDate(q.created_at.slice(0,10))}<br><small>${q.age_days} day(s)</small>`,
+          q.assignee_name || badge('Needs triage','warn'),
+          q.job_count ? `${q.job_count} · ${q.jobs}` : 'No linked job',
+          q.progress_note || 'No office update recorded',
+          html`<a href="/admin/requests">Review request ↗</a>${q.kind === 'MAINTENANCE' && q.status === 'OPEN' && !q.job_count && canManage ? html`<br><a href="/admin/work-orders?request_id=${q.id}">Create linked job ↗</a>` : ''}`,
+        ]), {empty:'No resident requests have been recorded.'})}
+    </section>
+    <section class="panel">
+      <div class="action-center-heading"><div><h2>Work order delivery and proof</h2><p class="muted">Completion requires a service note in the work-order workflow. Asset service history and vouchers remain separate linked records.</p></div><a href="/admin/work-orders">Open work orders ↗</a></div>
+      ${table([{label:'Job'},{label:'Resident request'},{label:'Owner / vendor'},{label:'Asset'},{label:'Target'},{label:'Status'},{label:'Delivery evidence'}],
+        jobs.map(w => [
+          html`<strong>#${w.id} · ${w.title}</strong><br><small>${w.priority} priority</small>`,
+          w.member_request_id ? html`<a href="/admin/requests">Request #${w.member_request_id} ↗</a>` : 'Standalone',
+          [w.owner_name,w.vendor_name].filter(Boolean).join(' / ') || 'Unassigned',
+          w.asset_name || 'General',
+          w.due_on ? fmtDate(w.due_on) : 'No target date',
+          badge(label(w.status), toneFor(w.status)),
+          w.status === 'COMPLETED' && w.closure_note ? html`<span class="evidence-note">${w.closure_note}</span>` : w.status === 'COMPLETED' ? badge('Evidence gap','bad') : 'Awaiting completion',
+        ]), {empty:'No work orders recorded.'})}
+    </section>
+    <section class="grid-cards">
+      ${card('Completed requests awaiting feedback', String(doneAwaitingFeedback.length), 'Resident feedback has not yet been recorded')}
+      ${card('Completed jobs without service notes', String(completedWithoutEvidence.length), 'Follow up in the work-order register', completedWithoutEvidence.length ? 'warn' : 'good')}
+    </section>
+    <p class="muted">Control note: request age is calculated from its recorded creation date. No service-level deadline is assumed. This view does not independently verify workmanship, vendor invoices, resident satisfaction or statutory compliance.</p>
+    <p><a href="/admin/tasks">Task command centre</a> · <a href="/admin/my-work">My assigned work</a> · <a href="/admin/committee-briefing">Committee briefing</a></p>
+  `});
+}
+
 function tasksCommandPage(r) {
   requireUser(r, 'admin.view');
   const today = istDate();
@@ -559,7 +641,7 @@ function tasksCommandPage(r) {
     </section>
     <h2>Priority follow-up queue</h2>
     ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due / received' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.kind === 'Member request' ? `Received ${x.age_days} days ago` : x.due_on ? fmtDate(x.due_on) : 'No date', x.kind === 'Member request' && !x.assignee_user_id ? badge('Needs triage', 'warn') : x.kind === 'Member request' && x.age_days >= 14 ? badge('Open 14+ days', 'bad') : x.kind === 'Member request' && x.age_days >= 7 ? badge('Open 7+ days', 'warn') : x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
-    <p><a href="/admin/my-work">My assigned work queue</a> · <a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
+    <p><a href="/admin/service-delivery">Service delivery command centre ↗</a> · <a href="/admin/my-work">My assigned work queue</a> · <a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
     <p class="muted">Assignments are linked to registered active committee officers. Vendors remain separate from internal accountability. Automatic reminders and escalation delivery are a later phase.</p>
   `});
 }
@@ -625,6 +707,7 @@ function myWorkPage(r) {
 export function adminOperationsRoutes(router) {
   router
     .get('/admin/tasks', tasksCommandPage)
+    .get('/admin/service-delivery', serviceDeliveryPage)
     .get('/admin/my-work', myWorkPage)
     .get('/admin/vendors', vendorsPage)
     .post('/admin/vendors', createVendor, { back: '/admin/vendors' })
