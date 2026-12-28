@@ -847,7 +847,7 @@ function updateRequestProgress(r) {
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
     run(r.c.db, "UPDATE member_requests SET progress_note = ?, updated_at = ? WHERE id = ? AND status = 'OPEN'", note, now, id);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { noteLength: note.length, previousNoteLength: (row.progress_note ?? '').length } });
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'MEMBER_REQUEST_PROGRESS_UPDATED', entity: 'member_requests', entityId: id, payload: { memberVisibleNote: note, noteLength: note.length, previousNoteLength: (row.progress_note ?? '').length } });
   });
   flashRedirect(r, '/admin/requests', 'ok', 'Member-visible progress update saved.');
 }
