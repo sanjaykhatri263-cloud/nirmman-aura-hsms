@@ -240,6 +240,33 @@ function overview(r) {
         </article>
       </section>
 
+      <section class="panel annual-command-centre" aria-labelledby="annual-command-title">
+        <div class="cb-chart-heading"><div>
+          <p class="eyebrow">CONNECTED SOCIETY · ONE EVIDENCE TRAIL</p>
+          <h2 id="annual-command-title">Society command centre</h2>
+          <p class="muted">Move from the annual report and audit review down to the source registers. Every tile opens the system of record; counts are live workflow signals, not an assurance opinion.</p>
+        </div><a class="button" href="/admin/financial-close">Open annual close &amp; audit pack ↗</a></div>
+        <div class="grid-cards">
+          ${card('Financial year', fy, 'Current configured society year')}
+          ${card('Bank lines to reconcile', String(one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n), 'Unmatched statement entries', one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n ? 'warn' : 'good')}
+          ${card('Vouchers awaiting approval', String(one(db, "SELECT COUNT(*) AS n FROM vouchers WHERE status='PENDING_APPROVAL'").n), 'Independent checker required', one(db, "SELECT COUNT(*) AS n FROM vouchers WHERE status='PENDING_APPROVAL'").n ? 'warn' : 'good')}
+          ${card('Open audit observations', String(one(db, "SELECT COUNT(*) AS n FROM audit_observations WHERE status NOT IN ('CLOSED','REJECTED')").n), 'Response and closure tracking')}
+        </div>
+        <div class="workspace-links" aria-label="Connected evidence registers">
+          <a class="workspace-link" href="/admin/financial-close"><span>Annual close &amp; audit pack</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/finance"><span>Budgets &amp; expenditure</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/bank-reconciliation"><span>Bank reconciliation</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/vouchers"><span>Vouchers &amp; approvals</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/assurance"><span>Audit observations</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/documents"><span>Document evidence</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/meetings"><span>Meetings &amp; resolutions</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/compliance"><span>Compliance calendar</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/project-lifecycle"><span>Procurement to delivery</span><span>↗</span></a>
+          <a class="workspace-link" href="/admin/service-delivery"><span>Resident services &amp; work orders</span><span>↗</span></a>
+        </div>
+        <p class="cb-chart-footnote">A missing register, empty period or unverified source is not a zero balance and is not evidence of compliance. The annual close workflow keeps exceptions visible and requires an independent review; statutory accounts and audit opinions remain the responsibility of qualified professionals.</p>
+      </section>
+
       <h2>Operations pulse</h2>
       <section class="grid-cards" aria-label="Committee operations">
         ${card('Open member requests', String(openRequests), 'Service desk', openRequests ? 'warn' : 'good')}
