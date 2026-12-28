@@ -131,7 +131,7 @@ function controlRoomPage(r) {
       <section class="panel annual-report-command">
         <p class="eyebrow">YEAR-END · AUDIT · ANNUAL REPORT</p>
         <h2>Annual report & audit evidence command centre</h2>
-        <p class="muted">A source-linked index of the records normally assembled for year-end management reporting and the appointed auditor. Each row opens its live register. Coverage reflects what is currently recorded—not statutory applicability, completeness of source documents, audited figures or approval to issue an annual report.</p>
+        <p class="muted">A source-linked index of the records normally assembled for year-end management reporting and the appointed auditor. Each row opens its live register. This first index is register-level and not yet filtered to a selected financial year; the annual close workspace is year-specific. Coverage reflects what is currently recorded—not statutory applicability, completeness of source documents, audited figures or approval to issue an annual report.</p>
         <div class="signal-grid">
           <article class="signal-card"><span class="signal-domain">YEAR-END CONTROL</span><div class="signal-count">${closePeriodCount}</div><h3>Financial close workspaces</h3><p>${unreviewedClosePeriods} awaiting independent review.</p><a href="/admin/financial-close">Open annual close ↗</a></article>
           <article class="signal-card"><span class="signal-domain">SOURCE RECORDS</span><div class="signal-count">${societyDocs}</div><h3>Society documents</h3><p>${verifiedSocietyDocs} verified in the document register.</p><a href="/admin/documents">Open document vault ↗</a></article>
