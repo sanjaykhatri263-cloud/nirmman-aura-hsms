@@ -1661,7 +1661,7 @@ describe('society app', () => {
     assert.match(page.text, /Annual report schedule index/);
     assert.match(page.text, /Financial close &amp; year-end review/);
     assert.match(page.text, /Society documents &amp; supporting records/);
-    assert.match(page.text, /not an issued report or a substitute/);
+    assert.match(page.text, /not yet an issued report or a substitute/);
     assert.match(page.text, /not yet filtered to a selected financial year/);
     assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM audit_log').n, before, 'opening the dashboard must not write to the audit log');
     assert.equal((await member.get('/admin/control-room')).status, 403);
