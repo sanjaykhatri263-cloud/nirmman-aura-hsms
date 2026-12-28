@@ -309,7 +309,7 @@ describe('society app', () => {
     assert.match(filteredMis.text, new RegExp(selectedFy));
     const misCsv = await auditor.get(`/admin/exports/monthly_mis?fy=${selectedFy}`);
     assert.equal(misCsv.status, 200);
-    assert.match(misCsv.headers['content-type'] ?? '', /text\\/csv/);
+    assert.match(misCsv.headers.get('content-type') ?? '', /text\\/csv/);
 
     assert.match(monthlyMis.text, /bills are not collections|bills raised are not collections/i);
     assert.equal((await member.get('/admin/monthly-mis')).status, 303);
