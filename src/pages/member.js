@@ -727,6 +727,17 @@ function memberRequestDetail(r) {
 
   const jobs = many(r.c.db, `SELECT id,title,status,opened_on,due_on,completed_on
     FROM work_orders WHERE member_request_id=? ORDER BY created_at,id`, id);
+  const progressHistory = many(r.c.db, `SELECT a.ts,a.payload,u.name AS actor_name
+    FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id
+    WHERE a.action='MEMBER_REQUEST_PROGRESS_UPDATED' AND a.entity='member_requests' AND a.entity_id=?
+    ORDER BY a.seq ASC`, String(id)).map((event) => {
+      let note = '';
+      try {
+        const payload = JSON.parse(event.payload || '{}');
+        if (typeof payload.memberVisibleNote === 'string') note = payload.memberVisibleNote;
+      } catch { /* Ignore malformed legacy payloads; the current note remains visible below. */ }
+      return { ...event, note };
+    }).filter((event) => event.note);
   const openJobs = jobs.filter((job) => ['OPEN','IN_PROGRESS'].includes(job.status)).length;
   const feedbackForm = request.status === 'DONE' && !request.feedback_id
     ? form({
@@ -779,8 +790,17 @@ function memberRequestDetail(r) {
             </ol>
           </article>
         </div>
-        <h3>शेवटचा कार्यालयीन अपडेट · Latest office update</h3>
-        <div class="notice"><p class="prewrap">${request.progress_note || 'अद्याप कोणताही प्रगती अपडेट नोंदवलेला नाही. · No progress update has been recorded yet.'}</p>${request.updated_at?html`<small class="muted">Updated ${fmtDateTime(request.updated_at)}</small>`:''}</div>
+        <h3>शेवटचा कार्यालयीन अपडेट · Latest office update and history</h3>
+        <div class="request-journey-list">
+          ${progressHistory.length ? progressHistory.map((event) => html`
+            <article class="request-journey-item">
+              <p class="prewrap">${event.note}</p>
+              <small class="muted">${event.actor_name || 'Society office'} · ${fmtDateTime(event.ts)}</small>
+            </article>`).join('') : request.progress_note
+              ? html`<article class="request-journey-item"><p class="prewrap">${request.progress_note}</p><small class="muted">Latest recorded note · ${request.updated_at?fmtDateTime(request.updated_at):'time not recorded'}</small></article>`
+              : html`<p class="muted">अद्याप कोणताही प्रगती अपडेट नोंदवलेला नाही. · No progress update has been recorded yet.</p>`}
+        </div>
+        <p class="muted">Only updates explicitly published to you by the society office appear here. Internal staff notes and other residents' records are not shown.</p>
       </section>
       <section class="panel">
         <h2>3 · Maintenance work linked to your request</h2>
