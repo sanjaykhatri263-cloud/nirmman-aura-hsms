@@ -81,10 +81,17 @@ Reports need a common status model for incomplete, duplicate, stale, unreconcile
 ### 4.6 Role and privacy
 The route inventory shows role-oriented pages and member-specific routes, but a route list cannot prove field-level privacy. Each MIS must have positive and negative role tests, including direct URL/API access and export access.
 
-## 5. First implementation slices recommended
+## 5. Implementation progress and next slices
 
-1. **Metric registry and report metadata contract (read-only):** define report ID, owner, formula, sources, freshness, completeness, filters, access and drill-through.
-2. **MIS-05 statement integrity:** finish independent remediation/tests for missing/duplicate opening evidence in HTML and CSV; do not change accounting treatment.
+### Completed on the blueprint branch
+
+**Canonical MIS catalogue:** `src/report-registry.js` now contains all 24 report definitions, stable IDs, domain, priority, intended audiences, candidate source modules/registers, drill-through candidates, data classification and control notes. Its lifecycle explicitly states `CATALOGUED_NOT_IMPLEMENTED`; formulas and reconciliation/completeness gates remain unfilled until each report is specified. It is immutable and read-only.
+
+**Automated verification:** `tests/report-registry.test.js` validates the 24 IDs, metadata, source-module existence, immutability and catalogue summary. Full GitHub Actions CI passed at `7dfeb73909477c3d16512e338fe6abb902643afd` (270 tests, 0 failures; sample-data demo build and demo audit passed).
+
+### Next implementation slices
+
+1. **MIS-05 statement integrity:** finish independent remediation/tests for missing/duplicate opening evidence in HTML and CSV; do not change accounting treatment.
 3. **MIS-06 bank reconciliation quality:** resolve PR #219's independent findings and founder policy decisions before implementation/merge.
 4. **MIS-02/03 collection report reconciliation:** independently recompute synthetic demand, receipts, allocations, advance and reversal cases.
 5. **MIS-11/14 service operations:** connect casebook, work orders and resident-visible progress into one validated operational report.
