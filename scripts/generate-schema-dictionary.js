@@ -13,7 +13,7 @@ try {
   const dictionary = renderSchemaDictionary(inventory);
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, dictionary, 'utf8');
-  process.stdout.write(`Generated schema v${inventory.schemaVersion}: ${inventory.tableCount} tables.\\n`);
+  process.stdout.write(`Generated schema v${inventory.schemaVersion}: ${inventory.tableCount} tables.`);
 } finally {
   db.close();
 }
