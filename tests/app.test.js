@@ -318,6 +318,19 @@ describe('society app', () => {
 
 
 
+  test('product benchmark is read-only, source-linked and available to committee officers but not members', async () => {
+    const page = await chair.get('/admin/product-benchmark');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /ClearBlock · Product benchmark/);
+    assert.match(page.text, /NoBrokerHood/);
+    assert.match(page.text, /ApnaComplex/);
+    assert.match(page.text, /Evidence-led governance/);
+    assert.match(page.text, /Full accounting/);
+    assert.match(page.text, /not a hands-on product test/);
+    assert.match(page.text, /data-nav-tier|Official feature page/);
+    assert.equal((await member.get('/admin/product-benchmark')).status, 303);
+  });
+
   test('collection performance command centre shows source-labelled billing, receipt and ageing MIS', async () => {
     assert.equal(await signIn(auditor, 'auditor@example.invalid'), '/admin');
     const page = await auditor.get('/admin/collection-performance');
