@@ -607,6 +607,11 @@ describe('society app', () => {
     assert.equal(secondProgressSave.status, 303);
     const memberStatus = await member.get('/me/requests');
     assert.match(memberStatus.text, /The agreement copy has been located/);
+    const memberActionCenter = await member.get('/me/action-center');
+    assert.equal(memberActionCenter.status, 200);
+    assert.match(memberActionCenter.text, /Earlier updates/);
+    assert.match(memberActionCenter.text, /The ownership and area records are being checked against the filed agreement/);
+    assert.match(memberActionCenter.text, /The agreement copy has been located; the office is comparing the registered area details/);
     assert.match(memberStatus.text, /Latest office update/);
     const privateTimeline = await member.get(`/me/requests/${progressRequest.id}`);
     assert.equal(privateTimeline.status, 200);

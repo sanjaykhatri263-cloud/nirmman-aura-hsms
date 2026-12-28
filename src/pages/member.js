@@ -204,6 +204,24 @@ function actionCenter(r) {
   const st = statementFor(db, flat.id, istDate());
   const docs = documentCompleteness(db, flat.id);
   const requests = many(db, `SELECT q.id,q.kind,q.status,q.progress_note,q.updated_at,q.resolved_at,q.created_at,q.assignee_user_id,f.id AS feedback_id,\n      (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_count,\n      (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id=q.id) AS work_order_statuses\n    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id\n    WHERE q.user_id=? ORDER BY COALESCE(q.updated_at,q.created_at) DESC,q.id DESC LIMIT 100`, r.user.id);
+  const requestIds = requests.map((q) => String(q.id));
+  const progressRows = requestIds.length ? many(db, `SELECT a.entity_id,a.ts,a.payload,u.name AS actor_name
+    FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id
+    WHERE a.action='MEMBER_REQUEST_PROGRESS_UPDATED' AND a.entity='member_requests'
+      AND a.entity_id IN (${requestIds.map(() => '?').join(',')})
+    ORDER BY a.seq DESC`, ...requestIds) : [];
+  const progressByRequest = new Map();
+  for (const event of progressRows) {
+    let note = '';
+    try {
+      const payload = JSON.parse(event.payload || '{}');
+      if (typeof payload.memberVisibleNote === 'string') note = payload.memberVisibleNote;
+    } catch { /* Ignore malformed legacy audit payloads. */ }
+    if (!note) continue;
+    const key = String(event.entity_id);
+    if (!progressByRequest.has(key)) progressByRequest.set(key, []);
+    progressByRequest.get(key).push({ ...event, note });
+  }
   const openRequests = requests.filter((q) => q.status !== 'DONE');
   const feedbackDue = requests.filter((q) => q.status === 'DONE' && !q.feedback_id);
   const notices = noticesFor(r, 5);
@@ -244,6 +262,7 @@ function actionCenter(r) {
               <li data-done="${q.status === 'DONE' ? 'true' : 'false'}"><strong>${q.status === 'DONE' ? 'कार्यालयाने निराकरण नोंदवले' : 'निराकरणाची पुष्टी बाकी'}</strong><small>${q.resolved_at ? `निराकरण नोंद: ${fmtDate(q.resolved_at.slice(0,10))}` : 'तुम्हाला अपडेट मिळाल्यावर येथे स्थिती बदलेल'}</small></li>
             </ol>
             <div class="request-journey-update"><strong>शेवटचा कार्यालयीन अपडेट</strong><p>${q.progress_note || 'अद्याप कोणताही प्रगती अपडेट नोंदवलेला नाही.'}</p><small class="muted">${q.updated_at ? `अपडेट: ${fmtDate(q.updated_at.slice(0,10))}` : 'अद्ययावत वेळ नोंद उपलब्ध नाही'}</small></div>
+            ${(progressByRequest.get(String(q.id)) || []).slice(1,4).length ? html`<div class="request-journey-update"><strong>मागील कार्यालयीन अपडेट · Earlier updates</strong>${(progressByRequest.get(String(q.id)) || []).slice(1,4).map((event) => html`<article><p>${event.note}</p><small class="muted">${event.actor_name || 'Society office'} · ${fmtDateTime(event.ts)}</small></article>`).join('')}</div>` : ''}
           </article>`).join('')}</div>` : html`<div class="action-center-clear"><span aria-hidden="true">✓</span><div><h3>अद्याप कोणतीही विनंती नाही</h3><p>देखभाल, दुरुस्ती किंवा नोंदीतील बदलासाठी विनंती पाठवा. तिची स्थिती येथे दिसेल.</p><a class="button-link" href="/me/requests">नवीन विनंती करा →</a></div></div>`}
         <p class="muted">कामाशी जोडलेली नोंद म्हणजे काम पूर्ण किंवा समाधानकारक झाले याचा पुरावा नाही. निराकरणानंतर तुमचा अभिप्राय देऊ शकता.</p>
       </section>
