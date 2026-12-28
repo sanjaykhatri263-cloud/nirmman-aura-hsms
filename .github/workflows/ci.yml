@@ -27,6 +27,11 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Generate and smoke-check isolated schema dictionary
+        run: |
+          npm run schema:dictionary
+          test -s "$(find docs/generated -maxdepth 1 -type f -name 'CLEARBLOCK-SQLITE-SCHEMA-DICTIONARY-V*.md' -print -quit)"
+
       - name: Build and verify the public sample-data demo
         run: |
           node --disable-warning=ExperimentalWarning scripts/build-demo.js demo-site
