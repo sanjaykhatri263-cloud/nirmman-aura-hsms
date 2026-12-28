@@ -76,6 +76,9 @@ function closePage(r){
   const selected=periods.find(p=>String(p.id)===String(selectedId))||periods[0]||null;
   const computed=selected?controls(db,selected):null;
   const selectedTasks=selected?tasks.filter(t=>t.period_id===selected.id):[];
+  const reviewHistory=selected?many(db,`SELECT v.snapshot_hash,v.decision,v.review_note,v.created_at,u.name reviewer_name
+    FROM financial_close_reviews v JOIN users u ON u.id=v.reviewer_id
+    WHERE v.period_id=? ORDER BY v.created_at DESC,v.id DESC`,selected.id):[];
   const allTasksDone=selectedTasks.length>0&&selectedTasks.every(t=>['COMPLETED','NOT_APPLICABLE'].includes(t.status));
   const allControlsPass=computed?.controls.every(c=>c.status==='PASS')??false;
   render(r,{title:'Annual financial close & audit pack',body:html`
@@ -139,6 +142,11 @@ function closePage(r){
           <form class="form" method="post" action="/admin/financial-close/${selected.id}/snapshot"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit">Prepare immutable readiness snapshot</button></form>
         `:''}
         ${selected.snapshot_hash?html`<p class="notice">Snapshot hash: <code>${selected.snapshot_hash}</code> · Captured ${fmtDate(selected.snapshot_at.slice(0,10))}. Any new review must refer to this exact snapshot.</p>`:''}
+        <h3>Independent review history</h3>
+        <p class="muted">Each decision is tied to the exact snapshot hash reviewed. A returned or superseded snapshot remains visible as history.</p>
+        ${table([{label:'Reviewed on'},{label:'Reviewer'},{label:'Decision'},{label:'Snapshot hash'},{label:'Review note'}],
+          reviewHistory.map(v=>[fmtDate(v.created_at.slice(0,10)),v.reviewer_name,badge(v.decision,v.decision==='REVIEWED'?'good':'warn'),v.snapshot_hash.slice(0,12)+'…',v.review_note]),
+          {empty:'No independent review decisions recorded for this year.'})}
         ${reviewer&&selected.status==='READY_FOR_REVIEW'&&selected.created_by!==r.user.id?form({action:`/admin/financial-close/${selected.id}/review`,csrf:r.csrf,submit:'Record independent close review',body:html`
           ${field({label:'Decision',name:'decision',type:'select',options:[{value:'REVIEWED',label:'Reviewed — controls and evidence reviewed'},{value:'RETURNED',label:'Return for correction / further evidence'}]})}
           ${field({label:'Review note',name:'review_note',type:'textarea',required:true})}
