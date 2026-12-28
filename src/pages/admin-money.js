@@ -786,9 +786,9 @@ function monthlyMisFinancialYears(db, fyStartMonth) {
   const dates = many(db, `
     SELECT issued_on AS activity_date FROM bills WHERE status <> 'VOID' AND issued_on IS NOT NULL
     UNION
-    SELECT received_on FROM payments WHERE status = 'CLEARED' AND received_on IS NOT NULL
+    SELECT received_on AS activity_date FROM payments WHERE status = 'CLEARED' AND received_on IS NOT NULL
     UNION
-    SELECT paid_on FROM vouchers WHERE status = 'APPROVED' AND paid_on IS NOT NULL
+    SELECT paid_on AS activity_date FROM vouchers WHERE status = 'APPROVED' AND paid_on IS NOT NULL
   `);
   return [...new Set([fyOf(istDate(), fyStartMonth), ...dates
     .filter((x) => /^\\d{4}-\\d{2}-\\d{2}$/.test(x.activity_date ?? ''))
