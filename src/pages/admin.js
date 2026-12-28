@@ -761,7 +761,7 @@ function requestsPage(r) {
       ${table(
         [{ label: 'Received' }, { label: 'Age' }, { label: 'Flat / member' }, { label: 'Category' }, { label: 'Request' }, { label: 'Accountable officer' }, { label: 'Status' }, { label: 'Member-visible progress' }, { label: 'Linked maintenance job' }, { label: 'Action' }],
         rows.map((q) => [
-          fmtDate(q.created_at.slice(0, 10)),
+          html`<a href="/admin/service-cases/${q.id}">${fmtDate(q.created_at.slice(0, 10))} · case #${q.id}</a>`,
           q.status === 'OPEN' && ageDays(q) >= 14 ? badge(`${ageDays(q)} days open`, 'bad') : q.status === 'OPEN' && ageDays(q) >= 7 ? badge(`${ageDays(q)} days open`, 'warn') : `${ageDays(q)} days`,
           q.wing ? `${q.wing}-${q.number} · ${q.member_name ?? 'Member'}` : (q.member_name ?? 'Member'),
           labels[q.kind] ?? q.kind,
