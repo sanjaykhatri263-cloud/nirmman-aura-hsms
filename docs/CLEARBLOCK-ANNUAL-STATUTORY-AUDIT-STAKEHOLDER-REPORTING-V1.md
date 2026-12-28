@@ -286,3 +286,8 @@ Status/evidence must be server-derived. Client-supplied status, screenshots or t
 3. Official Registrar extract of MCS Act section 81: https://sahakarayukta.maharashtra.gov.in/site/upload/documents/Relevant_extract_of_Section_81_of_Maharashtra_Co-Operative-Societies-Act-1960.pdf
 
 This is a product requirements and control-design specification, not legal/tax advice. Before statutory use, the appointed Maharashtra co-operative auditor/CA and, where needed, a co-operative-law professional must validate current Rules, prescribed forms, Registrar circulars, bye-laws, tax registrations and society-specific directions.
+
+
+## Database and exact output implementation contract
+
+The mandatory persistent database, controlled data-entry/import workbench, canonical data domains, fixed report shell, exact MIS column layouts, CA workbook tab order, validation rules and infrastructure readiness gates are defined in [CLEARBLOCK-DATABASE-DATA-ENTRY-EXACT-REPORT-FORMATS-V1.md](./CLEARBLOCK-DATABASE-DATA-ENTRY-EXACT-REPORT-FORMATS-V1.md). The database requirement is a product decision; this is not a claim that durable production storage has been provisioned.
