@@ -190,6 +190,12 @@ describe('society app', () => {
     assert.match(scenarioPage.text, /data-scenario-input="charge"/);
     assert.match(admin.text, /Chairman · Governance &amp; oversight|Chairman · Governance/);
     assert.match(admin.text, /newcomer-launchpad/);
+    assert.match(admin.text, /annual-command-centre/);
+    assert.match(admin.text, /Society command centre/);
+    assert.match(admin.text, /href="\\/admin\\/financial-close"/);
+    assert.match(admin.text, /Connected evidence registers/);
+    assert.match(admin.text, /A missing register, empty period or unverified source is not a zero balance/);
+
     assert.match(admin.text, /data-en="New to society work\? Start here\."/);
     assert.match(admin.text, /href="\/admin\/committee-onboarding"/);
     assert.match(admin.text, /href="\/admin\/committee-companion"/);
