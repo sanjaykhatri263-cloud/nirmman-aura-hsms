@@ -25,7 +25,7 @@ test('every report has a complete metadata contract and is explicitly not certif
     assert.ok(report.audiences.length > 0);
     assert.ok(report.sourceModules.length > 0);
     assert.ok(report.sourceRegisters.length > 0);
-    assert.match(report.drillThrough, /^\//);
+    assert.equal(report.drillThrough.startsWith('/'), true);
     assert.equal(report.lifecycle, 'CATALOGUED_NOT_IMPLEMENTED');
     assert.equal(report.metricContract.formula, null);
     assert.equal(report.metricContract.completenessGate, 'REQUIRES_VALIDATION');
