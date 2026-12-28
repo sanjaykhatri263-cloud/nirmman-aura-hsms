@@ -1,6 +1,7 @@
+import { can } from './auth.js';
 import { istDate } from './dates.js';
 import { many, one } from './db.js';
-import { badge, card, fmtDate, fmtDateTime, html, table } from './html.js';
+import { badge, card, field, fmtDate, fmtDateTime, form, html, table } from './html.js';
 import { HttpError } from './http.js';
 import { idParam, render, requireUser } from './pages/common.js';
 
@@ -77,6 +78,29 @@ function serviceCasePage(r) {
     ORDER BY a.seq ASC`, ...params);
   const today = istDate();
   const age = ageInDays(request.created_at, today);
+  const canManage = can(r.user, 'maintenance.manage');
+  const officers = canManage && request.status === 'OPEN'
+    ? many(db, "SELECT id,name,role FROM users WHERE active=1 AND role<>'MEMBER' ORDER BY name COLLATE NOCASE")
+    : [];
+  const actionPanel = request.status === 'OPEN' ? html`
+    <section class="panel" aria-labelledby="case-actions-title">
+      <h2 id="case-actions-title">5 · Take the next operational step</h2>
+      <p class="muted">Actions below use the existing controlled workflows. Assignment and progress changes are recorded in the audit trail. Resident-visible updates are separate from internal notes.</p>
+      ${canManage ? html`
+        <div class="grid-cards">
+          ${form({action:`/admin/requests/${id}/assign`,csrf:r.csrf,submit:'Save accountable owner',body:field({label:'Internal owner',name:'assignee_user_id',type:'select',value:request.assignee_user_id??'',options:[{value:'',label:'Needs triage / unassign'},...officers.map((u)=>({value:u.id,label:`${u.name} · ${u.role}`}))]})})}
+          ${form({action:`/admin/requests/${id}/update`,csrf:r.csrf,submit:'Publish resident update',body:field({label:'Progress update visible to the resident',name:'progress_note',type:'textarea',rows:3,value:request.progress_note??'',placeholder:'What has been checked, who is following up, and what happens next?'})})}
+        </div>
+      ` : html`<p class="muted">You can inspect this case. A maintenance manager can assign an owner or publish a progress update.</p>`}
+      ${request.kind==='MAINTENANCE' && jobs.some((job)=>['OPEN','IN_PROGRESS'].includes(job.status))
+        ? html`<p class="notice">An active linked work order already exists. <a href="/admin/work-orders">Open the work-order register ↗</a></p>`
+        : request.kind==='MAINTENANCE' && canManage
+          ? html`<p><a class="button" href="/admin/work-orders?request_id=${id}">Create linked maintenance work order</a></p>`
+          : ''}
+      ${activeJobs===0 ? html`<form method="post" action="/admin/requests/${id}/done"><input type="hidden" name="_csrf" value="${r.csrf}"><button type="submit" class="small">Mark request resolved</button><p class="muted">Only mark resolved after the resident's issue has been addressed. Active maintenance jobs must be completed or cancelled first.</p></form>` : html`<p class="muted">Resolution is locked while ${activeJobs} linked maintenance job(s) remain active.</p>`}
+    </section>`
+    : html`<section class="panel"><h2>5 · Case actions</h2><p class="muted">This request is closed. Reopening is not offered from this screen.</p></section>`;
+
   const completedJobs = jobs.filter((x) => x.status === 'COMPLETED').length;
   const activeJobs = jobs.filter((x) => ['OPEN','IN_PROGRESS'].includes(x.status)).length;
   const timeline = events.map((event) => [
@@ -131,6 +155,7 @@ function serviceCasePage(r) {
       <h2>3 · Resident feedback</h2>
       ${feedback?html`<p><strong>Rating: ${feedback.rating}/5</strong> · ${fmtDateTime(feedback.created_at)}</p><p class="prewrap">${feedback.comment||'No comment supplied.'}</p>`:html`<p class="muted">No feedback has been submitted. A closed request does not imply that the resident is satisfied.</p>`}
     </section>
+    ${actionPanel}
     <section class="panel">
       <h2>4 · Traceable event history</h2>
       <p class="muted">Events below are linked by the request, its work orders and its feedback record. The short hash is a reference to the audit-chain entry; this page does not independently certify the whole chain.</p>

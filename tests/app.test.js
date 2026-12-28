@@ -608,6 +608,25 @@ describe('society app', () => {
     assert.equal(maintenanceSubmit.status, 303);
     const maintenanceRequest = one(app.c.db, "SELECT id FROM member_requests WHERE body = ?", 'The A Wing water pump is making an unusual noise.');
     assert.ok(maintenanceRequest);
+    const caseActions = await chair.get(`/admin/service-cases/${maintenanceRequest.id}`);
+    assert.equal(caseActions.status, 200);
+    assert.match(caseActions.text, /Take the next operational step/);
+    assert.match(caseActions.text, /Save accountable owner/);
+    assert.match(caseActions.text, /Publish resident update/);
+    assert.match(caseActions.text, /Create linked maintenance work order/);
+    const assignFromCase = await chair.post(`/admin/requests/${maintenanceRequest.id}/assign`, {
+      _csrf: csrfOf(caseActions.text), assignee_user_id: String(chairId),
+    });
+    assert.equal(assignFromCase.status, 303);
+    const progressFromCase = await chair.post(`/admin/requests/${maintenanceRequest.id}/update`, {
+      _csrf: csrfOf(caseActions.text),
+      progress_note: 'The facilities officer has been assigned and will inspect the pump.',
+    });
+    assert.equal(progressFromCase.status, 303);
+    assert.equal(one(app.c.db, 'SELECT progress_note FROM member_requests WHERE id = ?', maintenanceRequest.id).progress_note,
+      'The facilities officer has been assigned and will inspect the pump.');
+    const memberProgress = await member.get(`/me/requests/${maintenanceRequest.id}`);
+    assert.match(memberProgress.text, /facilities officer has been assigned/);
     const linkedForm = await chair.get(`/admin/work-orders?request_id=${maintenanceRequest.id}`);
     assert.equal(linkedForm.status, 200);
     assert.match(linkedForm.text, new RegExp(`Create work order for member request #${maintenanceRequest.id}`));
