@@ -61,10 +61,10 @@ function severityBadge(severity) {
 /** Role-first launchpad: show the few workflows that matter most to this officer. */
 function workspacePanel(user) {
   const workspaces = {
-    CHAIRMAN: { title: 'Chairman · Governance & oversight', mr: 'अध्यक्ष · प्रशासन व देखरेख', intro: 'See the whole society, clear escalations and keep decisions traceable.', links: [['/admin/my-work','My assigned work','माझी नेमलेली कामे','admin.view'],['/admin/tasks','Task command centre','कामकाज नियंत्रण केंद्र','admin.view'],['/admin/outcome-assurance','Decision-to-delivery control tower','निर्णय ते अंमलबजावणी नियंत्रण','admin.view'],['/admin/approvals','Approval queue','मंजुरी प्रलंबित','approval.request'],['/admin/actions','Committee action tracker','समिती कार्यवाही','maintenance.manage'],['/admin/compliance','Compliance calendar','अनुपालन दिनदर्शिका','admin.view'],['/admin/assurance','Audit observations','ऑडिट निरीक्षणे','audit.view'],['/admin/audit','Integrity & audit trail','ऑडिट नोंद','audit.view'],['/admin/backup','Backup health','बॅकअप स्थिती','backup.run'],['/admin/bank-reconciliation','Bank reconciliation','बँक ताळमेळ','admin.view'],['/admin/ownership','Flat ownership register','सदनिका मालकी नोंदवही','admin.view']] },
+    CHAIRMAN: { title: 'Chairman · Governance & oversight', mr: 'अध्यक्ष · प्रशासन व देखरेख', intro: 'See the whole society, clear escalations and keep decisions traceable.', links: [['/admin/my-work','My assigned work','माझी नेमलेली कामे','admin.view'],['/admin/tasks','Task command centre','कामकाज नियंत्रण केंद्र','admin.view'],['/admin/outcome-assurance','Decision-to-delivery control tower','निर्णय ते अंमलबजावणी नियंत्रण','admin.view'],['/admin/approvals','Approval queue','मंजुरी प्रलंबित','approval.request'],['/admin/actions','Committee action tracker','समिती कार्यवाही','maintenance.manage'],['/admin/compliance','Compliance calendar','अनुपालन दिनदर्शिका','admin.view'],['/admin/assurance','Audit observations','ऑडिट निरीक्षणे','audit.view'],['/admin/audit','Integrity & audit trail','ऑडिट नोंद','audit.view'],['/admin/backup','Backup health','बॅकअप स्थिती','backup.run'],['/admin/bank-reconciliation','Bank reconciliation','बँक ताळमेळ','admin.view'],['/admin/ownership','Flat ownership register','सदनिका मालकी नोंदवही','admin.view'],['/admin/product-benchmark','Product benchmark','उत्पादन तुलना','admin.view']] },
     SECRETARY: { title: 'Secretary · People & governance', mr: 'सचिव · सभासद व प्रशासन', intro: 'Keep member issues, meetings, notices and compliance moving.', links: [['/admin/my-work','My assigned work','माझी नेमलेली कामे','admin.view'],['/admin/tasks','Task command centre','कामकाज नियंत्रण केंद्र','admin.view'],['/admin/requests','Member service desk','सभासद सेवा केंद्र','admin.view'],['/admin/meetings','Meetings & minutes','बैठका व इतिवृत्त','admin.view'],['/admin/actions','Action tracker','कार्यवाही ट्रॅकर','admin.view'],['/admin/compliance','Compliance calendar','अनुपालन दिनदर्शिका','admin.view'],['/admin/documents','Document review','कागदपत्र तपासणी','document.review'],['/admin/notices','Publish a notice','सूचना प्रसिद्ध करा','notice.publish'],['/admin/ownership','Flat ownership register','सदनिका मालकी नोंदवही','admin.view']] },
     TREASURER: { title: 'Treasurer · Finance & controls', mr: 'खजिनदार · आर्थिक व्यवहार व नियंत्रण', intro: 'Prioritise collections, approvals, vouchers and budget exceptions.', links: [['/admin/my-work','My assigned work','माझी नेमलेली कामे','admin.view'],['/admin/tasks','Task command centre','कामकाज नियंत्रण केंद्र','admin.view'],['/admin/finance','Budget vs actual','अंदाजपत्रक विरुद्ध खर्च','admin.view'],['/admin/vouchers','Expense vouchers','खर्च व्हाउचर्स','voucher.manage'],['/admin/bank-reconciliation','Bank reconciliation','बँक ताळमेळ','admin.view'],['/admin/payments','Receipts & payments','पावत्या व पेमेंट्स','payment.record'],['/admin/approvals','Approval queue','मंजुरी प्रलंबित','approval.decide'],['/admin/monthly-mis','Monthly MIS','मासिक व्यवस्थापन अहवाल','export.view'],['/admin/exports','Finance reports','आर्थिक अहवाल','export.view']] },
-    AUDITOR: { title: 'Auditor · Independent review', mr: 'लेखापरीक्षक · स्वतंत्र तपासणी', intro: 'Read-only access to records, supporting evidence and the audit trail.', links: [['/admin/my-work','My assigned work','माझी नेमलेली कामे','admin.view'],['/admin/tasks','Task status overview','कामकाज स्थिती','admin.view'],['/admin/outcome-assurance','Decision-to-delivery control tower','निर्णय ते अंमलबजावणी नियंत्रण','admin.view'],['/admin/assurance','Audit observations','ऑडिट निरीक्षणे','audit.view'],['/admin/audit','Audit trail integrity','ऑडिट नोंदीची अखंडता','audit.view'],['/admin/monthly-mis','Monthly MIS','मासिक व्यवस्थापन अहवाल','export.view'],['/admin/exports','Reports & schedules','अहवाल व अनुसूची','export.view'],['/admin/finance','Finance insights','आर्थिक विश्लेषण','admin.view'],['/admin/compliance','Compliance evidence','अनुपालन पुरावे','admin.view']] },
+    AUDITOR: { title: 'Auditor · Independent review', mr: 'लेखापरीक्षक · स्वतंत्र तपासणी', intro: 'Read-only access to records, supporting evidence and the audit trail.', links: [['/admin/my-work','My assigned work','माझी नेमलेली कामे','admin.view'],['/admin/tasks','Task status overview','कामकाज स्थिती','admin.view'],['/admin/outcome-assurance','Decision-to-delivery control tower','निर्णय ते अंमलबजावणी नियंत्रण','admin.view'],['/admin/assurance','Audit observations','ऑडिट निरीक्षणे','audit.view'],['/admin/audit','Audit trail integrity','ऑडिट नोंदीची अखंडता','audit.view'],['/admin/monthly-mis','Monthly MIS','मासिक व्यवस्थापन अहवाल','export.view'],['/admin/exports','Reports & schedules','अहवाल व अनुसूची','export.view'],['/admin/finance','Finance insights','आर्थिक विश्लेषण','admin.view'],['/admin/compliance','Compliance evidence','अनुपालन पुरावे','admin.view'],['/admin/product-benchmark','Product benchmark','उत्पादन तुलना','admin.view']] },
   };
   const w = workspaces[user.role];
   if (!w) return '';
@@ -798,6 +798,73 @@ function toggleUser(r) {
   flashRedirect(r, '/admin/users', 'ok', next ? 'Login activated.' : 'Login deactivated. The person is signed out on their next page load.');
 }
 
+function productBenchmarkPage(r) {
+  requireUser(r, 'admin.view');
+  const competitors = [
+    ['ADDA', 'Accounting, billing, helpdesk, visitor management, facilities and compliance in one suite.', 'Accounting depth, 150+ action-oriented reports, resident + front-desk + office + gate + clubhouse roles.', 'https://ind.adda.io/society-management-system'],
+    ['MyGate', 'Society ERP spanning accounting, maintenance billing, gate, helpdesk, facilities and communication.', 'Ledgers, journals, trial balance, bank reconciliation, GST/TDS workflows and integrated resident app.', 'https://mygate.com/society-management-system/'],
+    ['NoBrokerHood', 'Broad society ERP with financial accounting and smart security.', 'Double-entry ledger claims, billing formulas, purchase-to-pay, vendor/inventory, gate hardware and role matrix.', 'https://www.nobrokerhood.com/solutions/nobrokerhood-features'],
+    ['ApnaComplex', 'Apartment management and security suite for co-operative societies.', 'Society billing, collection gateway, bank reconciliation, accounting statements, tanker monitoring and helpdesk.', 'https://www.apnacomplex.com/'],
+  ];
+  const priorities = [
+    ['Financial books', 'Gap to close', 'Build a complete, reviewed double-entry ledger, trial balance, fund-wise statements and controlled year-end close. Existing billing, receipts, vouchers and MIS are not a substitute.'],
+    ['Evidence-led governance', 'Differentiation to prove', 'Connect each decision to accountable owner, approval, delivery evidence, exception and independent closure. Existing audit/evidence workflows are a foundation, not a completed assurance claim.'],
+    ['Resident and committee journeys', 'Partial', 'Finish joined mobile-first journeys for requests, notices, documents, payments, work orders and transparent progress.'],
+    ['Gate and field operations', 'Partial', 'Complete guard/resident flows, then validate offline operation and hardware integrations before claiming parity.'],
+    ['AI Society Agent', 'Not yet live', 'Build a Marathi/English, read-only, record-grounded assistant with typed tools, source citations and evaluation. Current guidance is deterministic, not generative AI.'],
+    ['Privacy and portability', 'Foundation only', 'Prove export, retention, deletion, access review and incident handling; do not market a certification or compliance status without independent evidence.'],
+  ];
+  render(r, {
+    title: 'Product benchmark',
+    body: html`
+      <h1>ClearBlock · Product benchmark</h1>
+      <p class="muted">Leadership view · Public product claims reviewed 28 Dec 2026 · Read-only</p>
+      <section class="grid-cards">
+        ${card('Market baseline', '4 platforms', 'ADDA · MyGate · NoBrokerHood · ApnaComplex')}
+        ${card('ClearBlock posture', 'Evidence-led', 'Governance and traceability as the intended differentiator', 'info')}
+        ${card('Largest capability gap', 'Full accounting', 'Double-entry books and financial statements require a separate reviewed build', 'warn')}
+      </section>
+      <section class="panel">
+        <h2>What established platforms already sell</h2>
+        <p class="muted">This is a comparison of vendors’ published feature descriptions, not a hands-on product test or independent verification. Each vendor may package features differently by plan, implementation and integration.</p>
+        ${table(
+          [{ label: 'Platform' }, { label: 'Published positioning' }, { label: 'Notable published capabilities' }, { label: 'Vendor source' }],
+          competitors.map(([name, positioning, capabilities, url]) => [html`<strong>${name}</strong>`, positioning, capabilities, html`<a href="${url}" target="_blank" rel="noopener noreferrer">Official feature page ↗</a>`]),
+          { empty: 'No benchmark entries.' },
+        )}
+      </section>
+      <section class="panel">
+        <h2>ClearBlock capability reality check</h2>
+        <p class="muted">Status is based on the repository implementation inventory and current product scope. “Foundation” or “partial” must not be read as production readiness.</p>
+        ${table(
+          [{ label: 'Capability' }, { label: 'Current status' }, { label: 'Major product work required' }],
+          priorities.map(([area, status, work]) => [area, status === 'Gap to close' ? badge(status, 'bad') : status === 'Partial' ? badge(status, 'warn') : status === 'Not yet live' ? badge(status, 'warn') : badge(status, 'info'), work]),
+        )}
+      </section>
+      <section class="panel">
+        <h2>Where ClearBlock should win</h2>
+        <ol>
+          <li><strong>Decision-to-evidence continuity:</strong> no unresolved action disappears behind a “completed” status; evidence and independent verification stay visible.</li>
+          <li><strong>Committee handover:</strong> incoming officers can understand what is open, why, who owns it and which source documents support it.</li>
+          <li><strong>Financial trust:</strong> every balance must be traceable to a complete ledger and bank evidence; uncertain figures must be flagged, not dressed up as certainty.</li>
+          <li><strong>Marathi-first guidance:</strong> make complex society work understandable without pretending guidance is legal, accounting or audit advice.</li>
+        </ol>
+      </section>
+      <section class="panel">
+        <h2>Commercial and validation notes</h2>
+        <ul>
+          <li>Public pages reviewed do not provide a reliable like-for-like total price for the same flat count, modules, support and implementation. Obtain written quotes; do not infer a market price from third-party blogs.</li>
+          <li>Ask each vendor for a live workflow demonstration using the society’s own anonymised billing cases, bank statement, deposit lifecycle, complaint escalation and committee handover.</li>
+          <li>Request written answers on data location, subprocessors, retention, complete export, deletion, role access, incident response, offline gate operation and exit assistance.</li>
+          <li>Do not treat a vendor’s certification, customer count or performance claim as independently verified by this benchmark.</li>
+        </ul>
+        <p class="muted">Benchmark method: public vendor product pages only; checked 28 Dec 2026. No competitor account access, paid demo, pricing quote, security audit or feature acceptance test was performed. Revalidate before procurement decisions.</p>
+      </section>
+      <p><a href="/admin">← Back to society overview</a></p>
+    `,
+  });
+}
+
 function auditPage(r) {
   requireUser(r, 'audit.view');
   const { db } = r.c;
@@ -957,6 +1024,7 @@ export function adminRoutes(router) {
     .post('/admin/users', createUser, { back: '/admin/users' })
     .post('/admin/users/:id/toggle', toggleUser, { back: '/admin/users' })
     .get('/admin/audit', auditPage)
+    .get('/admin/product-benchmark', productBenchmarkPage)
     .get('/admin/requests', requestsPage)
     .post('/admin/requests/:id/assign', assignRequest, { back: '/admin/requests' })
     .post('/admin/requests/:id/update', updateRequestProgress, { back: '/admin/requests' })
