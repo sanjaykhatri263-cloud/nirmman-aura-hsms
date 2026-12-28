@@ -607,6 +607,14 @@ function reviewCommitteeAction(r) {
 }
 
 
+function taskRecordHref(item) {
+  if (item.kind === 'Work order') return `/admin/work-orders/${item.id}`;
+  if (item.kind === 'Member request') return `/admin/service-cases/${item.id}`;
+  if (item.kind === 'Committee action') return '/admin/actions';
+  if (item.kind === 'Contract obligation') return '/admin/contracts';
+  return '/admin/tasks';
+}
+
 function tasksCommandPage(r) {
   requireUser(r, 'admin.view');
   const today = istDate();
@@ -656,7 +664,7 @@ function tasksCommandPage(r) {
         {empty:'No closure reviews pending.'}) : '<p class="muted">No action closures are currently waiting for independent review. This is not a certification that all work has been completed.</p>'}
     </section>
     <h2>Priority follow-up queue</h2>
-    ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due / received' }, { label: 'Signal' }], all.map((x) => [x.title, x.kind, x.owner || 'Unassigned', x.kind === 'Member request' ? `Received ${x.age_days} days ago` : x.due_on ? fmtDate(x.due_on) : 'No date', x.kind === 'Member request' && !x.assignee_user_id ? badge('Needs triage', 'warn') : x.kind === 'Member request' && x.age_days >= 14 ? badge('Open 14+ days', 'bad') : x.kind === 'Member request' && x.age_days >= 7 ? badge('Open 7+ days', 'warn') : x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
+    ${table([{ label: 'Task' }, { label: 'Type' }, { label: 'Owner / vendor' }, { label: 'Due / received' }, { label: 'Signal' }], all.map((x) => [html`<a href="${taskRecordHref(x)}">${x.title}</a>`, x.kind, x.owner || 'Unassigned', x.kind === 'Member request' ? `Received ${x.age_days} days ago` : x.due_on ? fmtDate(x.due_on) : 'No date', x.kind === 'Member request' && !x.assignee_user_id ? badge('Needs triage', 'warn') : x.kind === 'Member request' && x.age_days >= 14 ? badge('Open 14+ days', 'bad') : x.kind === 'Member request' && x.age_days >= 7 ? badge('Open 7+ days', 'warn') : x.due_on && x.due_on < today ? badge('Overdue', 'bad') : x.due_on && x.due_on <= soonOn ? badge('Due soon', 'warn') : badge('On track', 'good')]), { empty: 'No open tasks. Great work — keep preventive maintenance scheduled.' })}
     <p><a href="/admin/my-work">My assigned work queue</a> · <a href="/admin/actions">Committee action tracker</a> · <a href="/admin/work-orders">Work orders & repairs</a> · <a href="/admin/meetings">Meeting register</a></p>
     <p class="muted">Assignments are linked to registered active committee officers. Vendors remain separate from internal accountability. Automatic reminders and escalation delivery are a later phase.</p>
   `});
@@ -704,7 +712,7 @@ function myWorkPage(r) {
       <h2>My delivery work</h2>
       <p class="muted">Work is prioritised by overdue target dates, aged resident requests and upcoming deadlines. Requests have no invented due date; their age is shown instead.</p>
       ${table([{label:'Task'},{label:'Type'},{label:'Vendor / owner'},{label:'Due / received'},{label:'Priority signal'}], all.map(x => [
-        x.title, x.kind, x.vendor || x.owner || 'Committee',
+        html`<a href="${taskRecordHref(x)}">${x.title}</a>`, x.kind, x.vendor || x.owner || 'Committee',
         x.kind === 'Member request' ? `Received ${x.age_days} days ago` : x.due_on ? fmtDate(x.due_on) : 'No target date',
         x.due_on && x.due_on < today ? badge('Overdue','bad') : x.kind === 'Member request' && x.age_days >= 14 ? badge('Open 14+ days','bad') : x.kind === 'Member request' && x.age_days >= 7 ? badge('Open 7+ days','warn') : x.due_on && x.due_on <= soon ? badge('Due soon','warn') : badge('On track','good')
       ]), {empty:'Nothing is assigned to you right now. New assignments will appear here.'})}
