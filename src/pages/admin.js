@@ -177,6 +177,32 @@ function overview(r) {
   ].filter((item) => item.count > 0 && can(r.user, item.permission));
   nextActions.sort((a,b) => b.count-a.count || a.title.localeCompare(b.title));
 
+  const roleDecisionCards = {
+    CHAIRMAN: [
+      { label: 'Approvals waiting', count: pendingApprovals, href: '/admin/approvals', permission: 'approval.request' },
+      { label: 'Overdue committee actions', count: overdueActions, href: '/admin/actions', permission: 'admin.view' },
+      { label: 'Open resident requests', count: openRequests, href: '/admin/requests', permission: 'admin.view' },
+      { label: 'Compliance due in 30 days', count: one(db, "SELECT COUNT(*) AS n FROM compliance_items WHERE status = 'OPEN' AND due_on <= ?", addDays(today, 30)).n, href: '/admin/compliance', permission: 'admin.view' },
+    ],
+    SECRETARY: [
+      { label: 'Resident requests to triage', count: openRequests, href: '/admin/requests', permission: 'admin.view' },
+      { label: 'Documents awaiting review', count: docsWaiting, href: '/admin/documents', permission: 'document.review' },
+      { label: 'Ownership records unverified', count: one(db, "SELECT COUNT(*) AS n FROM flat_ownership WHERE verification_status = 'UNVERIFIED'").n, href: '/admin/ownership', permission: 'admin.view' },
+      { label: 'Compliance due in 30 days', count: one(db, "SELECT COUNT(*) AS n FROM compliance_items WHERE status = 'OPEN' AND due_on <= ?", addDays(today, 30)).n, href: '/admin/compliance', permission: 'admin.view' },
+    ],
+    TREASURER: [
+      { label: 'Bank lines unmatched', count: one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n, href: '/admin/bank-reconciliation', permission: 'admin.view' },
+      { label: 'Vouchers awaiting approval', count: one(db, "SELECT COUNT(*) AS n FROM vouchers WHERE status = 'PENDING_APPROVAL'").n, href: '/admin/vouchers', permission: 'voucher.manage' },
+      { label: 'Bills overdue', count: one(db, "SELECT COUNT(*) AS n FROM bills WHERE status IN ('OPEN','PARTIAL') AND due_on < ?", today).n, href: '/admin/billing', permission: 'admin.view' },
+      { label: 'Approvals waiting', count: pendingApprovals, href: '/admin/approvals', permission: 'approval.decide' },
+    ],
+    AUDITOR: [
+      { label: 'Audit observations requiring attention', count: one(db, "SELECT COUNT(*) AS n FROM audit_observations WHERE status NOT IN ('CLOSED','REJECTED')").n, href: '/admin/assurance', permission: 'audit.view' },
+      { label: 'Financial periods ready for review', count: one(db, "SELECT COUNT(*) AS n FROM financial_close_periods WHERE status = 'READY_FOR_REVIEW'").n, href: '/admin/financial-close', permission: 'financial.close.review' },
+      { label: 'Bank lines unmatched', count: one(db, "SELECT COUNT(*) AS n FROM bank_statement_lines WHERE match_type IS NULL").n, href: '/admin/bank-reconciliation', permission: 'admin.view' },
+      { label: 'Compliance due in 30 days', count: one(db, "SELECT COUNT(*) AS n FROM compliance_items WHERE status = 'OPEN' AND due_on <= ?", addDays(today, 30)).n, href: '/admin/compliance', permission: 'admin.view' },
+    ],
+  }[r.user.role].filter((item) => can(r.user, item.permission));
   const jobRows = Object.entries(status.jobs).map(([name, j]) => [
     name,
     j ? fmtDateTime(j.at) : 'Never',
@@ -190,6 +216,15 @@ function overview(r) {
       <p class="muted">${society.name} · financial year ${fy} · as on ${fmtDate(today)}</p>
 
       ${workspacePanel(r.user)}
+
+      <section class="panel role-decision-dashboard" aria-labelledby="role-decision-title">
+        <p class="eyebrow" data-en="YOUR ROLE · LIVE SOURCE REGISTERS" data-mr="तुमची भूमिका · थेट नोंदवही">YOUR ROLE · LIVE SOURCE REGISTERS</p>
+        <h2 id="role-decision-title" data-en="Decision dashboard" data-mr="निर्णय डॅशबोर्ड">Decision dashboard</h2>
+        <p class="muted" data-en="These role-specific signals are calculated from the underlying registers. Open a tile to inspect its source records; a count is not an approval or assurance opinion." data-mr="हे भूमिकेनुसार संकेत मूळ नोंदवहीतून मोजले जातात. मूळ नोंदी तपासण्यासाठी टाइल उघडा; संख्या म्हणजे मंजुरी किंवा खात्रीचा निष्कर्ष नाही.">These role-specific signals are calculated from the underlying registers. Open a tile to inspect its source records; a count is not an approval or assurance opinion.</p>
+        <div class="grid-cards">
+          ${roleDecisionCards.map((item) => html`<a class="action-card" href="${item.href}"><strong>${item.label}</strong><span class="workspace-more-count">${item.count}</span><span class="muted">Open source register ↗</span></a>`)}
+        </div>
+      </section>
 
       <section class="notice" aria-labelledby="next-actions-title">
         <p class="eyebrow" data-en="YOUR NEXT BEST ACTIONS" data-mr="तुमची पुढील महत्त्वाची कामे">YOUR NEXT BEST ACTIONS</p>
