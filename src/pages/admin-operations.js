@@ -187,7 +187,7 @@ function workOrdersPage(r) {
       ${card('Completed', String(rows.filter((w) => w.status === 'COMPLETED').length), 'In this register')}
     </section>
     ${table([{ label: 'Issue / job' }, { label: 'Member request' }, { label: 'Asset' }, { label: 'Internal owner / vendor' }, { label: 'Priority' }, { label: 'Due' }, { label: 'Estimate' }, { label: 'Status' }, { label: 'Asset service history' }, { label: 'Voucher trace' }, { label: 'Action' }],
-      rows.map((w) => [html`<strong>${w.title}</strong><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
+      rows.map((w) => [html`<a href="/admin/work-orders/${w.id}"><strong>${w.title}</strong></a><br><small>${w.description}</small>${w.closure_note ? html`<br><small class="evidence-note">Closure evidence: ${w.closure_note}</small>` : ''}`, w.source_request_id ? html`<a href="/admin/requests">Request #${w.source_request_id}</a>` : 'Standalone job', w.asset_name || 'General', html`<strong>${w.assignee_name || 'Unassigned'}</strong><br><small>${w.vendor_name || 'No vendor'}</small>`,
         badge(label(w.priority), w.priority === 'URGENT' ? 'bad' : w.priority === 'HIGH' ? 'warn' : 'muted'),
         w.due_on ? fmtDate(w.due_on) : '—', w.estimated_cost_paise === null ? '—' : rs(w.estimated_cost_paise),
         badge(label(w.status), toneFor(w.status)),
@@ -265,6 +265,82 @@ function updateWorkOrderStatus(r) {
     appendAudit(r.c.db, { actorId: r.user.id, action: 'WORK_ORDER_STATUS_CHANGED', entity: 'work_orders', entityId: id, payload: { from: work.status, to: next, hasClosureEvidence: Boolean(closureNote) } });
   });
   flashRedirect(r, '/admin/work-orders', 'ok', `Work order moved to ${label(next)}.`);
+}
+
+
+
+function workOrderDetailPage(r) {
+  requireUser(r, 'admin.view');
+  const id = idParam(r.params.id), db = r.c.db;
+  const work = one(db, 'SELECT w.*, a.name AS asset_name, v.name AS vendor_name, u.name AS assignee_name, maker.name AS creator_name FROM work_orders w LEFT JOIN assets a ON a.id=w.asset_id LEFT JOIN vendors v ON v.id=w.vendor_id LEFT JOIN users u ON u.id=w.assignee_user_id LEFT JOIN users maker ON maker.id=w.created_by WHERE w.id=?', id);
+  if (!work) throw new HttpError(404, 'Work order not found.');
+  const events = many(db, "SELECT a.*, u.name AS actor_name FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.entity='work_orders' AND a.entity_id=? AND a.action IN ('WORK_ORDER_STAGE_RECORDED','WORK_ORDER_INDEPENDENT_REVIEW') ORDER BY a.seq DESC LIMIT 100", String(id));
+  const editable = can(r.user, 'maintenance.manage');
+  const reviewable = can(r.user, 'governance.manage');
+  const completion = events.find(e => e.action === 'WORK_ORDER_STAGE_RECORDED' && JSON.parse(e.payload).stage === 'COMPLETION');
+  const priorReview = events.find(e => e.action === 'WORK_ORDER_INDEPENDENT_REVIEW');
+  const mayReview = reviewable && work.status === 'COMPLETED' && completion && completion.actor_id !== r.user.id && work.created_by !== r.user.id && !priorReview;
+  render(r, { title: 'Work order #' + id, body: html`
+    <p><a href="/admin/work-orders">← Work orders</a></p>
+    <h1>Work order #${id} · ${work.title}</h1>
+    <p class="muted">A single job file for inspection, scope, progress, completion evidence and independent review. This does not approve expenditure or certify an invoice.</p>
+    <section class="panel">
+      <h2>Job brief</h2><p>${work.description}</p>
+      <p><strong>Asset:</strong> ${work.asset_name || 'General'} · <strong>Vendor:</strong> ${work.vendor_name || 'Not assigned'}</p>
+      <p><strong>Internal owner:</strong> ${work.assignee_name || 'Unassigned'} · <strong>Priority:</strong> ${label(work.priority)}</p>
+      <p><strong>Status:</strong> ${label(work.status)} · <strong>Opened:</strong> ${fmtDate(work.opened_on)} · <strong>Due:</strong> ${work.due_on ? fmtDate(work.due_on) : 'Not set'}</p>
+      <p><strong>Estimate:</strong> ${work.estimated_cost_paise == null ? 'Not recorded' : rs(work.estimated_cost_paise)} (estimate only)</p>
+      <p><strong>Created by:</strong> ${work.creator_name || '—'}</p>
+      ${work.closure_note ? html`<p><strong>Completion note:</strong> ${work.closure_note}</p>` : ''}
+    </section>
+    <section class="panel">
+      <h2>Record an operational stage</h2>
+      ${editable && work.status !== 'CANCELLED' ? form({ action: '/admin/work-orders/' + id + '/stage', csrf: r.csrf, submit: 'Save stage evidence', body: html`
+        ${field({label:'Stage',name:'stage',type:'select',required:true,options:[{value:'INSPECTION',label:'Inspection / findings'},{value:'SCOPE',label:'Scope / approval reference'},{value:'PROGRESS',label:'Work progress'},{value:'COMPLETION',label:'Completion evidence'}]})}
+        ${field({label:'What was observed or done?',name:'note',type:'textarea',required:true,rows:3})}
+        ${field({label:'Evidence reference (document / photo / report ID)',name:'evidence_reference',required:true})}
+      `}) : '<p class="muted">Read-only access or cancelled job.</p>'}
+      <p class="muted">Stage entries are appended to the hash-chained audit log. Store evidence in the approved document vault and enter its reference here.</p>
+    </section>
+    <section class="panel">
+      <h2>Independent completion review</h2>
+      ${priorReview ? html`<p><strong>${JSON.parse(priorReview.payload).decision === 'VERIFIED' ? 'Independently checked' : 'Returned for more work'}</strong></p><p>${JSON.parse(priorReview.payload).note}</p><small>Reviewed by ${priorReview.actor_name || 'Officer'} · ${fmtDate(priorReview.ts.slice(0,10))}</small>` : mayReview ? form({action:'/admin/work-orders/' + id + '/review',csrf:r.csrf,submit:'Record independent review',body:html`
+        ${field({label:'Decision',name:'decision',type:'select',required:true,options:[{value:'VERIFIED',label:'Verified — evidence reviewed'},{value:'RETURNED',label:'Return for more work'}]})}
+        ${field({label:'What did you independently inspect?',name:'note',type:'textarea',required:true,rows:3})}
+        ${field({label:'Evidence reference checked',name:'evidence_reference',required:true})}
+      `}) : '<p class="muted">Available only after completion evidence is recorded, and only to a different authorised governance reviewer. Legacy completion is not independent verification.</p>'}
+      <p class="notice">A review records that the stated evidence was checked. It does not certify workmanship, statutory compliance, invoice accuracy or authorise payment.</p>
+    </section>
+    <section class="panel"><h2>Evidence & audit timeline</h2>
+      ${events.length ? html`<ol>${events.map(e => { const p=JSON.parse(e.payload); return html`<li><strong>${p.stage || ('Independent review · ' + p.decision)}</strong> · ${e.actor_name || 'Officer'} · ${fmtDate(e.ts.slice(0,10))}<p>${p.note || '—'}</p><small>Evidence: ${p.evidence_reference || '—'} · Audit #${e.seq} · ${e.hash.slice(0,16)}…</small></li>`; })}</ol>` : '<p class="muted">No stage records yet. Add the first inspection finding above.</p>'}
+    </section>
+  `});
+}
+
+function recordWorkOrderStage(r) {
+  requireUser(r, 'maintenance.manage');
+  const id=idParam(r.params.id), stage=text(r.fields.stage,30), note=text(r.fields.note,1500), evidence=text(r.fields.evidence_reference,180);
+  const work=one(r.c.db,'SELECT id,status FROM work_orders WHERE id=?',id);
+  if(!work) throw new HttpError(404,'Work order not found.');
+  if(work.status==='CANCELLED') throw new UserError('A cancelled work order cannot receive new stage records.');
+  if(!['INSPECTION','SCOPE','PROGRESS','COMPLETION'].includes(stage) || !note || !evidence) throw new UserError('Choose a stage and enter the note and evidence reference.');
+  if(stage==='COMPLETION' && work.status!=='COMPLETED') throw new UserError('Move the work order to Completed with a service report first.');
+  transaction(r.c.db,()=>appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_STAGE_RECORDED',entity:'work_orders',entityId:id,payload:{stage,note,evidence_reference:evidence}}));
+  flashRedirect(r,'/admin/work-orders/' + id,'ok','Stage evidence added to the job file.');
+}
+
+function reviewWorkOrder(r) {
+  requireUser(r, 'admin.view');
+  if(!can(r.user,'governance.manage')) throw new HttpError(403,'Independent governance review permission is required.');
+  const id=idParam(r.params.id), decision=text(r.fields.decision,20), note=text(r.fields.note,1500), evidence=text(r.fields.evidence_reference,180);
+  const work=one(r.c.db,'SELECT id,status,created_by FROM work_orders WHERE id=?',id);
+  if(!work) throw new HttpError(404,'Work order not found.');
+  const completion=one(r.c.db,"SELECT actor_id FROM audit_log WHERE entity='work_orders' AND entity_id=? AND action='WORK_ORDER_STAGE_RECORDED' AND json_extract(payload,'$.stage')='COMPLETION' ORDER BY seq DESC LIMIT 1",String(id));
+  const prior=one(r.c.db,"SELECT seq FROM audit_log WHERE entity='work_orders' AND entity_id=? AND action='WORK_ORDER_INDEPENDENT_REVIEW' LIMIT 1",String(id));
+  if(work.status!=='COMPLETED' || !completion || completion.actor_id===r.user.id || work.created_by===r.user.id || prior) throw new UserError('Independent review requires a completed job, recorded completion evidence, a different reviewer, and no prior review.');
+  if(!['VERIFIED','RETURNED'].includes(decision)||!note||!evidence) throw new UserError('Enter a valid review decision, note and evidence reference.');
+  transaction(r.c.db,()=>appendAudit(r.c.db,{actorId:r.user.id,action:'WORK_ORDER_INDEPENDENT_REVIEW',entity:'work_orders',entityId:id,payload:{decision,note,evidence_reference:evidence}}));
+  flashRedirect(r,'/admin/work-orders/' + id,'ok',decision==='VERIFIED'?'Independent check recorded.':'Job returned for more work.');
 }
 
 
@@ -639,6 +715,9 @@ export function adminOperationsRoutes(router) {
     .post('/admin/actions/:id/accountability', updateCommitteeActionAccountability, { back: '/admin/actions' })
     .post('/admin/actions/:id/review', reviewCommitteeAction, { back: '/admin/actions' })
     .get('/admin/work-orders', workOrdersPage)
+    .get('/admin/work-orders/:id', workOrderDetailPage)
     .post('/admin/work-orders', createWorkOrder, { back: '/admin/work-orders' })
-    .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' });
+    .post('/admin/work-orders/:id/status', updateWorkOrderStatus, { back: '/admin/work-orders' })
+    .post('/admin/work-orders/:id/stage', recordWorkOrderStage, { back: '/admin/work-orders' })
+    .post('/admin/work-orders/:id/review', reviewWorkOrder, { back: '/admin/work-orders' });
 }
