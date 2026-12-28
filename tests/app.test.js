@@ -300,6 +300,17 @@ describe('society app', () => {
     const monthlyMis = await auditor.get('/admin/monthly-mis');
     assert.equal(monthlyMis.status, 200);
     assert.match(monthlyMis.text, /Monthly MIS/);
+    assert.match(monthlyMis.text, /Financial year/);
+    assert.match(monthlyMis.text, /Download this financial year's CSV/);
+    const selectedFy = /<option value="([^"]+)" selected>/.exec(monthlyMis.text)?.[1];
+    assert.ok(selectedFy, 'the MIS selects an available financial year');
+    const filteredMis = await auditor.get(`/admin/monthly-mis?fy=${selectedFy}`);
+    assert.equal(filteredMis.status, 200);
+    assert.match(filteredMis.text, new RegExp(selectedFy));
+    const misCsv = await auditor.get(`/admin/exports/monthly_mis?fy=${selectedFy}`);
+    assert.equal(misCsv.status, 200);
+    assert.match(misCsv.headers['content-type'] ?? '', /text\\/csv/);
+
     assert.match(monthlyMis.text, /bills are not collections|bills raised are not collections/i);
     assert.equal((await member.get('/admin/monthly-mis')).status, 303);
     assert.equal((await auditor.post('/admin/vouchers', { description: 'Not allowed', amount: '100', _csrf: csrfOf(review.text) })).status, 403);
