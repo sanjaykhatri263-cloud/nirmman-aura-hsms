@@ -821,6 +821,7 @@ function collectionPerformancePage(r) {
     ") activity GROUP BY month ORDER BY month"
   ].join(' '), period.from, period.to, period.from, period.to);
   const maximum = Math.max(1, ...trend.flatMap((x) => [x.billed, x.receipts]));
+  const barHeight = (value) => Math.max(3, Math.min(100, maximum > 0 ? (value / maximum) * 100 : 3));
   const ratio = billed.v > 0 ? Math.round((receipts.v / billed.v) * 100) : null;
   render(r, {
     title: 'Collection performance',
@@ -846,8 +847,8 @@ function collectionPerformancePage(r) {
         <div class="cb-chart-legend"><span><i class="cb-dot cb-dot-billed"></i>Bills issued</span><span><i class="cb-dot cb-dot-collected"></i>Receipts cleared</span></div>
         ${trend.length ? html`<div class="cb-trend-chart" role="img" aria-label="Monthly bills issued and maintenance receipts cleared">
           ${trend.map((item) => html`<div class="cb-trend-month"><div class="cb-trend-bars">
-            <div class="cb-trend-bar cb-bar-billed" style="height:${analyticsBar(item.billed, maximum)}%" title="Bills issued: ${inr(item.billed)}"><span>${inr(item.billed)}</span></div>
-            <div class="cb-trend-bar cb-bar-collected" style="height:${analyticsBar(item.receipts, maximum)}%" title="Receipts cleared: ${inr(item.receipts)}"><span>${inr(item.receipts)}</span></div>
+            <div class="cb-trend-bar cb-bar-billed" style="height:${barHeight(item.billed)}%" title="Bills issued: ${inr(item.billed)}"><span>${inr(item.billed)}</span></div>
+            <div class="cb-trend-bar cb-bar-collected" style="height:${barHeight(item.receipts)}%" title="Receipts cleared: ${inr(item.receipts)}"><span>${inr(item.receipts)}</span></div>
           </div><strong>${item.month}</strong></div>`)}
         </div>` : html`<p class="muted">No bill or maintenance receipt activity in this financial year.</p>`}
         <p class="cb-chart-footnote">${ratio === null ? 'The receipt-to-billing ratio is unavailable because no bills were issued.' : `The same-period receipts-to-bills activity ratio is ${ratio}%.`} This is not a cohort collection rate: receipts are not matched to the month in which each bill was raised.</p>
