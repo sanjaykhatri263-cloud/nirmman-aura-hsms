@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   getReportDefinition,
@@ -30,6 +31,14 @@ test('every report has a complete metadata contract and is explicitly not certif
     assert.equal(report.metricContract.formula, null);
     assert.equal(report.metricContract.completenessGate, 'REQUIRES_VALIDATION');
     assert.equal(report.metricContract.reconciliationGate, 'REQUIRES_VALIDATION');
+  }
+});
+
+test('every declared source module exists in this repository revision', () => {
+  for (const report of REPORT_DEFINITIONS) {
+    for (const modulePath of report.sourceModules) {
+      assert.equal(existsSync(new URL('../' + modulePath, import.meta.url)), true, modulePath);
+    }
   }
 });
 
