@@ -1652,10 +1652,17 @@ describe('society app', () => {
   });
 
   test('executive control room is read-only and role protected', async () => {
+    const before = one(app.c.db, 'SELECT COUNT(*) AS n FROM audit_log').n;
     const page = await chair.get('/admin/control-room');
     assert.equal(page.status, 200);
     assert.match(page.text, /Executive Control Room/);
     assert.match(page.text, /Audit hash chain/);
+    assert.match(page.text, /Annual report & audit evidence command centre/);
+    assert.match(page.text, /Annual report schedule index/);
+    assert.match(page.text, /Financial close & year-end review/);
+    assert.match(page.text, /Society documents & supporting records/);
+    assert.match(page.text, /not an issued report or a substitute/);
+    assert.equal(one(app.c.db, 'SELECT COUNT(*) AS n FROM audit_log').n, before, 'opening the dashboard must not write to the audit log');
     assert.equal((await member.get('/admin/control-room')).status, 403);
   });
 
