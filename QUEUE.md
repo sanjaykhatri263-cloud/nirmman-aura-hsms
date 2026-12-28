@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main immediately before this ledger reconciliation: `51e59f9d25da18626c43525612de416ee80bafd1` (live branch lookup, 27 Dec 2026).
+- Current main at 28 Dec 2026 evening revalidation: `4967e317e054c7e009a0c522f747a7d337291ef4` (live GitHub branch lookup).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -127,3 +127,15 @@
 
 
 - 2026-12-28 (verification follow-up) — Exact-head CI completed successfully for `fix/migration-csv-formula-whitespace` at `1d4b6ff212846371391fcb926b7b0c53a8efc96e`: push run [52211158612](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/52211158612) SUCCESS. GitHub job confirms the full test step, public sample-data demo build, and generated-demo link/assets/safety audit all completed successfully. The change is limited to two files (`src/migration-core.js`, `tests/migration-core.test.js`; 19 changed lines across the two commits) and remains unmerged/unreviewed. Current main is `8ce3e3dc4c7916a8c73eb8135fe526f1e84c62c0`; branch compare is 2 commits ahead / 1 behind, with the single behind commit being the intervening main queue-ledger refresh. No PR opened because #193 and #219 still occupy both slots. Next gate: rebase/reconcile the one documentation-only main commit when a slot is available, then obtain independent review on the exact final head before opening a PR. No migration was applied, no real data was used, and no production behaviour or financial/permission rules changed.
+
+
+- 2026-12-28 (evening execution) — Live revalidation and safe migration-export hardening:
+  - Current `main`: `4967e317e054c7e009a0c522f747a7d337291ef4`. Exact-main CI runs `52231308964`, `52215201760`, `52211263814`, `52211263770` and `52211262340` all completed SUCCESS on this SHA.
+  - Root `QUEUE.md` and `docs/product-roadmap.md` both exist. This queue remains authoritative; no competing ledger was created.
+  - Open PRs remain 2/2: #193 at `bdb23148caf27430efb6effc0b1319383d54c41f` and #219 at `018a93644f05e1640fb86725e5e81bf141feacc3`. No inline review threads were returned for either PR. #193's only submitted review remains owner-account COMMENTED on older commit `137047cbb7cac67cff763ac079edb1cebeb77687`, not a formal independent APPROVE on current head. #219 has no formal reviews; its recorded independent REQUEST CHANGES findings remain controlling.
+  - Both PRs are diverged from current main. #193 compare: 8 ahead / 29 behind, merge base `f4b743347a7f7d6f50f44a4974d1f4004975378f`. #219 compare: 87 ahead / 30 behind, merge base `4225fa38f318d971758560f4e6a1af5516e295ae`. Do not auto-rebase or merge.
+  - Safe isolated branch `fix/migration-csv-formula-whitespace` now points to exact head `b700ec9675bd2540fb4db920cf3c6d2c8aea5893`, based on current main. Compare reports 3 commits ahead / 0 behind; diff is limited to `src/migration-core.js` and `tests/migration-core.test.js` (19 changed lines). Exact-head GitHub CI run [52275300742](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/52275300742) completed SUCCESS: 266 tests passed, 0 failed, 0 skipped; public sample-data demo audit checked 428 HTML pages and 37,034 local links/assets and confirmed safety markers/forms disabled. No local test run is claimed.
+  - This branch corrects formula-marker neutralization in dynamic migration correction/warning CSV reports when formula markers follow leading whitespace/control characters. It remains unmerged and has no PR because #193 and #219 occupy both slots. Preserve branch; when a slot is available, recheck exact head and open a narrow PR for independent review.
+  - Current PR #193 and #219 exact-head CI remain SUCCESS: #193 runs `52078988779` and `52078994186`; #219 runs `52072065858`, `52072070066` and `52095454173`. These CI results do not clear independent review or founder approval gates.
+  - GitHub Status official page reports no incidents on 28 Dec 2026; the 22 Dec code-scanning/quality-run incident was resolved at 16:43 UTC: https://www.githubstatus.com/ .
+  - The 67 pilot acceptance checks remain NOT RUN. No real data, accounting policy, permissions, restore, payments, external notifications, credentials, paid infrastructure, merge or deployment changed in this run.
