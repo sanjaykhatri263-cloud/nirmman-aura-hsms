@@ -2005,6 +2005,66 @@ describe('society app', () => {
     assert.equal((await member.get('/admin/vendors')).status, 403);
   });
 
+
+  test('work order job file records stages and requires a different governance reviewer', async () => {
+    const chairId = one(app.c.db, "SELECT id FROM users WHERE email='chair@example.invalid'").id;
+    const now = new Date().toISOString();
+    const workId = run(app.c.db, "INSERT INTO work_orders (title,description,priority,status,opened_on,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+      'Job file lifecycle test', 'Synthetic pump inspection and repair', 'HIGH', 'OPEN', '2026-12-28', chairId, now, now).lastId;
+    let page = await chair.get('/admin/work-orders/' + workId);
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Record an operational stage/);
+    assert.match(page.text, /Independent completion review/);
+    let saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+      _csrf: csrfOf(page.text), stage: 'INSPECTION', note: 'Pump vibration observed; isolation and inspection completed.', evidence_reference: 'DOC-DEMO-PUMP-INSPECTION-01',
+    });
+    assert.equal(saved.status, 303);
+    page = await chair.get('/admin/work-orders/' + workId);
+    saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+      _csrf: csrfOf(page.text), stage: 'SCOPE', note: 'Replace worn coupling and test under load; scope reference only.', evidence_reference: 'DOC-DEMO-PUMP-SCOPE-01',
+    });
+    assert.equal(saved.status, 303);
+    page = await chair.get('/admin/work-orders/' + workId);
+    saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+      _csrf: csrfOf(page.text), stage: 'PROGRESS', note: 'Vendor reports coupling replaced; load test pending.', evidence_reference: 'DOC-DEMO-PUMP-PROGRESS-01',
+    });
+    assert.equal(saved.status, 303);
+    page = await chair.get('/admin/work-orders/' + workId);
+    const completed = await chair.post('/admin/work-orders/' + workId + '/status', {
+      _csrf: csrfOf(page.text), status: 'IN_PROGRESS', closure_note: '',
+    });
+    assert.equal(completed.status, 303);
+    page = await chair.get('/admin/work-orders/' + workId);
+    const statusDone = await chair.post('/admin/work-orders/' + workId + '/status', {
+      _csrf: csrfOf(page.text), status: 'COMPLETED', closure_note: 'Service report records coupling replacement and load test result.',
+    });
+    assert.equal(statusDone.status, 303);
+    page = await chair.get('/admin/work-orders/' + workId);
+    saved = await chair.post('/admin/work-orders/' + workId + '/stage', {
+      _csrf: csrfOf(page.text), stage: 'COMPLETION', note: 'Load test completed; vibration within recorded service report limits.', evidence_reference: 'DOC-DEMO-PUMP-COMPLETION-01',
+    });
+    assert.equal(saved.status, 303);
+    assert.equal((await chair.get('/admin/work-orders/' + workId)).status, 200);
+    assert.equal(await signIn(secretary, 'secretary@example.invalid'), '/admin');
+    page = await secretary.get('/admin/work-orders/' + workId);
+    assert.match(page.text, /Record independent review/);
+    const reviewed = await secretary.post('/admin/work-orders/' + workId + '/review', {
+      _csrf: csrfOf(page.text), decision: 'VERIFIED', note: 'Independently checked the completion report and test reference.', evidence_reference: 'DOC-DEMO-PUMP-REVIEW-01',
+    });
+    assert.equal(reviewed.status, 303);
+    page = await secretary.get('/admin/work-orders/' + workId);
+    assert.match(page.text, /Independently checked/);
+    assert.match(page.text, /DOC-DEMO-PUMP-INSPECTION-01/);
+    assert.match(page.text, /DOC-DEMO-PUMP-SCOPE-01/);
+    assert.match(page.text, /DOC-DEMO-PUMP-PROGRESS-01/);
+    assert.match(page.text, /DOC-DEMO-PUMP-COMPLETION-01/);
+    assert.match(page.text, /DOC-DEMO-PUMP-REVIEW-01/);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE entity='work_orders' AND entity_id=? AND action='WORK_ORDER_STAGE_RECORDED'", String(workId)).n, 4);
+    assert.equal(one(app.c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE entity='work_orders' AND entity_id=? AND action='WORK_ORDER_INDEPENDENT_REVIEW'", String(workId)).n, 1);
+    assert.equal(verifyAuditChain(app.c.db).ok, true);
+    assert.equal((await member.get('/admin/work-orders/' + workId)).status, 403);
+  });
+
   test('vendor intelligence joins procurement, inspection, invoice, contract and voucher history without issuing an opaque score', async () => {
     const page = await chair.get('/admin/vendor-intelligence');
     assert.equal(page.status, 200);
