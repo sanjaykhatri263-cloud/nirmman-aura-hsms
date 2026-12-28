@@ -207,6 +207,16 @@ describe('society app', () => {
     assert.match(page.text, /मॉडेल उपविधीला संस्थेची नोंदणीकृत प्रत समजू नका/);
   });
 
+  test('service delivery command centre joins resident requests, linked jobs and delivery evidence with role protection', async () => {
+    const page = await chair.get('/admin/service-delivery');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Service delivery command centre/);
+    assert.match(page.text, /Resident request pipeline/);
+    assert.match(page.text, /Work order delivery and proof/);
+    assert.match(page.text, /No service-level deadline is assumed/);
+    assert.equal((await member.get('/admin/service-delivery')).status, 303);
+  });
+
   test('project lifecycle intelligence connects procurement, delivery, invoice and contract stages', async () => {
     const page = await chair.get('/admin/project-lifecycle');
     assert.equal(page.status, 200);
