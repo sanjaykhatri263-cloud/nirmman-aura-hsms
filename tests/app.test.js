@@ -548,10 +548,10 @@ describe('society app', () => {
     assert.ok(one(app.c.db, "SELECT seq FROM audit_log WHERE action = 'MEMBER_REQUEST_ASSIGNED' AND entity_id = ?", String(request.id)));
     const personalQueue = await chair.get('/admin/my-work');
     assert.match(personalQueue.text, /The carpet area on my flat record looks wrong/);
-    assert.match(personalQueue.text, new RegExp(`href="/admin/service-cases/\${request.id}"`), 'personal work links directly to the member service case');
+    assert.match(personalQueue.text, new RegExp(`href="/admin/service-cases/${request.id}"`), 'personal work links directly to the member service case');
     const taskBoard = await chair.get('/admin/tasks');
     assert.match(taskBoard.text, /The carpet area on my flat record looks wrong/);
-    assert.match(taskBoard.text, new RegExp(`href="/admin/service-cases/\${request.id}"`), 'the society task board links to the same source case');
+    assert.match(taskBoard.text, new RegExp(`href="/admin/service-cases/${request.id}"`), 'the society task board links to the same source case');
     assert.match(taskBoard.text, /Received \d+ days ago/);
     const dailyBrief = await chair.get('/admin/today');
     assert.match(dailyBrief.text, /Requests 7\+ days/);
@@ -750,7 +750,7 @@ describe('society app', () => {
     const personalQueue = await chair.get('/admin/my-work');
     assert.equal(personalQueue.status, 200);
     assert.match(personalQueue.text, /Inspect lift vibration/);
-    assert.match(personalQueue.text, new RegExp(`href="/admin/work-orders/\${job.id}"`), 'assigned work opens its source work-order record');
+    assert.match(personalQueue.text, new RegExp(`href="/admin/work-orders/${job.id}"`), 'assigned work opens its source work-order record');
     assert.equal((await member.get('/admin/my-work')).status, 403);
 
     const taskBoard = await chair.get('/admin/tasks');
