@@ -5,11 +5,11 @@ import { migrate, openDatabase } from '../src/db.js';
 import { inspectSchema, renderSchemaDictionary } from '../src/schema-inventory.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const output = resolve(root, 'docs/generated/CLEARBLOCK-SQLITE-SCHEMA-DICTIONARY-V46.md');
 const db = openDatabase(':memory:');
 try {
   migrate(db);
   const inventory = inspectSchema(db);
+  const output = resolve(root, `docs/generated/CLEARBLOCK-SQLITE-SCHEMA-DICTIONARY-V${inventory.schemaVersion}.md`);
   const dictionary = renderSchemaDictionary(inventory);
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, dictionary, 'utf8');
