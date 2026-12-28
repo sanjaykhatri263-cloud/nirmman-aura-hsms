@@ -893,11 +893,24 @@ function exportData(r) {
     const v = one(db, 'SELECT confirmed_json FROM document_versions WHERE document_id = ? AND version = ?', d.id, d.current_version);
     return { ...d, confirmed_values: v?.confirmed_json ? JSON.parse(v.confirmed_json).values : null };
   });
-  const requests = many(db, `SELECT q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
+  const requests = many(db, `SELECT q.id, q.kind, q.body, q.status, q.progress_note, q.updated_at, q.created_at, q.resolved_at,
     f.rating AS feedback_rating, f.comment AS feedback_comment, f.created_at AS feedback_created_at,
     (SELECT COUNT(*) FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_count,
     (SELECT GROUP_CONCAT(w.status, ', ') FROM work_orders w WHERE w.member_request_id = q.id) AS work_order_statuses
-    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id = ? ORDER BY q.id`, r.user.id);
+    FROM member_requests q LEFT JOIN member_request_feedback f ON f.request_id=q.id WHERE q.user_id = ? ORDER BY q.id`, r.user.id).map((request) => {
+      const progress_history = many(db, `SELECT a.ts,a.payload,u.name AS actor_name
+        FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id
+        WHERE a.action='MEMBER_REQUEST_PROGRESS_UPDATED' AND a.entity='member_requests' AND a.entity_id=?
+        ORDER BY a.seq ASC`, String(request.id)).map((event) => {
+          let note = '';
+          try {
+            const payload = JSON.parse(event.payload || '{}');
+            if (typeof payload.memberVisibleNote === 'string') note = payload.memberVisibleNote;
+          } catch { /* Ignore malformed legacy payloads. */ }
+          return { ts: event.ts, actor_name: event.actor_name || 'Society office', note };
+        }).filter((event) => event.note);
+      return { ...request, progress_history };
+    });
   const payload = {
     exportedAt: new Date().toISOString(),
     society: society.name,
