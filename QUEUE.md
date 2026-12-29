@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at 28 Dec 2026 evening revalidation: `4967e317e054c7e009a0c522f747a7d337291ef4` (live GitHub branch lookup).
+- Current main at 29 Dec 2026 morning revalidation: `37448f88c612ff532a7c0b0195288f2eba5cd295` (live GitHub commit lookup).
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -139,3 +139,12 @@
   - Current PR #193 and #219 exact-head CI remain SUCCESS: #193 runs `52078988779` and `52078994186`; #219 runs `52072065858`, `52072070066` and `52095454173`. These CI results do not clear independent review or founder approval gates.
   - GitHub Status official page reports no incidents on 28 Dec 2026; the 22 Dec code-scanning/quality-run incident was resolved at 16:43 UTC: https://www.githubstatus.com/ .
   - The 67 pilot acceptance checks remain NOT RUN. No real data, accounting policy, permissions, restore, payments, external notifications, credentials, paid infrastructure, merge or deployment changed in this run.
+
+
+## 29 December 2026 — morning live revalidation
+
+- Current main: `37448f88c612ff532a7c0b0195288f2eba5cd295`; main CI run `52306899577` and GitHub Pages run `52306899695` both completed SUCCESS.
+- Open PR count remains 2/2. PR #193 head `bdb23148caf27430efb6effc0b1319383d54c41f`; exact-head PR CI `52078994186` SUCCESS; only owner-account COMMENTED review, no formal APPROVE, zero unresolved threads. PR #219 head `018a93644f05e1640fb86725e5e81bf141feacc3`; exact-head PR CI `52072070066` SUCCESS; no submitted reviews, zero unresolved threads; remains draft with REQUEST CHANGES findings and policy-dependent blockers.
+- Migration CSV formula-whitespace hardening branch head `b700ec9675bd2540fb4db920cf3c6d2c8aea5893`; compare to current main: 3 ahead / 1 behind, two source/test files; exact-head push CI `52275300742` SUCCESS. Keep parked; no third PR.
+- Accounting branch `fix/ledger-review-remediations` compares 56 ahead / 31 behind current main, with accounting schema/runtime/test changes in its diff. Do not integrate blindly; review each accounting and migration change against founder/CA gates first.
+- The 67 live-society acceptance checks remain NOT RUN. No merge, deployment, permission change, real-data operation or restore was performed in this run.
