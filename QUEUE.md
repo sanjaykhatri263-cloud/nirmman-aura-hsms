@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 27 December 2026 (hosting consolidation milestone)  
+**Last reconciled:** 29 December 2026 (morning live GitHub revalidation)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Current main at 29 Dec 2026 morning revalidation: `37448f88c612ff532a7c0b0195288f2eba5cd295` (live GitHub commit lookup).
+- Main at start of 29 Dec 2026 morning run: `37448f88c612ff532a7c0b0195288f2eba5cd295`; queue refresh commit: `a85758071c585c6c4f0dbb406a104281c85d0465`.
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -142,6 +142,8 @@
 
 
 ## 29 December 2026 — morning live revalidation
+
+- The queue refresh commit `a85758071c585c6c4f0dbb406a104281c85d0465` is now the latest main commit. Its CI run `52433901528` and Pages run `52433901461` were queued at the last check; do not treat them as passed until rechecked.
 
 - Current main: `37448f88c612ff532a7c0b0195288f2eba5cd295`; main CI run `52306899577` and GitHub Pages run `52306899695` both completed SUCCESS.
 - Open PR count remains 2/2. PR #193 head `bdb23148caf27430efb6effc0b1319383d54c41f`; exact-head PR CI `52078994186` SUCCESS; only owner-account COMMENTED review, no formal APPROVE, zero unresolved threads. PR #219 head `018a93644f05e1640fb86725e5e81bf141feacc3`; exact-head PR CI `52072070066` SUCCESS; no submitted reviews, zero unresolved threads; remains draft with REQUEST CHANGES findings and policy-dependent blockers.
