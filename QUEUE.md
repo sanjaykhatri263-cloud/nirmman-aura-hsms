@@ -7,6 +7,18 @@
 
 > This is the persistent work ledger, not a claim that every item has been freshly re-tested. Refresh exact branch heads, CI and review evidence before acting.
 
+## Live reconciliation — 30 Dec 2026 evening
+
+- Current main observed: `34b00d7585b1857094aac80e6e9ed2239a77bb28` (commit message: docs: reconcile ClearBlock delivery queue for 30 Dec checkpoint).
+- Open PR count: 2/2 — #219 head `018a93644f05e1640fb86725e5e81bf141feacc3`; #193 head `bdb23148caf27430efb6effc0b1319383d54c41f`. Both still target the historical base `4225fa38f318d971758560f4e6a1af5516e295ae`; no PR opened in this run.
+- Exact-head push CI: #219 run `52095454173` SUCCESS; #193 run `52078988779` SUCCESS. Current main push runs `52725268894` and `52725268796` both SUCCESS.
+- Review submissions: #219 none returned; #193 has only owner-authored COMMENTED review, not formal independent approval. Inline review threads: zero returned for both PRs.
+- Open issues include #217 (pilot sprint), #221 (engineering operating model), #220 (payments), #215 (double-entry accounting), #207 (gated coding worker), and #201 (independent adversarial review).
+- Queue and product roadmap both exist. The 67 pilot acceptance checks remain NOT RUN per #217. The queue's earlier recorded baselines and review descriptions must be treated as historical until refreshed against exact live heads.
+- Branch protection read returned HTTP 403 (Resource not accessible by integration); current protection/ruleset state is therefore UNKNOWN to this connection. Do not infer unprotected state from this failure.
+- Public GitHub Status lookup on 30 Dec 2026 reported GitHub Actions degraded performance due to delays in runner group updates, while Pull Requests, API Requests and Git Operations were operational. This is external service context, not evidence that this repository's successful CI runs failed.
+- No merge, deployment, permission change, live-data operation, payment, restore, credential or paid-service action performed.
+
 ## Current baseline
 
 - Main at start of 29 Dec 2026 morning run: `37448f88c612ff532a7c0b0195288f2eba5cd295`; queue refresh commit: `a85758071c585c6c4f0dbb406a104281c85d0465`.
