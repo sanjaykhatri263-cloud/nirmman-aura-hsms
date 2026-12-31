@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 31 December 2026 (15:19 IST live GitHub revalidation)  
+**Last reconciled:** 31 December 2026 (19:07 IST live GitHub revalidation)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Main at 31 Dec 2026 15:19 IST live revalidation: `b9bcb3356a3e754777861831cae81d8c646305b5`. This queue reconciliation is being committed against that exact main head.
+- Main at 31 Dec 2026 19:07 IST live revalidation: `224066e036a54add5e85b3585e82f48b9e48bc11`. The preceding 15:19 reconciliation commit is the parent `b9bcb3356a3e754777861831cae81d8c646305b5`.
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -175,3 +175,6 @@
 
 
 - 2026-12-31 15:19 IST: Revalidated live GitHub. Main is `b9bcb3356a3e754777861831cae81d8c646305b5`; latest main push workflows `52892930984` and `52892930982` completed SUCCESS. Open PRs remain #193 and #219 (2/2). #193 head `bdb23148caf27430efb6effc0b1319383d54c41f` is 8 ahead / 34 behind current main; #219 head `018a93644f05e1640fb86725e5e81bf141feacc3` is 87 ahead / 35 behind. Both exact-head push/PR CI evidence remains the recorded successful runs ( #193: 52078988779 / 52078994186; #219: 52095454173 / 52072070066 ), but neither has a formal independent APPROVE. #193's only review is owner-account COMMENTED on an older head; #219 has no formal review submissions. No inline review comments were returned. The clean CSV hardening branch `fix/migration-csv-formula-whitespace-mainline` at `d4b5e9a14d22d1ee5c30f883d645cd9f31e98898` is 2 ahead / 2 behind current main; preserve it pending safe rebase/review and PR capacity. The older branch `fix/migration-csv-formula-whitespace` remains preserved at `b700ec9675bd2540fb4db920cf3c6d2c8aea5893`. No merge, deployment, production, live-data or accounting-policy action occurred. 67 pilot acceptance checks remain NOT RUN. This is a documentation-only state reconciliation; no application behavior changed.
+
+
+- 2026-12-31 19:07 IST: Revalidated current main at `224066e036a54add5e85b3585e82f48b9e48bc11`. Main push CI run 52942709645 (ci) and demo-pages run 52942709528 both completed SUCCESS. Open PRs remain #193 and #219 (2/2). #193 exact head `bdb23148caf27430efb6effc0b1319383d54c41f` is 8 ahead / 35 behind main; #219 exact head `018a93644f05e1640fb86725e5e81bf141feacc3` is 87 ahead / 36 behind. Exact-head push CI remains successful: #193 run 52078988779; #219 run 52095454173 (and earlier 52072065858). #193 has one owner-account COMMENTED review anchored to an older head, no independent formal APPROVE; #219 has no submitted formal reviews. Both have zero inline review threads returned. Both PRs are divergent from current main, with merge-base `f4b743347a7f7d6f50f44a4974d1f4004975378f` for #193 and `4225fa38f318d971758560f4e6a1af5516e295ae` for #219. The CSV formula hardening branch `fix/migration-csv-formula-whitespace-mainline` at `d4b5e9a14d22d1ee5c30f883d645cd9f31e98898` is 2 ahead / 3 behind main; older `fix/migration-csv-formula-whitespace` at `b700ec9675bd2540fb4db920cf3c6d2c8aea5893` is 3 ahead / 6 behind. Preserve both; neither is PR-ready. Main's 67 pilot acceptance checks remain NOT RUN. GitHub public status checked 31 Dec: all systems operational; Actions runner-start delay incident was marked resolved at 00:19 UTC on 31 Dec. No merge, deployment, permissions, credentials, accounting-policy changes, live data, restore, payment or external notification action occurred.
