@@ -160,3 +160,15 @@
   - #193 and #219 remain blocked by independent-review / security or financial-integrity gates described above. #219's annual-close continuity and opening-balance statement/export findings remain unresolved; no accounting policy or calculation was changed.
   - No merge, deployment, permission change, production access, real-member data, payments, external notifications, accounting-policy activation or backup restoration occurred. The 67 live-society acceptance checks remain NOT RUN. No local test execution is claimed; CI results above are GitHub Actions evidence only.
   - Next action: preserve both active PRs; obtain actual independent reviews; when a slot opens, submit the clean migration CSV hardening branch for independent review, then continue narrow pilot remediation after founder decisions on policy-dependent behavior.
+
+
+## 2026-12-31 — morning live revalidation
+
+- Current main at revalidation: `34b00d7585b1857094aac80e6e9ed2239a77bb28`.
+- `QUEUE.md` and `docs/product-roadmap.md` are present. The queue's prior reconciliation date (29 Dec) is stale; this note records the 31 Dec check.
+- Open PR count remains **2/2**: #193 (`fix/service-request-resolution-permission`, head `bdb23148caf27430efb6effc0b1319383d54c41f`) and #219 (`pilot/three-day-bank-to-statement-acceptance`, head `018a93644f05e1640fb86725e5e81bf141feacc3`). Both remain open; #219 remains draft. Neither has formal independent APPROVE on its exact head; both have zero unresolved review threads. #193's only submitted review is owner-authored COMMENTED; #219 has no submitted reviews.
+- CSV formula-whitespace hardening branch `fix/migration-csv-formula-whitespace-mainline` is at `d4b5e9a14d22d1ee5c30f883d645cd9f31e98898`. Exact-head GitHub Actions run [52669899821](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/52669899821) completed **success**. The branch compares 2 ahead / 1 behind main; the behind commit is the subsequent documentation-only main update. Preserve both histories; no PR opened because both slots remain occupied.
+- Earlier parked CSV branch remains at `b700ec9675bd2540fb4db920cf3c6d2c8aea5893`; do not delete it.
+- Current main ref was read directly. The connected commit-status endpoint returned no classic statuses for main or the branch; GitHub Actions workflow run above is the positive exact-head CI evidence. Do not interpret empty classic status lists as CI failure or success.
+- The 67 live-society acceptance checks remain NOT RUN. No live data, merge, deployment, restore, payment, external notification, permission change or paid infrastructure was used.
+
