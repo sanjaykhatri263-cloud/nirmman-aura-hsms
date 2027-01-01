@@ -1308,8 +1308,9 @@ describe('society app', () => {
     const before = await chair.get('/admin/exports/monthly_mis');
     assert.equal(before.status, 200);
     const beforeCsv = before.raw.toString('utf8');
-    const beforeRow = beforeCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
-    assert.ok(beforeRow, 'December sample-data row should exist');
+    const beforeRow = beforeCsv.split(/\r?\n/).find((line) => /^\d{4}-\d{2},/.test(line));
+    assert.ok(beforeRow, 'a monthly MIS sample-data row should exist');
+    const testMonth = beforeRow.split(',')[0];
     const beforeSpend = Number(beforeRow.split(',')[5]);
 
     const createdAt = new Date().toISOString();
@@ -1321,14 +1322,14 @@ describe('society app', () => {
     for (const [voucherNo, grossPaise, status] of entries) {
       run(app.c.db, `INSERT INTO vouchers
         (voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,expense_category,status,created_by,created_at)
-        VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', '2026-12-22', 'NEFT', 'OTHER', ?, 1, ?)`,
+        VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', `${testMonth}-22`, 'NEFT', 'OTHER', ?, 1, ?)`,
       voucherNo, grossPaise, grossPaise, status, createdAt);
     }
     const after = await chair.get('/admin/exports/monthly_mis');
     assert.equal(after.status, 200);
     const afterCsv = after.raw.toString('utf8');
-    const afterRow = afterCsv.split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
-    assert.ok(afterRow, 'December sample-data row should remain present');
+    const afterRow = afterCsv.split(/\r?\n/).find((line) => line.startsWith(`${testMonth},`));
+    assert.ok(afterRow, 'the selected monthly MIS row should remain present');
     const afterSpend = Number(afterRow.split(',')[5]);
     assert.equal(Math.round((afterSpend - beforeSpend) * 100), 123456789);
   });
@@ -1337,8 +1338,9 @@ describe('society app', () => {
     const flatId = one(app.c.db, 'SELECT id FROM flats WHERE active = 1 ORDER BY id LIMIT 1').id;
     const before = await chair.get('/admin/exports/monthly_mis');
     assert.equal(before.status, 200);
-    const beforeRow = before.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
-    assert.ok(beforeRow, 'December sample-data row should exist');
+    const beforeRow = before.raw.toString('utf8').split(/\r?\n/).find((line) => /^\d{4}-\d{2},/.test(line));
+    assert.ok(beforeRow, 'a monthly MIS sample-data row should exist');
+    const testMonth = beforeRow.split(',')[0];
     const beforeValues = beforeRow.split(',').map(Number);
 
     const paymentIds = [];
@@ -1351,7 +1353,7 @@ describe('society app', () => {
         const { lastId } = run(app.c.db, `
           INSERT INTO payments
             (receipt_no,flat_id,amount_paise,unallocated_paise,mode,received_on,purpose,status,created_at)
-          VALUES (?, ?, ?, ?, 'NEFT', '2026-12-22', ?, 'CLEARED', ?)
+          VALUES (?, ?, ?, ?, 'NEFT', `${testMonth}-22`, ?, 'CLEARED', ?)
         `, `RCP/MIS-${purpose}`, flatId, amountPaise, purpose === 'MAINTENANCE' ? amountPaise : 0, purpose, new Date().toISOString());
         paymentIds.push(lastId);
         if (purpose === 'DEPOSIT') {
@@ -1364,8 +1366,8 @@ describe('society app', () => {
 
       const after = await chair.get('/admin/exports/monthly_mis');
       assert.equal(after.status, 200);
-      const afterRow = after.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith('2026-12,'));
-      assert.ok(afterRow, 'December sample-data row should remain present');
+      const afterRow = after.raw.toString('utf8').split(/\r?\n/).find((line) => line.startsWith(`${testMonth},`));
+      assert.ok(afterRow, 'the selected monthly MIS row should remain present');
       const afterValues = afterRow.split(',').map(Number);
       assert.equal(Math.round((afterValues[2] - beforeValues[2]) * 100), 10101);
       assert.equal(Math.round((afterValues[3] - beforeValues[3]) * 100), 20202);
