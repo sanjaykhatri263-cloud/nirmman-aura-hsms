@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 1 January 2027 (08:24 IST live GitHub revalidation)  
+**Last reconciled:** 1 January 2027 (15:36 IST live GitHub revalidation)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -9,7 +9,7 @@
 
 ## Current baseline
 
-- Main at 1 Jan 2027 08:24 IST live revalidation: `224066e036a54add5e85b3585e82f48b9e48bc11`. This queue reconciliation records the exact current main head before this documentation-only update.
+- Main at 1 Jan 2027 15:36 IST live revalidation: `3a87581f533b67658d47d73f409acd64d9adf183`. This queue reconciliation records the exact current main head before this documentation-only update.
 - Controller document commit: `8858709c3ba073e5d3c2846f357f7d88371bc6c5`.
 - Initial queue commit: `960733502bcb792a8e70bb7719ba025689430543`.
 - Open PR limit: 2; currently occupied by #193 and #219.
@@ -186,3 +186,14 @@
 - Branch `main` reports `protected: false` and required checks disabled in the authorized read response. No settings were changed.
 - Current product roadmap: `docs/product-roadmap.md`; release gate document: `docs/release-readiness.md`. Public demo, controlled pilot and production are distinct readiness levels. Pilot remains NOT READY; all 67 live-society acceptance checks remain NOT RUN. Remote restore, real-data migration, professional financial review and production security/hosting gates remain unverified.
 - No merge, deployment, permission change, accounting-policy change, migration apply, restore, payment, external notification, real-member data use or paid infrastructure was performed in this run.
+
+
+## 2027-01-01 15:36 IST live revalidation
+
+- Current main before this queue update: `3a87581f533b67658d47d73f409acd64d9adf183`.
+- Current-main CI run [53078768183](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/53078768183) completed FAILURE; the `test` job reports 265 tests, 263 passed and 2 failed. Both failures are time-sensitive monthly MIS tests in `tests/app.test.js:1307-1312` and `1336-1341`, which assert that a `2026-12,` row exists before inserting test transactions. On 1 Jan 2027, that December sample row is not present. The job skipped demo build and generated-output audit after the test failure. The separate demo-pages run [53078768214](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/53078768214) completed SUCCESS.
+- Open PR count remains 2/2: #193 at `bdb23148caf27430efb6effc0b1319383d54c41f` and #219 at `018a93644f05e1640fb86725e5e81bf141feacc3`. Against current main, #193 is 8 ahead / 36 behind and #219 is 87 ahead / 37 behind. Both are diverged and target an older base. Do not merge or automatically rebase.
+- #193 still has only an owner-authored COMMENTED review, not a formal independent APPROVE. #219 has no submitted GitHub review and remains draft; its recorded REQUEST CHANGES findings remain unresolved. No inline review threads were returned in the latest PR conversation fetch.
+- `QUEUE.md` and `docs/product-roadmap.md` are present. The prior queue baseline was stale; this entry records the current state.
+- The 2 date-sensitive test failures are a P1 reliability issue: update fixtures/assertions to use an explicit test period and seed the corresponding period deterministically, rather than depending on the calendar date. Do not weaken production reporting filters to satisfy tests. No code change was made in this run because both PR slots remain occupied; preserve the two-PR limit.
+- No merge, deployment, accounting-policy change, real-data use, permission change, restore, payment or external notification was performed.
