@@ -1,6 +1,6 @@
 # ClearBlock Delivery Queue
 
-**Last reconciled:** 1 January 2027 (15:36 IST live GitHub revalidation)  
+**Last reconciled:** 2 January 2027 (08:21 IST live GitHub revalidation)  
 **Controller:** [Autonomous Engineering Controller](docs/AUTONOMOUS-ENGINEERING-CONTROLLER.md)  
 **Product reference:** [ClearBlock Master Project Reference](docs/CLEARBLOCK-MASTER-PROJECT-REFERENCE.md)  
 **Governance:** [Delivery and Merge Governance](docs/delivery-governance-policy.md)
@@ -197,3 +197,15 @@
 - `QUEUE.md` and `docs/product-roadmap.md` are present. The prior queue baseline was stale; this entry records the current state.
 - The 2 date-sensitive test failures are a P1 reliability issue: update fixtures/assertions to use an explicit test period and seed the corresponding period deterministically, rather than depending on the calendar date. Do not weaken production reporting filters to satisfy tests. No code change was made in this run because both PR slots remain occupied; preserve the two-PR limit.
 - No merge, deployment, accounting-policy change, real-data use, permission change, restore, payment or external notification was performed.
+
+
+## 2027-01-02 live reconciliation addendum
+
+- Current `main`: `13a9ade4102a5419ebbcff6320dbfdd99f68621d` (documentation-only queue reconciliation commit; parent `3a87581f533b67658d47d73f409acd64d9adf183`).
+- Open PR count remains 2/2: #193 head `bdb23148caf27430efb6effc0b1319383d54c41f`; #219 head `018a93644f05e1640fb86725e5e81bf141feacc3`. Both PR base SHAs remain the older `4225fa38f318d971758560f4e6a1af5516e295ae`; compare to current main: #193 8 ahead / 37 behind; #219 87 ahead / 38 behind. #193 has only owner-authored COMMENTED review; #219 has no submitted reviews. Both have zero unresolved review threads. Neither is merge-ready.
+- #219 remains draft with the existing REQUEST CHANGES findings and 67 pilot acceptance checks NOT RUN.
+- The latest main queue still records a prior CI failure on branch `test/monthly-mis-date-independent`: run [53149518224](https://github.com/sanjaykhatri263-cloud/nirmman-aura-hsms/actions/runs/53149518224), exact failed head `df5d745dc1ca160635794af75633a475fcc9be2f`. Job log identified a JavaScript syntax error in `tests/app.test.js:1323`: nested template-literal interpolation inside a SQL template literal.
+- Corrected the SQL fixture on that same branch by parameterizing `paid_on` rather than nesting a template literal. New exact head: `c57fd224d77d4c3ad500f6842d350d00cba980aa`. Compare to current main: 2 commits ahead / 0 behind; one changed file, `tests/app.test.js`. At this reconciliation, no new GitHub Actions run or status was returned for the corrected head; **verification remains pending**. Do not claim the syntax fix passed CI until a run completes.
+- Parked CSV formula-hardening branch `b700ec9675bd2540fb4db920cf3c6d2c8aea5893`: 3 ahead / 8 behind current main. Parked PWA branch `7448a674322911fa5fe05178641cc3ea683bbaea`: 63 ahead / 38 behind. Preserve both histories; do not blindly rebase.
+- Current roadmap remains `docs/product-roadmap.md`; `ROADMAP.md` is absent. Branch protection could not be re-read through the connected integration (HTTP 403); do not infer its current state from earlier observations.
+- No merge, deployment, permission change, real-member data operation, payment, notification or restore occurred.
