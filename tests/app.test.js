@@ -1322,8 +1322,8 @@ describe('society app', () => {
     for (const [voucherNo, grossPaise, status] of entries) {
       run(app.c.db, `INSERT INTO vouchers
         (voucher_no,vendor_name,payee_type,gross_paise,tds_paise,net_paise,description,paid_on,mode,expense_category,status,created_by,created_at)
-        VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', `${testMonth}-22`, 'NEFT', 'OTHER', ?, 1, ?)`,
-      voucherNo, grossPaise, grossPaise, status, createdAt);
+        VALUES (?, 'MIS test vendor', 'OTHER', ?, 0, ?, 'MIS status test', ?, 'NEFT', 'OTHER', ?, 1, ?)`,
+      voucherNo, grossPaise, grossPaise, `${testMonth}-22`, status, createdAt);
     }
     const after = await chair.get('/admin/exports/monthly_mis');
     assert.equal(after.status, 200);
