@@ -18,6 +18,17 @@ function committeeBriefingPage(r) {
   const agedRequests = many(db, "SELECT id,body AS title,created_at FROM member_requests WHERE status='OPEN' AND date(created_at) <= date(?,'-7 day') ORDER BY created_at LIMIT 100", today);
   const pendingApprovals = many(db, "SELECT id,created_at FROM approvals WHERE status='PENDING' ORDER BY created_at LIMIT 100");
   const openAgenda = many(db, "SELECT g.id,g.title,g.item_no,m.title meeting_title,m.meeting_on FROM meeting_agenda_items g JOIN committee_meetings m ON m.id=g.meeting_id WHERE g.status='OPEN' ORDER BY m.meeting_on DESC,g.item_no LIMIT 100");
+  const decisionFollowUps = many(db, `SELECT x.id AS resolution_id,x.resolution_no,x.title AS decision_title,
+      x.outcome,x.evidence_reference AS decision_evidence,m.title AS meeting_title,m.meeting_on,
+      a.id AS action_id,a.title AS action_title,a.status AS action_status,a.assigned_to,
+      a.due_on,a.closure_note,a.closure_evidence_reference,a.closure_review_status,
+      owner.name AS action_owner,reviewer.name AS closure_reviewer
+    FROM meeting_resolutions x
+    JOIN committee_meetings m ON m.id=x.meeting_id
+    LEFT JOIN committee_actions a ON a.resolution_id=x.id
+    LEFT JOIN users owner ON owner.id=a.assignee_user_id
+    LEFT JOIN users reviewer ON reviewer.id=a.closure_verified_by
+    ORDER BY x.created_at DESC,a.id LIMIT 200`);
   const upcomingMeetings = many(db, "SELECT id,title,meeting_on FROM committee_meetings WHERE meeting_on>=? AND meeting_on<=? ORDER BY meeting_on LIMIT 20", today, horizon);
   const expiringContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on>=? AND end_on<=? ORDER BY end_on LIMIT 100", today, horizon);
   const expiredContracts = many(db, "SELECT id,contract_no,title,end_on FROM service_contracts WHERE status='ACTIVE' AND end_on<? ORDER BY end_on LIMIT 100", today);
@@ -74,6 +85,17 @@ function committeeBriefingPage(r) {
       <h2>Decision and attention queue</h2>
       <p class="muted">Sorted by risk family, with the next practical step and a direct link to the register that owns the record. These are review prompts, not findings of fault.</p>
       ${rows.length?table([{label:'Area / signal'},{label:'Record'},{label:'Suggested next step'},{label:'Source register'}],rows):html`<div class="notice">No attention items were found in the selected source checks. This is not a completeness or compliance certificate.</div>`}
+    </section>
+    <section class="panel">
+      <h2>Decision-to-action follow-up</h2>
+      <p class="muted">Each recorded meeting decision is shown beside its linked task, owner, target date and closure check. A missing follow-up is visible for the committee to consider; this page does not decide whether a resolution legally requires an action.</p>
+      ${decisionFollowUps.length?table([{label:'Decision / meeting'},{label:'Outcome & source evidence'},{label:'Follow-up action'},{label:'Owner / due date'},{label:'Progress & independent check'}],decisionFollowUps.map(x=>[
+        html`<strong>${x.resolution_no} · ${x.decision_title}</strong><br><small>${x.meeting_title} · ${fmtDate(x.meeting_on)}</small>`,
+        html`${badge(x.outcome,x.outcome==='PASSED'?'good':x.outcome==='REJECTED'?'bad':'warn')}<br><small>Decision evidence: ${x.decision_evidence||'Not recorded'}</small>`,
+        x.action_id?html`<strong>${x.action_title}</strong><br><small><a href="/admin/actions">Open action tracker →</a></small>`:'No linked action recorded',
+        x.action_id?html`${x.action_owner||x.assigned_to||'Unassigned'}<br><small>${x.due_on?fmtDate(x.due_on):'No target date'}</small>`:'—',
+        x.action_id?html`${badge(String(x.action_status).replace('_',' '),x.action_status==='DONE'?'good':x.action_status==='CANCELLED'?'muted':'warn')}<br><small>${x.closure_evidence_reference?'Completion evidence: '+x.closure_evidence_reference:'Completion evidence not recorded'}</small><br><small>${x.closure_review_status==='VERIFIED'?'Independently verified':x.closure_review_status==='PENDING'?'Awaiting independent review':x.closure_review_status==='RETURNED'?'Returned for more work':'Not independently verified'}</small>`:'Review whether a follow-up is needed'
+      ]),{empty:'No meeting resolutions have been recorded yet.'}):html`<div class="notice">No meeting resolutions have been recorded yet.</div>`}
     </section>
     <section class="panel">
       <h2>Upcoming committee meetings</h2>

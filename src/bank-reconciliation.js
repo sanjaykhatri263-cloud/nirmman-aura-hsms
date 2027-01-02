@@ -10,13 +10,24 @@ const HEADERS = ['date', 'description', 'reference', 'debit', 'credit'];
 
 function parseCsv(source) {
   const rows = [];
-  let row = [], cell = '', quoted = false;
+  let row = [], cell = '', quoted = false, afterQuote = false;
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
     if (quoted) {
       if (ch === '"' && source[i + 1] === '"') { cell += '"'; i += 1; }
-      else if (ch === '"') quoted = false;
+      else if (ch === '"') { quoted = false; afterQuote = true; }
       else cell += ch;
+    } else if (afterQuote) {
+      if (ch === ',') {
+        row.push(cell); cell = ''; afterQuote = false;
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && source[i + 1] === '\n') i += 1;
+        row.push(cell); cell = ''; afterQuote = false;
+        if (row.some((v) => v.trim() !== '')) rows.push(row);
+        row = [];
+      } else {
+        throw new UserError('CSV has characters after a closing quoted field.');
+      }
     } else if (ch === '"') {
       if (cell.length) throw new UserError('CSV has a quote in the middle of a field.');
       quoted = true;
@@ -47,7 +58,10 @@ export function bankPeriodSnapshot(db, periodId) {
   if (!period) return null;
   const totals = one(db, 'SELECT COUNT(*) AS line_count, COALESCE(SUM(debit_paise),0) AS debits_paise, COALESCE(SUM(credit_paise),0) AS credits_paise, SUM(CASE WHEN match_type IS NOT NULL THEN 1 ELSE 0 END) AS matched_count, SUM(CASE WHEN match_type IS NULL THEN 1 ELSE 0 END) AS unmatched_count FROM bank_statement_lines WHERE account_label = ? AND transaction_on >= ? AND transaction_on <= ?', period.account_label, period.from_on, period.to_on);
   const calculatedClosingPaise = period.opening_paise + totals.credits_paise - totals.debits_paise;
-  return { period, ...totals, calculatedClosingPaise, differencePaise: calculatedClosingPaise - period.closing_paise, balanced: calculatedClosingPaise === period.closing_paise && totals.line_count > 0 };
+  const balanced = totals.line_count === 0
+    ? period.opening_paise === period.closing_paise
+    : calculatedClosingPaise === period.closing_paise;
+  return { period, ...totals, calculatedClosingPaise, differencePaise: calculatedClosingPaise - period.closing_paise, balanced };
 }
 
 
@@ -71,8 +85,8 @@ function createStatementPeriod(r) {
   const evidence = text(r.fields.evidence_reference, 120), note = text(r.fields.note, 500);
   if (account.length < 3 || !from || !to || to < from || opening === null || closing === null || opening < 0 || closing < 0 || evidence.length < 5 || note.length < 10) throw new UserError('Enter the account nickname, valid date range, opening and closing balances, statement evidence reference, and a short note.');
   const db = r.c.db;
-  const imported = one(db, 'SELECT COUNT(*) AS n FROM bank_statement_lines WHERE account_label = ? AND transaction_on >= ? AND transaction_on <= ?', account, from, to).n;
-  if (!imported) throw new UserError('Import statement transactions for this account and date range before recording its balance control.');
+  // A genuine zero-activity statement period is valid when opening and closing balances agree.
+  // The source statement reference and independent reviewer are still mandatory.
   const overlap = one(db, 'SELECT id FROM bank_statement_periods WHERE account_label = ? AND from_on <= ? AND to_on >= ? LIMIT 1', account, to, from);
   if (overlap) throw new UserError('This date range overlaps an existing statement period. Use non-overlapping periods or review the existing period.');
   transaction(db, () => {
@@ -193,7 +207,7 @@ function reconciliationPage(r) {
         </section>` : ''}
       <section class="panel">
         <h2>2 · Statement period balance control</h2>
-        <p class="muted">Record the bank's opening and closing balances for each imported date range. The system calculates opening + credits − debits. A different authorised officer may verify an exact match. This arithmetic does not prove that the bank export is complete.</p>
+        <p class="muted">Record opening and closing balances for every statement period, including zero-activity periods. The system checks opening + credits − debits = closing; a zero-activity period must have equal opening and closing balances. A different authorised officer must verify it. Keep the original statement as source evidence.</p>
         ${canReconcile ? html`
           <form method="post" action="/admin/bank-reconciliation/periods" class="form">
             <input type="hidden" name="_csrf" value="${r.csrf}">
@@ -271,8 +285,12 @@ async function importStatement(r) {
   if (!/\.csv$/i.test(filename)) throw new UserError('Save the bank export as CSV UTF-8 with a .csv file name.');
   const account = text(r.fields.account_label, 60).replace(/\s+/g,' ');
   if (account.length < 3) throw new UserError('Enter a clear account nickname, not an account number.');
+  const hasBom = file.data.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
+  const utf8Bytes = hasBom ? file.data.subarray(3) : file.data;
   const source = file.data.toString('utf8').replace(/^\uFEFF/,'');
-  if (source.includes('\u0000')) throw new UserError('The file does not look like UTF-8 CSV.');
+  if (source.includes('\u0000') || !Buffer.from(source, 'utf8').equals(utf8Bytes)) {
+    throw new UserError('The file does not look like valid UTF-8 CSV.');
+  }
   const parsed = parseCsv(source);
   if (parsed.length > 10001) throw new UserError('The statement contains more than 10,000 rows. Split it into smaller date ranges.');
   if (parsed.length < 2) throw new UserError('The CSV needs a header and at least one transaction row.');

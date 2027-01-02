@@ -141,7 +141,9 @@ test('compliance: alerts mark overdue items critical', () => {
   syncCalendar(db, items);
   const alerts = complianceAlerts(db, '2026-12-19');
   const agm = alerts.find((a) => a.code === 'AGM:2025-26');
-  assert.equal(agm.severity, 'CRITICAL', 'AGM for FY 2025-26 was due 30 Sep 2026');
+  assert.equal(agm.severity, 'VERIFY', 'unverified AGM date must not be shown as a confirmed overdue statutory deadline');
+  assert.equal(agm.verificationRequired, true);
+  assert.equal(agm.daysLeft, null, 'do not show overdue-day counts before the date is confirmed');
   db.close();
 });
 

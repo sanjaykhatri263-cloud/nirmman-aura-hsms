@@ -5,7 +5,7 @@ import { openDatabase, migrate, one, run } from '../src/db.js';
 let db;
 afterEach(()=>{if(db){db.close();db=null;}});
 
-test('schema v46 adds procurement decision lineage and preserves committee controls and legacy migration history',()=>{
+test('schema v47 preserves unknown legacy document uploader relationships and procurement decision lineage and preserves committee controls and legacy migration history',()=>{
   db=openDatabase(':memory:');
   migrate(db);
   const userId=run(db,"INSERT INTO users (name,role,created_at) VALUES ('Migration Operator','SECRETARY','2026-01-01T00:00:00.000Z')").lastId;
@@ -16,7 +16,7 @@ test('schema v46 adds procurement decision lineage and preserves committee contr
   const legacy=one(db,"SELECT * FROM migration_batches WHERE batch_ref='MIG-LEGACY'");
   assert.equal(legacy.entity,'VENDORS');
   assert.equal(legacy.sha256,'abc');
-  assert.equal(one(db,'PRAGMA user_version').user_version,46);
+  assert.equal(one(db,'PRAGMA user_version').user_version,47);
   assert.ok(one(db, "SELECT name FROM sqlite_master WHERE type='table' AND name='voucher_work_order_links'"));
   assert.ok(db.prepare('PRAGMA table_info(procurement_requests)').all().some(column=>column.name==='resolution_id'));
   assert.ok(db.prepare('PRAGMA index_list(procurement_requests)').all().some(index=>index.name==='procurement_requests_resolution_idx'));
@@ -61,9 +61,24 @@ test('schema v46 adds procurement decision lineage and preserves committee contr
   migrate(db);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-UNIQUE'").vendor_id,uniqueVendor);
   assert.equal(one(db,"SELECT vendor_id FROM vouchers WHERE voucher_no='VCH-LEGACY-AMBIG'").vendor_id,null);
-  assert.equal(one(db,'PRAGMA user_version').user_version,46);
+  assert.equal(one(db,'PRAGMA user_version').user_version,47);
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-FLAT','FLATS','flats.csv','def','[]','{}',?,'2026-01-02T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-FLAT'").entity,'FLATS');
   run(db,"INSERT INTO migration_batches (batch_ref,entity,filename,sha256,payload_json,preview_json,created_by,created_at) VALUES ('MIG-MEMBER','MEMBERS','members.csv','ghi','[]','{}',?,'2026-01-03T00:00:00.000Z')",userId);
   assert.equal(one(db,"SELECT entity FROM migration_batches WHERE batch_ref='MIG-MEMBER'").entity,'MEMBERS');
+});
+
+test('schema v47 never backfills a legacy document upload relationship from the uploader current role',()=>{
+  db=openDatabase(':memory:');
+  migrate(db);
+  const flatId=run(db,"INSERT INTO flats (wing,number,carpet_sqft) VALUES ('L','001',500)").lastId;
+  const uploaderId=run(db,"INSERT INTO users (name,role,relation,flat_id,created_at) VALUES ('Former Tenant Now Owner','MEMBER','TENANT',?,'2025-01-01T00:00:00.000Z')",flatId).lastId;
+  const documentId=run(db,"INSERT INTO documents (flat_id,scope,doc_type,title,uploaded_by,created_at) VALUES (?,'FLAT','AGREEMENT_FOR_SALE','Legacy tenant upload',?,'2025-01-01T00:00:00.000Z')",flatId,uploaderId).lastId;
+  run(db,"UPDATE users SET relation='OWNER' WHERE id=?",uploaderId);
+  db.exec('ALTER TABLE documents DROP COLUMN uploader_relation_at_upload');
+  db.exec('PRAGMA user_version = 46');
+  migrate(db);
+  assert.equal(one(db,'SELECT uploader_relation_at_upload FROM documents WHERE id=?',documentId).uploader_relation_at_upload,null,
+    'a historical upload-time relationship cannot be inferred from a user current relationship');
+  assert.ok(db.prepare('PRAGMA table_info(documents)').all().some(column=>column.name==='uploader_relation_at_upload'));
 });

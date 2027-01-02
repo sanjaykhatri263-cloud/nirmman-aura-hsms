@@ -281,13 +281,16 @@ function meetingsPage(r) {
   render(r, { title: 'Committee meetings', body: html`
     <h1>Meeting register & minutes</h1>
     <p class="muted">Keep a dated record of committee meetings, AGM/SGM discussions, minutes and decisions. This register helps organise records; it does not replace statutory notices, quorum checks, signatures or legally required minute books.</p>
-    ${table([{ label: 'Date' }, { label: 'Meeting' }, { label: 'Type' }, { label: 'Minutes / decisions' }, { label: 'Actions' }, { label: 'Recorded by' }],
-      rows.map((m) => [fmtDate(m.meeting_on), m.title, label(m.meeting_type), m.minutes || '—', String(m.action_count), m.creator || '—']),
+    ${table([{ label: 'Date' }, { label: 'Meeting' }, { label: 'Type' }, { label: 'Notice / entered quorum' }, { label: 'Minutes / decisions' }, { label: 'Actions' }, { label: 'Recorded by' }],
+      rows.map((m) => [fmtDate(m.meeting_on), m.title, label(m.meeting_type), [m.notice_reference || 'Notice reference not recorded', m.quorum_required ? 'Entered threshold: ' + m.quorum_required : 'Threshold not entered'].join(' · '), m.minutes || '—', String(m.action_count), m.creator || '—']),
       { empty: 'No meetings recorded yet.' })}
     ${editable ? html`<h2>Record a meeting</h2>${form({ action: '/admin/meetings', csrf: r.csrf, submit: 'Save meeting record', body: html`
       ${field({ label: 'Meeting title', name: 'title', required: true, placeholder: 'e.g. Committee meeting – December 2026' })}
       ${field({ label: 'Meeting type', name: 'meeting_type', type: 'select', value: 'COMMITTEE', options: MEETING_TYPES.map((t) => ({ value: t, label: label(t) })) })}
       ${field({ label: 'Meeting date', name: 'meeting_on', type: 'date', required: true })}
+      ${field({ label: 'Notice / circular reference (if available)', name: 'notice_reference', placeholder: 'e.g. notice file number or document reference' })}
+      ${field({ label: 'Quorum threshold (enter only from verified governing records)', name: 'quorum_required', type: 'number', placeholder: 'Leave blank if not verified' })}
+      <p class="muted">These are record-keeping fields only. ClearBlock does not decide whether notice or quorum is legally sufficient.</p>
       ${field({ label: 'Minutes, decisions and important notes', name: 'minutes', type: 'textarea', rows: 6, placeholder: 'Record agenda points, decisions, dissent, and follow-up items. Do not enter passwords or bank credentials.' })}
     `})}` : ''}
   `});
@@ -299,12 +302,16 @@ function createMeeting(r) {
   const type = text(r.fields.meeting_type, 30);
   const meetingOn = optionalDate(r.fields.meeting_on, 'Meeting date');
   const minutes = text(r.fields.minutes, 8000);
+  const noticeReference = text(r.fields.notice_reference, 240);
+  const quorumRaw = text(r.fields.quorum_required, 20);
+  const quorumRequired = quorumRaw ? Number(quorumRaw) : null;
   if (!title || !meetingOn || !MEETING_TYPES.includes(type)) throw new UserError('Enter a meeting title, valid type and date.');
+  if (quorumRaw && (!Number.isSafeInteger(quorumRequired) || quorumRequired < 1)) throw new UserError('Enter a whole-number quorum threshold greater than zero, or leave it blank until verified.');
   const now = new Date().toISOString();
   transaction(r.c.db, () => {
-    const saved = run(r.c.db, 'INSERT INTO committee_meetings (meeting_type, title, meeting_on, minutes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      type, title, meetingOn, minutes, r.user.id, now);
-    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_MEETING_RECORDED', entity: 'committee_meetings', entityId: saved.lastId, payload: { meeting_type: type, meeting_on: meetingOn } });
+    const saved = run(r.c.db, 'INSERT INTO committee_meetings (meeting_type, title, meeting_on, minutes, created_by, created_at, notice_reference, quorum_required) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      type, title, meetingOn, minutes, r.user.id, now, noticeReference || null, quorumRequired);
+    appendAudit(r.c.db, { actorId: r.user.id, action: 'COMMITTEE_MEETING_RECORDED', entity: 'committee_meetings', entityId: saved.lastId, payload: { meeting_type: type, meeting_on: meetingOn, hasNoticeReference: Boolean(noticeReference), quorumThresholdEntered: quorumRequired !== null } });
   });
   flashRedirect(r, '/admin/meetings', 'ok', 'Meeting record saved. Add any follow-up decisions in the action tracker.');
 }
@@ -312,10 +319,13 @@ function createMeeting(r) {
 function actionsPage(r) {
   requireUser(r, 'admin.view');
   const { db } = r.c;
-  const rows = many(db, `SELECT a.*, m.title AS meeting_title, u.name AS assignee_name, maker.name AS completion_maker,
-      reviewer.name AS closure_reviewer
+  const rows = many(db, `SELECT a.*, m.title AS meeting_title,
+      x.resolution_no AS source_resolution_no, x.title AS source_resolution_title,
+      x.outcome AS source_resolution_outcome, x.evidence_reference AS source_resolution_evidence,
+      u.name AS assignee_name, maker.name AS completion_maker, reviewer.name AS closure_reviewer
     FROM committee_actions a
     LEFT JOIN committee_meetings m ON m.id = a.meeting_id
+    LEFT JOIN meeting_resolutions x ON x.id = a.resolution_id
     LEFT JOIN users u ON u.id = a.assignee_user_id
     LEFT JOIN users maker ON maker.id = a.completed_by
     LEFT JOIN users reviewer ON reviewer.id = a.closure_verified_by
@@ -389,7 +399,9 @@ function actionsPage(r) {
         return [
           html`<strong>${a.title}</strong><br><small>${a.details}</small>${a.closure_note ? html`<br><small class="evidence-note">Completion outcome: ${a.closure_note}</small>` : ''}${a.closure_evidence_reference ? html`<br><small class="evidence-note">Evidence reference: ${a.closure_evidence_reference}</small>` : ''}${a.closure_review_note ? html`<br><small class="evidence-note">Independent review: ${a.closure_review_note}</small>` : ''}${timeline}`,
           html`<strong>${a.assignee_name || a.assigned_to}</strong><br><small>${a.assignee_name ? a.assigned_to : 'Text owner / role'}</small>`,
-          a.meeting_title || 'General committee task',
+          a.source_resolution_no
+            ? html`<strong>${a.meeting_title || 'Meeting'}</strong><br><small><a href="/admin/governance">${a.source_resolution_no} · ${a.source_resolution_title}</a></small><br>${badge(a.source_resolution_outcome, a.source_resolution_outcome === 'PASSED' ? 'good' : 'warn')}<br><small>Decision evidence: ${a.source_resolution_evidence || 'Not recorded'}</small>`
+            : a.meeting_title || 'General committee task',
           a.due_on ? fmtDate(a.due_on) : '—',
           statusCell,
           updateForm || reviewForm || '—',

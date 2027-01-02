@@ -287,6 +287,7 @@ function compliancePage(r) {
   const statusCell = (it) => {
     if (it.status === 'DONE') return badge(`Done ${it.done_on ? fmtDate(it.done_on) : ''}`.trim(), 'good');
     if (it.status === 'NOT_APPLICABLE') return badge('Not applicable', 'muted');
+    if (/VERIFY|UNVERIFIED|PARTLY/i.test(it.source ?? '')) return badge('Verify date & applicability', 'warn');
     const days = daysBetween(today, it.due_on);
     const [label, tone] = days < 0 ? SEVERITY.CRITICAL : days <= 7 ? SEVERITY.WARNING : SEVERITY.INFO;
     return badge(label, tone);
